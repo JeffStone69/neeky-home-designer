@@ -163,6 +163,58 @@ test("Belli Park roof shape and pitch update the panel, the plan and the solar c
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
+test("Belli Park can place electrical fittings and a cable run", async ({ page }) => {
+  const errors = watch(page);
+  await openPlan(page, "/");
+  await page.click('[data-view="plan"]');
+  await page.waitForTimeout(120);
+  await page.click("#electrical-btn");
+  const result = page.locator("#electrical-result");
+  await expect(result).toBeVisible();
+  await expect(result).toContainText("Planning estimate only");
+  await expect(result).toContainText("licensed electrician");
+  const box = await page.locator("#plan-canvas").boundingBox();
+  await page.locator('[data-place="point"]').click();
+  await page.mouse.click(box.x + box.width * 0.46, box.y + box.height * 0.58);
+  await expect(page.locator(".insp-kicker")).toHaveText(/Power point/);
+  await page.click("#electrical-btn");
+  await page.locator('[data-place="light"]').click();
+  await page.mouse.click(box.x + box.width * 0.58, box.y + box.height * 0.42);
+  await expect(page.locator(".insp-kicker")).toHaveText(/Light/);
+  await page.click("#electrical-btn");
+  await page.locator('[data-place="switch"]').click();
+  await page.mouse.click(box.x + box.width * 0.36, box.y + box.height * 0.64);
+  await expect(page.locator(".insp-kicker")).toHaveText(/Switch/);
+  await page.click("#electrical-btn");
+  await page.locator('[data-place="board"]').click();
+  await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.36);
+  await expect(page.locator(".insp-kicker")).toHaveText(/Switchboard/);
+  await page.click("#electrical-btn");
+  await page.locator('[data-place="cable"]').click();
+  await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.36);
+  await page.mouse.click(box.x + box.width * 0.7, box.y + box.height * 0.36);
+  await page.click("#materials-btn");
+  const materials = page.locator("#materials-result");
+  await expect(materials).toContainText("Power points 1");
+  await expect(materials).toContainText("Lights 1");
+  await expect(materials).toContainText("Switches 1");
+  await expect(materials).toContainText("Switchboard 1");
+  await expect(materials).toContainText(/Cable\s+[1-9]/);
+  await expect(materials).toContainText("licensed electrician");
+  await expect(materials).toContainText("Planning estimate only");
+  await expect(materials).toContainText("CEC-accredited designer");
+  await page.click("#file-btn");
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator('[data-f="svg"][data-scale="50"]').click();
+  const svg = fs.readFileSync(await (await downloadPromise).path(), "utf8");
+  expect(svg).toContain("Power points 1");
+  expect(svg).toContain("Cable");
+  expect(svg).toContain("licensed electrician");
+  expect(svg).toContain("Planning estimate only");
+  expect(svg).toContain("CEC-accredited designer");
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
 test("phone toolbar and plan stay usable", async ({ page }) => {
   const errors = watch(page);
   await page.setViewportSize({ width: 390, height: 844 });

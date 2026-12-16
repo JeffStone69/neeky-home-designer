@@ -94,5 +94,10 @@ export function elementPoints(state) {
   for (const s of state.steps || []) pts.push(...stepCorners(s));
   for (const s of state.stumps || []) pts.push([s.x, s.z]);
   for (const e of state.equipment || []) pts.push(...equipmentCorners(e));
+  for (const f of state.fittings || []) pts.push([f.x, f.z]);
+  for (const c of state.cables || []) {
+    if (c.a) pts.push(c.a);
+    if (c.b) pts.push(c.b);
+  }
   return pts;
 }

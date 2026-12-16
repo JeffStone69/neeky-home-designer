@@ -8,6 +8,7 @@ import {
   WIN_SILL,
   WIN_W,
 } from "./constants.js";
+import { FITTING_KINDS } from "./electrical.js";
 import { normalizeDeck, stumpGrid } from "./elements.js";
 import { ARRAY_TILT, EQUIP, defaultPower, normalizeEquip } from "./power.js";
 import {
@@ -133,7 +134,19 @@ export function createCommands(state, api) {
       api.checkpoint();
       removeEquip(hit.id);
       api.commit();
+      return;
     }
+    if (hit.kind === "fitting" || hit.kind === "cable") {
+      api.checkpoint();
+      removeElectrical(hit.kind, hit.id);
+      api.commit();
+    }
+  }
+
+  function removeElectrical(kind, id) {
+    if (kind === "fitting") state.fittings = (state.fittings || []).filter((f) => f.id !== id);
+    if (kind === "cable") state.cables = (state.cables || []).filter((c) => c.id !== id);
+    if (state.selection?.kind === kind && state.selection.id === id) state.selection = null;
   }
 
   function removeSite(kind, id) {
@@ -224,6 +237,22 @@ export function createCommands(state, api) {
       azimuth: 0,
     });
     state.selection = { kind: "equipment", id: state.equipment.at(-1).id };
+    return true;
+  }
+
+  function placeFitting(kind, world) {
+    if (!FITTING_KINDS.includes(kind)) return false;
+    const g = state.alt ? SNAP_FINE : state.snap;
+    const p = snapPt(world, g);
+    if ((state.fittings || []).some((f) => f.kind === kind && Math.hypot(f.x - p[0], f.z - p[1]) < 0.2)) return false;
+    state.fittings.push({ id: uid("fit"), kind, x: p[0], z: p[1] });
+    state.selection = { kind: "fitting", id: state.fittings.at(-1).id };
+    return true;
+  }
+
+  function addCable(a, b) {
+    state.cables.push({ id: uid("cable"), a: [a[0], a[1]], b: [b[0], b[1]] });
+    state.selection = { kind: "cable", id: state.cables.at(-1).id };
     return true;
   }
 
@@ -594,6 +623,7 @@ export function createCommands(state, api) {
     else if (sel.kind === "room") runRoom(obj, act);
     else if (sel.kind === "deck" || sel.kind === "steps" || sel.kind === "stump") runSite(obj, act);
     else if (sel.kind === "equipment") runEquip(obj, act);
+    else if ((sel.kind === "fitting" || sel.kind === "cable") && act === "del") deleteHit(sel);
   }
 
   return {
@@ -606,6 +636,8 @@ export function createCommands(state, api) {
     placeDeck,
     placeSteps,
     placeStump,
+    placeFitting,
+    addCable,
     placeArray,
     placeEquip,
     fillStumps,

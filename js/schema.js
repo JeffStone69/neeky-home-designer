@@ -10,6 +10,7 @@ import {
 import { uid } from "./geom.js";
 import { cloneMaterials, defaultMaterials } from "./materials.js";
 import { EQUIP_KINDS, MOUNTS, cleanEquipment, clonePower, defaultPower } from "./power.js";
+import { FITTING_KINDS } from "./electrical.js";
 import { ROOF_HIGHS, ROOF_SHAPES, cloneRoof, defaultRoof } from "./roof.js";
 
 export class PlanError extends Error {
@@ -52,6 +53,7 @@ export function migratePlan(data) {
     else if (cur.version === 2) cur = migrateV2(cur);
     else if (cur.version === 3) cur = migrateV3(cur);
     else if (cur.version === 4) cur = migrateV4(cur);
+    else if (cur.version === 5) cur = migrateV5(cur);
     else throw new PlanError(`No migration from schema ${cur.version}.`);
   }
   return cur;
@@ -97,6 +99,18 @@ function migrateV4(data) {
     ...data,
     version: 5,
     roof,
+  };
+}
+
+function migrateV5(data) {
+  const electrical =
+    data.electrical && typeof data.electrical === "object" && !Array.isArray(data.electrical)
+      ? data.electrical
+      : { fittings: [], cables: [] };
+  return {
+    ...data,
+    version: 6,
+    electrical,
   };
 }
 
@@ -215,6 +229,29 @@ export function validatePlan(data) {
       }
     }
   }
+  if (data.electrical != null && (typeof data.electrical !== "object" || Array.isArray(data.electrical))) {
+    errors.push("Electrical settings must be an object.");
+  } else if (data.electrical) {
+    if (data.electrical.fittings != null && !Array.isArray(data.electrical.fittings)) errors.push("Fittings must be a list.");
+    if (data.electrical.cables != null && !Array.isArray(data.electrical.cables)) errors.push("Cables must be a list.");
+    (Array.isArray(data.electrical.fittings) ? data.electrical.fittings : []).forEach((f, i) => {
+      if (!f || typeof f !== "object") {
+        errors.push(`Fitting ${i + 1} is not an object.`);
+        return;
+      }
+      if (!FITTING_KINDS.includes(f.kind)) {
+        errors.push(`Fitting ${i + 1} must be a power point, light, switch, or switchboard.`);
+      }
+      if (!Number.isFinite(Number(f.x)) || !Number.isFinite(Number(f.z))) {
+        errors.push(`Fitting ${i + 1} has a coordinate that is not a finite number.`);
+      }
+    });
+    (Array.isArray(data.electrical.cables) ? data.electrical.cables : []).forEach((c, i) => {
+      if (!c || !finitePair(c.a) || !finitePair(c.b)) {
+        errors.push(`Cable ${i + 1} has a coordinate that is not a finite number.`);
+      }
+    });
+  }
   if (data.equipment != null && !Array.isArray(data.equipment)) errors.push("Equipment must be a list.");
   (Array.isArray(data.equipment) ? data.equipment : []).forEach((e, i) => {
     if (!e || typeof e !== "object") {
@@ -298,6 +335,17 @@ export function serializePlan(state) {
     power: clonePower(state.power),
     materials: cloneMaterials(state.materials),
     roof: cloneRoof(state.roof),
+    electrical: {
+      fittings: (state.fittings || []).map((f) => ({
+        kind: FITTING_KINDS.includes(f.kind) ? f.kind : "point",
+        x: f.x,
+        z: f.z,
+      })),
+      cables: (state.cables || []).map((c) => ({
+        a: [c.a[0], c.a[1]],
+        b: [c.b[0], c.b[1]],
+      })),
+    },
     equipment: (state.equipment || []).map((e) => {
       const item = cleanEquipment(e);
       if (!item) return null;
@@ -382,6 +430,18 @@ export function deserializePlan(data) {
     const item = cleanEquipment(e);
     return item ? { ...item, id: uid("eq") } : null;
   }).filter(Boolean);
+  const electrical = data.electrical && typeof data.electrical === "object" ? data.electrical : {};
+  const fittings = (electrical.fittings || []).map((f) => ({
+    id: uid("fit"),
+    kind: FITTING_KINDS.includes(f.kind) ? f.kind : "point",
+    x: Number(f.x),
+    z: Number(f.z),
+  }));
+  const cables = (electrical.cables || []).map((c) => ({
+    id: uid("cable"),
+    a: finitePair(c.a),
+    b: finitePair(c.b),
+  }));
   return {
     title: data.title ? String(data.title) : "",
     dimMode: DIM_MODES.includes(data.dimMode) ? data.dimMode : "centreline",
@@ -396,6 +456,8 @@ export function deserializePlan(data) {
     power: clonePower(data.power),
     materials: cloneMaterials(data.materials),
     roof: cloneRoof(data.roof),
+    fittings,
+    cables,
     equipment,
   };
 }

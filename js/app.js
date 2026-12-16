@@ -1,4 +1,5 @@
 import { SNAP, SNAP_FINE, STORAGE_BACKUP_KEY, STORAGE_KEY } from "./constants.js";
+import { FITTING } from "./electrical.js";
 import { createCommands } from "./commands.js";
 import { normalizeDeck } from "./elements.js";
 import { FURN, cloneFurn, ensurePlants, furnLabel, moveFurniture, placeDefaultFurniture, placeFurniture } from "./furniture.js";
@@ -36,6 +37,7 @@ import {
   paletteHtml,
   roomAreaText,
   shellHtml,
+  electricalFormHtml,
   materialsFormHtml,
   materialsResultHtml,
   roofFormHtml,
@@ -168,6 +170,8 @@ export function mount(root) {
     state.power = clonePower(norm.power);
     state.materials = cloneMaterials(plan.materials);
     state.roof = cloneRoof(plan.roof);
+    state.fittings = (plan.fittings || []).map((f) => ({ ...f }));
+    state.cables = (plan.cables || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b] }));
     state.title = plan.title || "";
     if (plan.dimMode) state.dimMode = plan.dimMode;
     state.chain = null;
@@ -219,6 +223,28 @@ export function mount(root) {
       }
       if (state.tool === "stumps") {
         commands.edit(() => commands.placeStump(world));
+        return;
+      }
+      if (FITTING[state.tool]) {
+        commands.edit(() => commands.placeFitting(state.tool, world));
+        return;
+      }
+      if (state.tool === "cable") {
+        const p = snapPt(world, g);
+        if (!state.chain) {
+          state.chain = [p];
+          state.preview = p;
+        } else {
+          const last = state.chain[state.chain.length - 1];
+          const end = snapPt(axisAlign(last, p), g);
+          if (dist(last, end) >= g) {
+            checkpoint(state);
+            commands.addCable(last, end);
+            state.chain.push(end);
+            commit();
+          }
+        }
+        render();
         return;
       }
       if (state.tool === "array") {
@@ -329,6 +355,28 @@ export function mount(root) {
         render();
         return;
       }
+      if (hit?.kind === "fitting") {
+        state.selection = { kind: "fitting", id: hit.id };
+        checkpoint(state);
+        dragging = { type: "move-fitting", id: hit.id };
+        render();
+        return;
+      }
+      if (hit?.kind === "cable") {
+        const cable = state.cables.find((c) => c.id === hit.id);
+        state.selection = { kind: "cable", id: hit.id };
+        checkpoint(state);
+        dragging = {
+          type: "move-cable",
+          id: hit.id,
+          dx: world[0] - cable.a[0],
+          dz: world[1] - cable.a[1],
+          ox: cable.b[0] - cable.a[0],
+          oz: cable.b[1] - cable.a[1],
+        };
+        render();
+        return;
+      }
       if (hit?.kind === "wall") {
         state.selection = { kind: "wall", id: hit.id };
         render();
@@ -375,9 +423,28 @@ export function mount(root) {
       }
       if (state.chain) {
         const last = state.chain[state.chain.length - 1];
-        state.preview = joinPoint(snapPt(axisAlign(last, world), g), state.walls, g);
+        const aligned = snapPt(axisAlign(last, world), g);
+        state.preview = state.tool === "cable" ? aligned : joinPoint(aligned, state.walls, g);
         plan2d.draw();
         updateStatus();
+        return;
+      }
+      if (dragging?.type === "move-fitting") {
+        const fitting = state.fittings.find((f) => f.id === dragging.id);
+        if (!fitting) return;
+        const p = snapPt(world, g);
+        fitting.x = p[0];
+        fitting.z = p[1];
+        render();
+        return;
+      }
+      if (dragging?.type === "move-cable") {
+        const cable = state.cables.find((c) => c.id === dragging.id);
+        if (!cable) return;
+        const p = snapPt([world[0] - dragging.dx, world[1] - dragging.dz], g);
+        cable.a = p;
+        cable.b = [p[0] + dragging.ox, p[1] + dragging.oz];
+        render();
         return;
       }
       if (dragging?.type === "handle") {
@@ -505,7 +572,7 @@ export function mount(root) {
       openMenu(client.x, client.y);
     },
     doubleClick(world, screen) {
-      if (["wall", "door", "window", "delete", "furnish", "deck", "steps", "stumps", "array", "battery", "inverter", "charger", "generator"].includes(state.tool)) return false;
+      if (["wall", "door", "window", "delete", "furnish", "deck", "steps", "stumps", "array", "battery", "inverter", "charger", "generator", "point", "light", "switch", "board", "cable"].includes(state.tool)) return false;
       const hit = pick(world, screen);
       if (!hit || hit.kind === "handle") return false;
       state.selection = { kind: hit.kind, id: hit.id };
@@ -557,6 +624,8 @@ export function mount(root) {
     } else if (state.tool === "deck") extra = " · drag a deck rectangle";
     else if (state.tool === "steps") extra = " · click to place steps";
     else if (state.tool === "stumps") extra = " · click to place a stump";
+    else if (FITTING[state.tool]) extra = ` · click to place a ${FITTING[state.tool].label.toLowerCase()}`;
+    else if (state.tool === "cable") extra = " · click to run a cable";
     else if (state.tool === "array") extra = " · drag the array rectangle";
     else if (EQUIP[state.tool]) extra = ` · click to place the ${EQUIP[state.tool].label.toLowerCase()}`;
     const solar = powerStatusLine(state.power, state.equipment, powerOpts());
@@ -574,6 +643,11 @@ export function mount(root) {
       deck: "Deck",
       steps: "Steps",
       stumps: "Stumps",
+      point: "Power point",
+      light: "Light",
+      switch: "Switch",
+      board: "Switchboard",
+      cable: "Cable",
       array: "Solar array",
       battery: "Battery",
       inverter: "Inverter",
@@ -626,6 +700,10 @@ export function mount(root) {
     );
     $("#materials-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#materials-form"));
     $("#roof-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#roof-form"));
+    $("#electrical-btn")?.classList.toggle(
+      "active",
+      ["point", "light", "switch", "board", "cable"].includes(state.tool) || (!pop.hidden && !!pop.querySelector("#electrical-form")),
+    );
     root.querySelectorAll("[data-furn]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.furn === state.furnish);
     });
@@ -684,7 +762,7 @@ export function mount(root) {
   function hidePop() {
     pop.hidden = true;
     pop.innerHTML = "";
-    pop.classList.remove("solar-open", "materials-open", "roof-open");
+    pop.classList.remove("solar-open", "materials-open", "roof-open", "electrical-open");
     syncTools();
   }
 
@@ -999,6 +1077,20 @@ export function mount(root) {
     syncTools();
   }
 
+  function electricalPopover(anchor) {
+    const plan = { fittings: state.fittings, cables: state.cables };
+    showPop(anchor, electricalFormHtml(plan, state.tool), 420);
+    pop.classList.add("electrical-open");
+    const form = pop.querySelector("#electrical-form");
+    form.addEventListener("submit", (e) => e.preventDefault());
+    form.addEventListener("click", (e) => {
+      const place = e.target.closest("[data-place]");
+      if (!place) return;
+      setTool(place.dataset.place);
+    });
+    syncTools();
+  }
+
   function readRoof(form, prev) {
     const shape = form.querySelector("[data-shape].active")?.dataset.shape === "gable" ? "gable" : "skillion";
     const high = form.querySelector("[data-high].active")?.dataset.high || prev.high;
@@ -1129,7 +1221,8 @@ export function mount(root) {
     const obj = selectedObj(state);
     if (!sel || !obj) return null;
     if (sel.kind === "furniture") return [obj.x, obj.z];
-    if (sel.kind === "stump" || sel.kind === "steps") return [obj.x, obj.z];
+    if (sel.kind === "stump" || sel.kind === "steps" || sel.kind === "fitting") return [obj.x, obj.z];
+    if (sel.kind === "cable") return [(obj.a[0] + obj.b[0]) / 2, (obj.a[1] + obj.b[1]) / 2];
     if (sel.kind === "deck" || sel.kind === "equipment") {
       const d = sel.kind === "deck" ? normalizeDeck(obj) : obj;
       return [d.x + Math.abs(d.w) / 2, d.z + Math.abs(d.d) / 2];
@@ -1161,6 +1254,8 @@ export function mount(root) {
     if (sel.kind === "deck") return `deck:${obj.id}:${obj.kind}`;
     if (sel.kind === "steps") return `steps:${obj.id}`;
     if (sel.kind === "stump") return `stump:${obj.id}`;
+    if (sel.kind === "fitting") return `fit:${obj.id}:${obj.kind}`;
+    if (sel.kind === "cable") return `cable:${obj.id}:${dist(obj.a, obj.b).toFixed(2)}`;
     if (sel.kind === "equipment") return `eq:${obj.id}:${obj.kind}:${obj.mount}`;
     return "";
   }
@@ -1278,6 +1373,8 @@ export function mount(root) {
       return [inspField("width", "Width m", fieldValue(obj, "width")), inspField("count", "Risers", fieldValue(obj, "count")), inspField("going", "Going m", fieldValue(obj, "going"), true)].join("");
     }
     if (sel.kind === "stump") return inspField("size", "Size m", fieldValue(obj, "size"), true);
+    if (sel.kind === "fitting") return `<p class="insp-read">${escapeHtml(FITTING[obj.kind]?.label || "Fitting")}</p>`;
+    if (sel.kind === "cable") return `<p class="insp-read">${escapeHtml(fmt(dist(obj.a, obj.b)))}</p>`;
     if (sel.kind === "equipment") {
       const bits = [nameField(obj.name || ""), inspField("w", "Width m", fieldValue(obj, "w")), inspField("d", "Depth m", fieldValue(obj, "d"))];
       if (obj.kind === "array") {
@@ -1510,7 +1607,7 @@ export function mount(root) {
     });
 
   root.addEventListener("click", (e) => {
-    const tool = e.target.closest("[data-tool]");
+    const tool = e.target.closest("button[data-tool]");
     if (tool) setTool(tool.dataset.tool);
     const view = e.target.closest("[data-view]");
     if (view) setView(view.dataset.view);
@@ -1518,6 +1615,7 @@ export function mount(root) {
     if (e.target.closest("#solar-btn")) solarPopover(e.target.closest("#solar-btn"));
     if (e.target.closest("#materials-btn")) materialsPopover(e.target.closest("#materials-btn"));
     if (e.target.closest("#roof-btn")) roofPopover(e.target.closest("#roof-btn"));
+    if (e.target.closest("#electrical-btn")) electricalPopover(e.target.closest("#electrical-btn"));
     if (e.target.closest("#furnish-btn")) setTool(state.tool === "furnish" ? "select" : "furnish");
     const furn = e.target.closest("[data-furn]");
     if (furn) {
@@ -1666,7 +1764,7 @@ export function mount(root) {
         checkpoint(state);
         commands.removeFurniture(state.selection.id);
         commit();
-      } else if (["deck", "steps", "stump", "equipment"].includes(state.selection?.kind)) {
+      } else if (["deck", "steps", "stump", "equipment", "fitting", "cable"].includes(state.selection?.kind)) {
         commands.deleteHit(state.selection);
       }
     }
@@ -1675,7 +1773,7 @@ export function mount(root) {
   }
 
   document.addEventListener("pointerdown", (e) => {
-    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #roof-btn, #file-btn, [data-tool=room]")) hidePop();
+    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #roof-btn, #electrical-btn, #file-btn, [data-tool=room]")) hidePop();
     const menu = $("#ctx-menu");
     if (menu && !menu.hidden && !menu.contains(e.target) && !e.target.closest("#insp-more")) hideMenu();
   });

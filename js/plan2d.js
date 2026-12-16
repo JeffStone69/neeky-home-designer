@@ -211,6 +211,72 @@ export function createPlan2D(canvas, getState, actions) {
     ctx.strokeRect(c.x - half, c.y - half, half * 2, half * 2);
   }
 
+  function drawCable(cable, cam, selected) {
+    if (!cable?.a || !cable?.b) return;
+    const a = toScreen(cable.a, cam);
+    const b = toScreen(cable.b, cam);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.strokeStyle = selected ? COLORS.accent : "#2f5d50";
+    ctx.lineWidth = selected ? 2.6 : 1.7;
+    ctx.setLineDash([7, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  function drawFitting(f, cam, selected) {
+    const c = toScreen([f.x, f.z], cam);
+    const r = Math.max(8, 0.18 * cam.zoom);
+    ctx.save();
+    ctx.strokeStyle = selected ? COLORS.accent : COLORS.ink;
+    ctx.fillStyle = selected ? "rgba(47,93,80,0.16)" : COLORS.paper;
+    ctx.lineWidth = selected ? 2 : 1.4;
+    if (f.kind === "board") {
+      const w = r * 2.4;
+      const h = r * 1.7;
+      ctx.fillRect(c.x - w / 2, c.y - h / 2, w, h);
+      ctx.strokeRect(c.x - w / 2, c.y - h / 2, w, h);
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = "600 11px IBM Plex Sans, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("SB", c.x, c.y);
+    } else if (f.kind === "light") {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(c.x - r, c.y);
+      ctx.lineTo(c.x + r, c.y);
+      ctx.moveTo(c.x, c.y - r);
+      ctx.lineTo(c.x, c.y + r);
+      ctx.stroke();
+    } else if (f.kind === "switch") {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r * 0.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y);
+      ctx.lineTo(c.x + r * 1.2, c.y - r * 1.15);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(c.x - r * 0.38, c.y - r * 0.38);
+      ctx.lineTo(c.x - r * 0.38, c.y + r * 0.38);
+      ctx.moveTo(c.x + r * 0.38, c.y - r * 0.38);
+      ctx.lineTo(c.x + r * 0.38, c.y + r * 0.38);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawNorth() {
     const x = w - 28;
     const y = 34;
@@ -441,6 +507,13 @@ export function createPlan2D(canvas, getState, actions) {
         ctx.fillStyle = COLORS.muted;
         ctx.fillText(areaText, c.x, nameW < boxW - 8 && boxH > 28 ? c.y + 9 : c.y);
       }
+    }
+
+    for (const cable of s.cables || []) {
+      drawCable(cable, cam, s.selection?.kind === "cable" && s.selection.id === cable.id);
+    }
+    for (const fitting of s.fittings || []) {
+      drawFitting(fitting, cam, s.selection?.kind === "fitting" && s.selection.id === fitting.id);
     }
 
     if (s.selection?.kind === "wall") {

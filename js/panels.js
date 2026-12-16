@@ -1,4 +1,5 @@
 import { APP_VERSION_LABEL } from "./constants.js";
+import { ELECTRICAL_NOTE, FITTING, electricalOrderLines } from "./electrical.js";
 import { FURN, furnLabel } from "./furniture.js";
 import { fmtArea, internalArea } from "./geom.js";
 import { MATERIALS_LIMIT, MATERIALS_NOTE, cutLabel } from "./materials.js";
@@ -19,6 +20,7 @@ export const ICONS = {
   solar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="7" r="2.1"/><path d="M8 2.6 v1.5 M8 9.8 v1.4 M3.4 7 H4.9 M11.1 7 h1.5 M4.6 3.6 l1 1 M11.4 3.6 l-1 1"/><path d="M3 15.2 h18 l-1.4 4 H4.4 z"/></svg>`,
   materials: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 10 h16 M4 15 h16 M10 4 v16"/></svg>`,
   roof: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 13 L12 5 L21 13"/><path d="M6 13 V19 H18 V13"/></svg>`,
+  electrical: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="7"/><path d="M9.2 9.4 v5.2 M14.8 9.4 v5.2"/></svg>`,
   undo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 8 H5 v3"/><path d="M6 10 c2-4 12-4 14 3"/></svg>`,
   redo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M16 8 h3 v3"/><path d="M18 10 c-2-4 -12-4 -14 3"/></svg>`,
   file: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 4 h7 l5 5 v11 H7z"/><path d="M14 4 v5 h5"/></svg>`,
@@ -65,6 +67,7 @@ export function shellHtml() {
         <button type="button" class="tool" id="solar-btn" title="Solar">${ICONS.solar}<span>Solar</span></button>
         <button type="button" class="tool" id="materials-btn" title="Materials">${ICONS.materials}<span>Materials</span></button>
         <button type="button" class="tool" id="roof-btn" title="Roof">${ICONS.roof}<span>Roof</span></button>
+        <button type="button" class="tool" id="electrical-btn" title="Electrical">${ICONS.electrical}<span>Electrical</span></button>
         <button type="button" class="tool" id="gen-btn" title="Generate">${ICONS.gen}<span>Generate</span></button>
       </div>
       <div class="cluster view-cluster">
@@ -231,7 +234,47 @@ export function materialsResultHtml(result) {
     ${cutBlock}
     ${(result.roof ? roofOrderParagraphs(result.roof) : "")}
     <p class="solar-note">${escapeHtml(MATERIALS_NOTE)}</p>
-    <p class="solar-note">${escapeHtml(MATERIALS_LIMIT)}</p>`;
+    <p class="solar-note">${escapeHtml(MATERIALS_LIMIT)}</p>
+    ${electricalParagraphs(result.electrical)}`;
+}
+
+function electricalParagraphs(lines) {
+  return (lines || [])
+    .map((line) => {
+      const note = !/^(Electrical|Power points|Lights|Switches|Switchboard|Cable)\b/.test(line);
+      return `<p${note ? ' class="solar-note"' : ""}>${escapeHtml(line)}</p>`;
+    })
+    .join("");
+}
+
+export function electricalResultHtml(plan) {
+  const lines = electricalOrderLines(plan);
+  if (lines.length) return electricalParagraphs(lines);
+  return `<p>Power points 0</p>
+    <p>Lights 0</p>
+    <p>Switches 0</p>
+    <p>Switchboard 0</p>
+    <p>Cable 0.00 m</p>
+    <p class="solar-note">${escapeHtml(ELECTRICAL_NOTE)}</p>`;
+}
+
+function electricalChip(id, label, on) {
+  return `<button type="button" class="chip${on ? " active" : ""}" data-place="${id}">${label}</button>`;
+}
+
+export function electricalFormHtml(plan, tool) {
+  return `<form class="pop-form" id="electrical-form" autocomplete="off">
+    <p class="pop-title">Electrical</p>
+    <div class="chips">
+      ${electricalChip("point", "Power point", tool === "point")}
+      ${electricalChip("light", "Light", tool === "light")}
+      ${electricalChip("switch", "Switch", tool === "switch")}
+      ${electricalChip("board", "Switchboard", tool === "board")}
+      ${electricalChip("cable", "Cable", tool === "cable")}
+    </div>
+    <p class="solar-note">Click the plan for a fitting. A cable run chains from click to click, like a wall.</p>
+    <div id="electrical-result" class="solar-result">${electricalResultHtml(plan)}</div>
+  </form>`;
 }
 
 function roofOrderParagraphs(roof) {
@@ -408,6 +451,8 @@ export function menuHtml(state, obj, splitT) {
     act("del", "Delete", `class="danger"`);
   } else if (sel.kind === "stump") {
     act("del", "Delete stump", `class="danger"`);
+  } else if (sel.kind === "fitting" || sel.kind === "cable") {
+    act("del", "Delete", `class="danger"`);
   } else if (sel.kind === "equipment") {
     if (obj.kind === "array") {
       act("mount-ground", "Ground mount");
@@ -429,6 +474,8 @@ export function kickerFor(sel, obj) {
   if (sel.kind === "steps") return "Steps";
   if (sel.kind === "stump") return "Stump";
   if (sel.kind === "equipment") return EQUIP[obj.kind]?.label || "Equipment";
+  if (sel.kind === "fitting") return FITTING[obj.kind]?.label || "Fitting";
+  if (sel.kind === "cable") return "Cable";
   const type = obj.type === "tank" ? "Blue-tongue" : FURN[obj.type]?.label || furnLabel(obj);
   return obj.locked ? `${type} · Locked` : type;
 }

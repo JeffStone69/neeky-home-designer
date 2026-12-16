@@ -1,4 +1,5 @@
 import { SNAP, STORAGE_BACKUP_KEY, STORAGE_KEY } from "./constants.js";
+import { cloneCables, cloneFittings } from "./electrical.js";
 import { cloneFurn } from "./furniture.js";
 import { cloneMaterials, defaultMaterials } from "./materials.js";
 import { clonePower, defaultPower } from "./power.js";
@@ -16,6 +17,8 @@ export function createState() {
     steps: [],
     stumps: [],
     equipment: [],
+    fittings: [],
+    cables: [],
     power: defaultPower(),
     materials: defaultMaterials(),
     roof: defaultRoof(),
@@ -53,6 +56,8 @@ export function snapshot(state) {
     steps: (state.steps || []).map((s) => ({ ...s })),
     stumps: (state.stumps || []).map((s) => ({ ...s })),
     equipment: (state.equipment || []).map((e) => ({ ...e })),
+    fittings: cloneFittings(state.fittings),
+    cables: cloneCables(state.cables),
     power: clonePower(state.power),
     materials: cloneMaterials(state.materials),
     roof: cloneRoof(state.roof),
@@ -70,6 +75,8 @@ export function applySnapshot(state, s) {
   state.steps = (s.steps || []).map((d) => ({ ...d }));
   state.stumps = (s.stumps || []).map((d) => ({ ...d }));
   state.equipment = (s.equipment || []).map((e) => ({ ...e }));
+  state.fittings = cloneFittings(s.fittings);
+  state.cables = cloneCables(s.cables);
   state.power = clonePower(s.power);
   state.materials = cloneMaterials(s.materials);
   state.roof = cloneRoof(s.roof);
