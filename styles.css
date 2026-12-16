@@ -162,7 +162,8 @@
 #gen-btn span,
 #solar-btn span,
 #materials-btn span,
-#furnish-btn span {
+#furnish-btn span,
+#electrical-btn span {
   display: none;
 }
 
@@ -170,7 +171,8 @@
   #gen-btn span,
   #solar-btn span,
   #materials-btn span,
-  #furnish-btn span {
+  #furnish-btn span,
+  #electrical-btn span {
     display: inline;
   }
 }
@@ -272,7 +274,8 @@
 
 .popover.solar-open,
 .popover.materials-open,
-.popover.roof-open {
+.popover.roof-open,
+.popover.electrical-open {
   max-height: min(860px, calc(100dvh - 72px));
 }
 
@@ -616,7 +619,12 @@
 .app[data-tool="window"] .plan-pane canvas,
 .app[data-tool="deck"] .plan-pane canvas,
 .app[data-tool="steps"] .plan-pane canvas,
-.app[data-tool="stumps"] .plan-pane canvas {
+.app[data-tool="stumps"] .plan-pane canvas,
+.app[data-tool="point"] .plan-pane canvas,
+.app[data-tool="light"] .plan-pane canvas,
+.app[data-tool="switch"] .plan-pane canvas,
+.app[data-tool="board"] .plan-pane canvas,
+.app[data-tool="cable"] .plan-pane canvas {
   cursor: crosshair;
 }
 

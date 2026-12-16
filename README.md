@@ -40,7 +40,7 @@ Do not open `index.html` by double-click. The editable source uses JavaScript mo
 
 Plans autosave in this browser (`localStorage`, key `neeky-home-designer-v2`). A different browser, or the double-clicked file versus the local server, keeps a separate plan. If a saved plan cannot be read, the raw copy stays under `neeky-home-designer-v2-unreadable` and is not replaced until you edit or open another file.
 
-**Plan file → Save JSON** downloads `neeky-plan.json` (schema 5). **Open JSON** checks the file, migrates older plans, and repairs T-junctions before drawing. **Download .glb** saves the current 3D house. **Plan SVG** and **Plan PDF** are drawn at 1:50 or 1:100, on A3 when the plan fits and on a larger sheet at that same scale when it does not, with dimensions, a north arrow, and a title block. **DXF** is the same drawing in metres for CAD.
+**Plan file → Save JSON** downloads `neeky-plan.json` (schema 6). **Open JSON** checks the file, migrates older plans, and repairs T-junctions before drawing. **Download .glb** saves the current 3D house. **Plan SVG** and **Plan PDF** are drawn at 1:50 or 1:100, on A3 when the plan fits and on a larger sheet at that same scale when it does not, with dimensions, a north arrow, and a title block. **DXF** is the same drawing in metres for CAD.
 
 The status strip switches dimensions between **outside** faces, **inside** faces, and wall **centrelines**, and always shows gross floor area (outside faces). North is up on the plan.
 
@@ -61,6 +61,10 @@ The plan SVG and PDF include the estimate. It is a planning figure only. A licen
 ## Roof
 
 **Roof** is a skillion or a gable over the outside-face bounding box. Set the pitch in degrees, the eave and gable overhangs in millimetres, and, for a skillion, which side is high. The outline is drawn on the plan and the slope is drawn in 3D. The panel reports each plane's area and the compass direction it faces, gutter length, a downpipe count, and a rainwater estimate from an editable annual rainfall. It is a planning figure only, with the same note as Solar and Materials.
+
+## Electrical
+
+**Electrical** places power points, lights, switches, and a switchboard on the plan, and draws cable runs from click to click. The materials list counts those fittings and adds the cable length. The same quantities are on the plan SVG and PDF. They are a planning estimate only. A licensed electrician has to confirm them before anything is bought or installed. The existing planning note on the materials list stays.
 
 ## Furniture
 

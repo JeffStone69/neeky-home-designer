@@ -1,3 +1,4 @@
+import { nearestCable } from "./electrical.js";
 import { containsPoint } from "./furniture.js";
 import { nearestWall, pointInPoly, wallLen } from "./geom.js";
 import { pointInDeck, pointInStep } from "./elements.js";
@@ -14,6 +15,8 @@ export function selectedObj(state) {
   if (sel.kind === "steps") return (state.steps || []).find((s) => s.id === sel.id) || null;
   if (sel.kind === "stump") return (state.stumps || []).find((s) => s.id === sel.id) || null;
   if (sel.kind === "equipment") return (state.equipment || []).find((e) => e.id === sel.id) || null;
+  if (sel.kind === "fitting") return (state.fittings || []).find((f) => f.id === sel.id) || null;
+  if (sel.kind === "cable") return (state.cables || []).find((c) => c.id === sel.id) || null;
   return null;
 }
 
@@ -26,6 +29,8 @@ export function objectBy(state, kind, id) {
   if (kind === "steps") return (state.steps || []).find((s) => s.id === id) || null;
   if (kind === "stump") return (state.stumps || []).find((s) => s.id === id) || null;
   if (kind === "equipment") return (state.equipment || []).find((e) => e.id === id) || null;
+  if (kind === "fitting") return (state.fittings || []).find((f) => f.id === id) || null;
+  if (kind === "cable") return (state.cables || []).find((c) => c.id === id) || null;
   return null;
 }
 
@@ -77,6 +82,12 @@ export function pickHit(state, world, screen, view) {
     const r = Math.max(0.12, (s.size || 0.15) / 2) + (coarse ? 0.12 : 0.04);
     if (Math.hypot(world[0] - s.x, world[1] - s.z) <= r) return { kind: "stump", id: s.id };
   }
+  for (const f of state.fittings || []) {
+    const r = (f.kind === "board" ? 0.28 : 0.2) + (coarse ? 0.1 : 0);
+    if (Math.hypot(world[0] - f.x, world[1] - f.z) <= r) return { kind: "fitting", id: f.id };
+  }
+  const cableHit = nearestCable(world, state.cables, coarse ? 0.34 : 0.2);
+  if (cableHit) return { kind: "cable", id: cableHit.cable.id };
   for (const step of state.steps || []) {
     if (pointInStep(world, step)) return { kind: "steps", id: step.id };
   }

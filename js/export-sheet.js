@@ -10,6 +10,7 @@ import {
   sceneBounds,
   wallLen,
 } from "./geom.js";
+import { fittingMark, fittingOutline } from "./electrical.js";
 import { materialsSheetLines } from "./materials.js";
 import { equipmentCorners, powerSheetLines } from "./power.js";
 import { roofFitCount, roofModel } from "./roof.js";
@@ -68,6 +69,15 @@ export function planEntities(state) {
       [s.x + h, s.z + h],
       [s.x - h, s.z + h],
     ]);
+  }
+  for (const cable of state.cables || []) {
+    if (!cable?.a || !cable?.b) continue;
+    line("CABLES", cable.a, cable.b);
+  }
+  for (const fitting of state.fittings || []) {
+    if (!Number.isFinite(Number(fitting.x)) || !Number.isFinite(Number(fitting.z))) continue;
+    poly("ELECTRICAL", fittingOutline(fitting));
+    text("ELECTRICAL", [fitting.x, fitting.z], fittingMark(fitting.kind), 0.2);
   }
   for (const w of state.walls || []) line("WALLS", w.a, w.b);
   for (const op of state.openings || []) {
@@ -213,6 +223,18 @@ export function layoutSheet(state, opts = {}) {
   for (const e of entities) {
     if (e.kind === "line" && e.layer === "WALLS") {
       stroke([map(e.a), map(e.b)], "#1c1917", Math.max(0.6, WALL_THICK * mmPerM));
+    }
+  }
+  for (const e of entities) {
+    if (e.kind === "line" && e.layer === "CABLES") {
+      stroke([map(e.a), map(e.b)], "#2f5d50", 0.45, [1.6, 1]);
+    }
+  }
+  for (const e of entities) {
+    if (e.kind === "poly" && e.layer === "ELECTRICAL") {
+      const pts = e.pts.map(map);
+      fill(pts, "#f7f4ec");
+      strokeClosed(pts, "#2f5d50", 0.4);
     }
   }
   for (const e of entities) {

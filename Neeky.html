@@ -207,7 +207,8 @@
 #gen-btn span,
 #solar-btn span,
 #materials-btn span,
-#furnish-btn span {
+#furnish-btn span,
+#electrical-btn span {
   display: none;
 }
 
@@ -215,7 +216,8 @@
   #gen-btn span,
   #solar-btn span,
   #materials-btn span,
-  #furnish-btn span {
+  #furnish-btn span,
+  #electrical-btn span {
     display: inline;
   }
 }
@@ -317,7 +319,8 @@
 
 .popover.solar-open,
 .popover.materials-open,
-.popover.roof-open {
+.popover.roof-open,
+.popover.electrical-open {
   max-height: min(860px, calc(100dvh - 72px));
 }
 
@@ -661,7 +664,12 @@
 .app[data-tool="window"] .plan-pane canvas,
 .app[data-tool="deck"] .plan-pane canvas,
 .app[data-tool="steps"] .plan-pane canvas,
-.app[data-tool="stumps"] .plan-pane canvas {
+.app[data-tool="stumps"] .plan-pane canvas,
+.app[data-tool="point"] .plan-pane canvas,
+.app[data-tool="light"] .plan-pane canvas,
+.app[data-tool="switch"] .plan-pane canvas,
+.app[data-tool="board"] .plan-pane canvas,
+.app[data-tool="cable"] .plan-pane canvas {
   cursor: crosshair;
 }
 
@@ -1058,7 +1066,7 @@ var init_constants = __esm({
   "js/constants.js"() {
     APP = "neeky-home-designer";
     APP_VERSION_LABEL = "1.3";
-    SCHEMA_VERSION = 5;
+    SCHEMA_VERSION = 6;
     STORAGE_KEY = "neeky-home-designer-v2";
     STORAGE_BACKUP_KEY = "neeky-home-designer-v2-unreadable";
     DIM_MODES = ["centreline", "inside", "outside"];
@@ -2094,6 +2102,11 @@ function elementPoints(state) {
   for (const s of state.steps || []) pts.push(...stepCorners(s));
   for (const s of state.stumps || []) pts.push([s.x, s.z]);
   for (const e of state.equipment || []) pts.push(...equipmentCorners(e));
+  for (const f of state.fittings || []) pts.push([f.x, f.z]);
+  for (const c of state.cables || []) {
+    if (c.a) pts.push(c.a);
+    if (c.b) pts.push(c.b);
+  }
   return pts;
 }
 var init_elements = __esm({
@@ -37927,6 +37940,83 @@ var init_view3d = __esm({
 // js/app.js
 init_constants();
 
+// js/electrical.js
+init_geom();
+init_power();
+var FITTING_KINDS = ["point", "light", "switch", "board"];
+var FITTING = {
+  point: { label: "Power point", mark: "PP" },
+  light: { label: "Light", mark: "L" },
+  switch: { label: "Switch", mark: "S" },
+  board: { label: "Switchboard", mark: "SB" }
+};
+var ELECTRICAL_NOTE = "Planning estimate only. Quantities must be confirmed by a licensed electrician.";
+function fittingCounts(fittings) {
+  const counts = { point: 0, light: 0, switch: 0, board: 0 };
+  for (const fitting of fittings || []) {
+    if (counts[fitting?.kind] != null) counts[fitting.kind] += 1;
+  }
+  return counts;
+}
+function cableLength(cables) {
+  let total = 0;
+  for (const cable of cables || []) {
+    if (!cable?.a || !cable?.b) continue;
+    const len = dist(cable.a, cable.b);
+    if (len > 1e-6) total += len;
+  }
+  return Math.round(total * 1e3) / 1e3;
+}
+function electricalActive(fittings, cables) {
+  const counts = fittingCounts(fittings);
+  const n = counts.point + counts.light + counts.switch + counts.board;
+  return n > 0 || cableLength(cables) > 0;
+}
+function electricalOrderLines(plan) {
+  const fittings = plan?.fittings || [];
+  const cables = plan?.cables || [];
+  if (!electricalActive(fittings, cables)) return [];
+  const counts = fittingCounts(fittings);
+  return [
+    "Electrical",
+    `Power points ${counts.point}`,
+    `Lights ${counts.light}`,
+    `Switches ${counts.switch}`,
+    `Switchboard ${counts.board}`,
+    `Cable ${formatNum(cableLength(cables))} m`,
+    ...wrapWords(ELECTRICAL_NOTE, 40)
+  ];
+}
+function nearestCable(point, cables, tol) {
+  let best = null;
+  for (const cable of cables || []) {
+    if (!cable?.a || !cable?.b) continue;
+    const hit = projectOnSeg(point, cable.a, cable.b);
+    if (hit.dist <= tol && (!best || hit.dist < best.dist)) best = { cable, dist: hit.dist };
+  }
+  return best;
+}
+function fittingOutline(fitting) {
+  const x = Number(fitting.x);
+  const z = Number(fitting.z);
+  const s = fitting.kind === "board" ? 0.22 : 0.16;
+  return [
+    [x - s, z - s],
+    [x + s, z - s],
+    [x + s, z + s],
+    [x - s, z + s]
+  ];
+}
+function fittingMark(kind) {
+  return FITTING[kind]?.mark || "PP";
+}
+function cloneFittings(list) {
+  return (list || []).map((f) => ({ ...f }));
+}
+function cloneCables(list) {
+  return (list || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b] }));
+}
+
 // js/commands.js
 init_constants();
 init_elements();
@@ -37950,6 +38040,8 @@ function selectedObj(state) {
   if (sel.kind === "steps") return (state.steps || []).find((s) => s.id === sel.id) || null;
   if (sel.kind === "stump") return (state.stumps || []).find((s) => s.id === sel.id) || null;
   if (sel.kind === "equipment") return (state.equipment || []).find((e) => e.id === sel.id) || null;
+  if (sel.kind === "fitting") return (state.fittings || []).find((f) => f.id === sel.id) || null;
+  if (sel.kind === "cable") return (state.cables || []).find((c) => c.id === sel.id) || null;
   return null;
 }
 function objectBy(state, kind, id) {
@@ -37961,6 +38053,8 @@ function objectBy(state, kind, id) {
   if (kind === "steps") return (state.steps || []).find((s) => s.id === id) || null;
   if (kind === "stump") return (state.stumps || []).find((s) => s.id === id) || null;
   if (kind === "equipment") return (state.equipment || []).find((e) => e.id === id) || null;
+  if (kind === "fitting") return (state.fittings || []).find((f) => f.id === id) || null;
+  if (kind === "cable") return (state.cables || []).find((c) => c.id === id) || null;
   return null;
 }
 function pickHit(state, world, screen, view) {
@@ -38011,6 +38105,12 @@ function pickHit(state, world, screen, view) {
     const r = Math.max(0.12, (s.size || 0.15) / 2) + (coarse ? 0.12 : 0.04);
     if (Math.hypot(world[0] - s.x, world[1] - s.z) <= r) return { kind: "stump", id: s.id };
   }
+  for (const f of state.fittings || []) {
+    const r = (f.kind === "board" ? 0.28 : 0.2) + (coarse ? 0.1 : 0);
+    if (Math.hypot(world[0] - f.x, world[1] - f.z) <= r) return { kind: "fitting", id: f.id };
+  }
+  const cableHit = nearestCable(world, state.cables, coarse ? 0.34 : 0.2);
+  if (cableHit) return { kind: "cable", id: cableHit.cable.id };
   for (const step of state.steps || []) {
     if (pointInStep(world, step)) return { kind: "steps", id: step.id };
   }
@@ -38121,7 +38221,18 @@ function createCommands(state, api) {
       api.checkpoint();
       removeEquip(hit.id);
       api.commit();
+      return;
     }
+    if (hit.kind === "fitting" || hit.kind === "cable") {
+      api.checkpoint();
+      removeElectrical(hit.kind, hit.id);
+      api.commit();
+    }
+  }
+  function removeElectrical(kind, id) {
+    if (kind === "fitting") state.fittings = (state.fittings || []).filter((f) => f.id !== id);
+    if (kind === "cable") state.cables = (state.cables || []).filter((c) => c.id !== id);
+    if (state.selection?.kind === kind && state.selection.id === id) state.selection = null;
   }
   function removeSite(kind, id) {
     if (kind === "deck") state.decks = state.decks.filter((d) => d.id !== id);
@@ -38205,6 +38316,20 @@ function createCommands(state, api) {
       azimuth: 0
     });
     state.selection = { kind: "equipment", id: state.equipment.at(-1).id };
+    return true;
+  }
+  function placeFitting(kind, world) {
+    if (!FITTING_KINDS.includes(kind)) return false;
+    const g = state.alt ? SNAP_FINE : state.snap;
+    const p = snapPt(world, g);
+    if ((state.fittings || []).some((f) => f.kind === kind && Math.hypot(f.x - p[0], f.z - p[1]) < 0.2)) return false;
+    state.fittings.push({ id: uid("fit"), kind, x: p[0], z: p[1] });
+    state.selection = { kind: "fitting", id: state.fittings.at(-1).id };
+    return true;
+  }
+  function addCable(a, b) {
+    state.cables.push({ id: uid("cable"), a: [a[0], a[1]], b: [b[0], b[1]] });
+    state.selection = { kind: "cable", id: state.cables.at(-1).id };
     return true;
   }
   function placeStump(world) {
@@ -38559,6 +38684,7 @@ function createCommands(state, api) {
     else if (sel.kind === "room") runRoom(obj, act);
     else if (sel.kind === "deck" || sel.kind === "steps" || sel.kind === "stump") runSite(obj, act);
     else if (sel.kind === "equipment") runEquip(obj, act);
+    else if ((sel.kind === "fitting" || sel.kind === "cable") && act === "del") deleteHit(sel);
   }
   return {
     edit,
@@ -38570,6 +38696,8 @@ function createCommands(state, api) {
     placeDeck,
     placeSteps,
     placeStump,
+    placeFitting,
+    addCable,
     placeArray,
     placeEquip,
     fillStumps,
@@ -39134,7 +39262,8 @@ function takeoff(plan, opts = {}) {
     floorArea,
     floorSheets: sheetCount(floorArea, wastage),
     cuts,
-    roof: roofed.section
+    roof: roofed.section,
+    electrical: electricalOrderLines(plan)
   };
 }
 function cutLabel(cut) {
@@ -39161,6 +39290,7 @@ function materialsSheetLines(plan) {
   ];
   lines.push(...wrapWords(MATERIALS_NOTE, 40));
   lines.push(...wrapWords(MATERIALS_LIMIT, 40));
+  lines.push(...electricalOrderLines(plan));
   return lines;
 }
 
@@ -39218,6 +39348,15 @@ function planEntities(state) {
       [s.x + h, s.z + h],
       [s.x - h, s.z + h]
     ]);
+  }
+  for (const cable of state.cables || []) {
+    if (!cable?.a || !cable?.b) continue;
+    line("CABLES", cable.a, cable.b);
+  }
+  for (const fitting of state.fittings || []) {
+    if (!Number.isFinite(Number(fitting.x)) || !Number.isFinite(Number(fitting.z))) continue;
+    poly("ELECTRICAL", fittingOutline(fitting));
+    text("ELECTRICAL", [fitting.x, fitting.z], fittingMark(fitting.kind), 0.2);
   }
   for (const w of state.walls || []) line("WALLS", w.a, w.b);
   for (const op of state.openings || []) {
@@ -39358,6 +39497,18 @@ function layoutSheet(state, opts = {}) {
   for (const e of entities) {
     if (e.kind === "line" && e.layer === "WALLS") {
       stroke([map(e.a), map(e.b)], "#1c1917", Math.max(0.6, WALL_THICK * mmPerM));
+    }
+  }
+  for (const e of entities) {
+    if (e.kind === "line" && e.layer === "CABLES") {
+      stroke([map(e.a), map(e.b)], "#2f5d50", 0.45, [1.6, 1]);
+    }
+  }
+  for (const e of entities) {
+    if (e.kind === "poly" && e.layer === "ELECTRICAL") {
+      const pts = e.pts.map(map);
+      fill2(pts, "#f7f4ec");
+      strokeClosed(pts, "#2f5d50", 0.4);
     }
   }
   for (const e of entities) {
@@ -39658,6 +39809,7 @@ function migratePlan(data) {
     else if (cur.version === 2) cur = migrateV2(cur);
     else if (cur.version === 3) cur = migrateV3(cur);
     else if (cur.version === 4) cur = migrateV4(cur);
+    else if (cur.version === 5) cur = migrateV5(cur);
     else throw new PlanError(`No migration from schema ${cur.version}.`);
   }
   return cur;
@@ -39696,6 +39848,14 @@ function migrateV4(data) {
     ...data,
     version: 5,
     roof
+  };
+}
+function migrateV5(data) {
+  const electrical = data.electrical && typeof data.electrical === "object" && !Array.isArray(data.electrical) ? data.electrical : { fittings: [], cables: [] };
+  return {
+    ...data,
+    version: 6,
+    electrical
   };
 }
 function validatePlan(data) {
@@ -39813,6 +39973,29 @@ function validatePlan(data) {
       }
     }
   }
+  if (data.electrical != null && (typeof data.electrical !== "object" || Array.isArray(data.electrical))) {
+    errors.push("Electrical settings must be an object.");
+  } else if (data.electrical) {
+    if (data.electrical.fittings != null && !Array.isArray(data.electrical.fittings)) errors.push("Fittings must be a list.");
+    if (data.electrical.cables != null && !Array.isArray(data.electrical.cables)) errors.push("Cables must be a list.");
+    (Array.isArray(data.electrical.fittings) ? data.electrical.fittings : []).forEach((f, i) => {
+      if (!f || typeof f !== "object") {
+        errors.push(`Fitting ${i + 1} is not an object.`);
+        return;
+      }
+      if (!FITTING_KINDS.includes(f.kind)) {
+        errors.push(`Fitting ${i + 1} must be a power point, light, switch, or switchboard.`);
+      }
+      if (!Number.isFinite(Number(f.x)) || !Number.isFinite(Number(f.z))) {
+        errors.push(`Fitting ${i + 1} has a coordinate that is not a finite number.`);
+      }
+    });
+    (Array.isArray(data.electrical.cables) ? data.electrical.cables : []).forEach((c, i) => {
+      if (!c || !finitePair(c.a) || !finitePair(c.b)) {
+        errors.push(`Cable ${i + 1} has a coordinate that is not a finite number.`);
+      }
+    });
+  }
   if (data.equipment != null && !Array.isArray(data.equipment)) errors.push("Equipment must be a list.");
   (Array.isArray(data.equipment) ? data.equipment : []).forEach((e, i) => {
     if (!e || typeof e !== "object") {
@@ -39895,6 +40078,17 @@ function serializePlan(state) {
     power: clonePower(state.power),
     materials: cloneMaterials(state.materials),
     roof: cloneRoof(state.roof),
+    electrical: {
+      fittings: (state.fittings || []).map((f) => ({
+        kind: FITTING_KINDS.includes(f.kind) ? f.kind : "point",
+        x: f.x,
+        z: f.z
+      })),
+      cables: (state.cables || []).map((c) => ({
+        a: [c.a[0], c.a[1]],
+        b: [c.b[0], c.b[1]]
+      }))
+    },
     equipment: (state.equipment || []).map((e) => {
       const item = cleanEquipment(e);
       if (!item) return null;
@@ -39978,6 +40172,18 @@ function deserializePlan(data) {
     const item = cleanEquipment(e);
     return item ? { ...item, id: uid("eq") } : null;
   }).filter(Boolean);
+  const electrical = data.electrical && typeof data.electrical === "object" ? data.electrical : {};
+  const fittings = (electrical.fittings || []).map((f) => ({
+    id: uid("fit"),
+    kind: FITTING_KINDS.includes(f.kind) ? f.kind : "point",
+    x: Number(f.x),
+    z: Number(f.z)
+  }));
+  const cables = (electrical.cables || []).map((c) => ({
+    id: uid("cable"),
+    a: finitePair(c.a),
+    b: finitePair(c.b)
+  }));
   return {
     title: data.title ? String(data.title) : "",
     dimMode: DIM_MODES.includes(data.dimMode) ? data.dimMode : "centreline",
@@ -39992,6 +40198,8 @@ function deserializePlan(data) {
     power: clonePower(data.power),
     materials: cloneMaterials(data.materials),
     roof: cloneRoof(data.roof),
+    fittings,
+    cables,
     equipment
   };
 }
@@ -40228,6 +40436,70 @@ function createPlan2D(canvas, getState, actions) {
     ctx.lineWidth = 1;
     ctx.strokeRect(c.x - half, c.y - half, half * 2, half * 2);
   }
+  function drawCable(cable, cam, selected) {
+    if (!cable?.a || !cable?.b) return;
+    const a = toScreen(cable.a, cam);
+    const b = toScreen(cable.b, cam);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.strokeStyle = selected ? COLORS.accent : "#2f5d50";
+    ctx.lineWidth = selected ? 2.6 : 1.7;
+    ctx.setLineDash([7, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  function drawFitting(f, cam, selected) {
+    const c = toScreen([f.x, f.z], cam);
+    const r = Math.max(8, 0.18 * cam.zoom);
+    ctx.save();
+    ctx.strokeStyle = selected ? COLORS.accent : COLORS.ink;
+    ctx.fillStyle = selected ? "rgba(47,93,80,0.16)" : COLORS.paper;
+    ctx.lineWidth = selected ? 2 : 1.4;
+    if (f.kind === "board") {
+      const w2 = r * 2.4;
+      const h2 = r * 1.7;
+      ctx.fillRect(c.x - w2 / 2, c.y - h2 / 2, w2, h2);
+      ctx.strokeRect(c.x - w2 / 2, c.y - h2 / 2, w2, h2);
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = "600 11px IBM Plex Sans, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("SB", c.x, c.y);
+    } else if (f.kind === "light") {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(c.x - r, c.y);
+      ctx.lineTo(c.x + r, c.y);
+      ctx.moveTo(c.x, c.y - r);
+      ctx.lineTo(c.x, c.y + r);
+      ctx.stroke();
+    } else if (f.kind === "switch") {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r * 0.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y);
+      ctx.lineTo(c.x + r * 1.2, c.y - r * 1.15);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(c.x - r * 0.38, c.y - r * 0.38);
+      ctx.lineTo(c.x - r * 0.38, c.y + r * 0.38);
+      ctx.moveTo(c.x + r * 0.38, c.y - r * 0.38);
+      ctx.lineTo(c.x + r * 0.38, c.y + r * 0.38);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   function drawNorth() {
     const x = w - 28;
     const y = 34;
@@ -40447,6 +40719,12 @@ function createPlan2D(canvas, getState, actions) {
         ctx.fillStyle = COLORS.muted;
         ctx.fillText(areaText, c.x, nameW < boxW - 8 && boxH > 28 ? c.y + 9 : c.y);
       }
+    }
+    for (const cable of s.cables || []) {
+      drawCable(cable, cam, s.selection?.kind === "cable" && s.selection.id === cable.id);
+    }
+    for (const fitting of s.fittings || []) {
+      drawFitting(fitting, cam, s.selection?.kind === "fitting" && s.selection.id === fitting.id);
     }
     if (s.selection?.kind === "wall") {
       const wall = s.walls.find((wn) => wn.id === s.selection.id);
@@ -40715,6 +40993,7 @@ var ICONS = {
   solar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="7" r="2.1"/><path d="M8 2.6 v1.5 M8 9.8 v1.4 M3.4 7 H4.9 M11.1 7 h1.5 M4.6 3.6 l1 1 M11.4 3.6 l-1 1"/><path d="M3 15.2 h18 l-1.4 4 H4.4 z"/></svg>`,
   materials: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 10 h16 M4 15 h16 M10 4 v16"/></svg>`,
   roof: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 13 L12 5 L21 13"/><path d="M6 13 V19 H18 V13"/></svg>`,
+  electrical: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="7"/><path d="M9.2 9.4 v5.2 M14.8 9.4 v5.2"/></svg>`,
   undo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 8 H5 v3"/><path d="M6 10 c2-4 12-4 14 3"/></svg>`,
   redo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M16 8 h3 v3"/><path d="M18 10 c-2-4 -12-4 -14 3"/></svg>`,
   file: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 4 h7 l5 5 v11 H7z"/><path d="M14 4 v5 h5"/></svg>`,
@@ -40759,6 +41038,7 @@ function shellHtml() {
         <button type="button" class="tool" id="solar-btn" title="Solar">${ICONS.solar}<span>Solar</span></button>
         <button type="button" class="tool" id="materials-btn" title="Materials">${ICONS.materials}<span>Materials</span></button>
         <button type="button" class="tool" id="roof-btn" title="Roof">${ICONS.roof}<span>Roof</span></button>
+        <button type="button" class="tool" id="electrical-btn" title="Electrical">${ICONS.electrical}<span>Electrical</span></button>
         <button type="button" class="tool" id="gen-btn" title="Generate">${ICONS.gen}<span>Generate</span></button>
       </div>
       <div class="cluster view-cluster">
@@ -40906,7 +41186,41 @@ function materialsResultHtml(result) {
     ${cutBlock}
     ${result.roof ? roofOrderParagraphs(result.roof) : ""}
     <p class="solar-note">${escapeHtml(MATERIALS_NOTE)}</p>
-    <p class="solar-note">${escapeHtml(MATERIALS_LIMIT)}</p>`;
+    <p class="solar-note">${escapeHtml(MATERIALS_LIMIT)}</p>
+    ${electricalParagraphs(result.electrical)}`;
+}
+function electricalParagraphs(lines) {
+  return (lines || []).map((line) => {
+    const note = !/^(Electrical|Power points|Lights|Switches|Switchboard|Cable)\b/.test(line);
+    return `<p${note ? ' class="solar-note"' : ""}>${escapeHtml(line)}</p>`;
+  }).join("");
+}
+function electricalResultHtml(plan) {
+  const lines = electricalOrderLines(plan);
+  if (lines.length) return electricalParagraphs(lines);
+  return `<p>Power points 0</p>
+    <p>Lights 0</p>
+    <p>Switches 0</p>
+    <p>Switchboard 0</p>
+    <p>Cable 0.00 m</p>
+    <p class="solar-note">${escapeHtml(ELECTRICAL_NOTE)}</p>`;
+}
+function electricalChip(id, label, on) {
+  return `<button type="button" class="chip${on ? " active" : ""}" data-place="${id}">${label}</button>`;
+}
+function electricalFormHtml(plan, tool) {
+  return `<form class="pop-form" id="electrical-form" autocomplete="off">
+    <p class="pop-title">Electrical</p>
+    <div class="chips">
+      ${electricalChip("point", "Power point", tool === "point")}
+      ${electricalChip("light", "Light", tool === "light")}
+      ${electricalChip("switch", "Switch", tool === "switch")}
+      ${electricalChip("board", "Switchboard", tool === "board")}
+      ${electricalChip("cable", "Cable", tool === "cable")}
+    </div>
+    <p class="solar-note">Click the plan for a fitting. A cable run chains from click to click, like a wall.</p>
+    <div id="electrical-result" class="solar-result">${electricalResultHtml(plan)}</div>
+  </form>`;
 }
 function roofOrderParagraphs(roof) {
   const shape = roof.shape === "gable" ? "Gable" : "Skillion";
@@ -41060,6 +41374,8 @@ function menuHtml(state, obj, splitT) {
     act("del", "Delete", `class="danger"`);
   } else if (sel.kind === "stump") {
     act("del", "Delete stump", `class="danger"`);
+  } else if (sel.kind === "fitting" || sel.kind === "cable") {
+    act("del", "Delete", `class="danger"`);
   } else if (sel.kind === "equipment") {
     if (obj.kind === "array") {
       act("mount-ground", "Ground mount");
@@ -41080,6 +41396,8 @@ function kickerFor(sel, obj) {
   if (sel.kind === "steps") return "Steps";
   if (sel.kind === "stump") return "Stump";
   if (sel.kind === "equipment") return EQUIP[obj.kind]?.label || "Equipment";
+  if (sel.kind === "fitting") return FITTING[obj.kind]?.label || "Fitting";
+  if (sel.kind === "cable") return "Cable";
   const type = obj.type === "tank" ? "Blue-tongue" : FURN[obj.type]?.label || furnLabel(obj);
   return obj.locked ? `${type} · Locked` : type;
 }
@@ -41107,6 +41425,8 @@ function createState() {
     steps: [],
     stumps: [],
     equipment: [],
+    fittings: [],
+    cables: [],
     power: defaultPower(),
     materials: defaultMaterials(),
     roof: defaultRoof(),
@@ -41143,6 +41463,8 @@ function snapshot(state) {
     steps: (state.steps || []).map((s) => ({ ...s })),
     stumps: (state.stumps || []).map((s) => ({ ...s })),
     equipment: (state.equipment || []).map((e) => ({ ...e })),
+    fittings: cloneFittings(state.fittings),
+    cables: cloneCables(state.cables),
     power: clonePower(state.power),
     materials: cloneMaterials(state.materials),
     roof: cloneRoof(state.roof),
@@ -41159,6 +41481,8 @@ function applySnapshot(state, s) {
   state.steps = (s.steps || []).map((d) => ({ ...d }));
   state.stumps = (s.stumps || []).map((d) => ({ ...d }));
   state.equipment = (s.equipment || []).map((e) => ({ ...e }));
+  state.fittings = cloneFittings(s.fittings);
+  state.cables = cloneCables(s.cables);
   state.power = clonePower(s.power);
   state.materials = cloneMaterials(s.materials);
   state.roof = cloneRoof(s.roof);
@@ -41336,6 +41660,8 @@ function mount(root) {
     state.power = clonePower(norm.power);
     state.materials = cloneMaterials(plan.materials);
     state.roof = cloneRoof(plan.roof);
+    state.fittings = (plan.fittings || []).map((f) => ({ ...f }));
+    state.cables = (plan.cables || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b] }));
     state.title = plan.title || "";
     if (plan.dimMode) state.dimMode = plan.dimMode;
     state.chain = null;
@@ -41386,6 +41712,28 @@ function mount(root) {
       }
       if (state.tool === "stumps") {
         commands.edit(() => commands.placeStump(world));
+        return;
+      }
+      if (FITTING[state.tool]) {
+        commands.edit(() => commands.placeFitting(state.tool, world));
+        return;
+      }
+      if (state.tool === "cable") {
+        const p = snapPt(world, g);
+        if (!state.chain) {
+          state.chain = [p];
+          state.preview = p;
+        } else {
+          const last = state.chain[state.chain.length - 1];
+          const end = snapPt(axisAlign(last, p), g);
+          if (dist(last, end) >= g) {
+            checkpoint(state);
+            commands.addCable(last, end);
+            state.chain.push(end);
+            commit();
+          }
+        }
+        render();
         return;
       }
       if (state.tool === "array") {
@@ -41496,6 +41844,28 @@ function mount(root) {
         render();
         return;
       }
+      if (hit?.kind === "fitting") {
+        state.selection = { kind: "fitting", id: hit.id };
+        checkpoint(state);
+        dragging = { type: "move-fitting", id: hit.id };
+        render();
+        return;
+      }
+      if (hit?.kind === "cable") {
+        const cable = state.cables.find((c) => c.id === hit.id);
+        state.selection = { kind: "cable", id: hit.id };
+        checkpoint(state);
+        dragging = {
+          type: "move-cable",
+          id: hit.id,
+          dx: world[0] - cable.a[0],
+          dz: world[1] - cable.a[1],
+          ox: cable.b[0] - cable.a[0],
+          oz: cable.b[1] - cable.a[1]
+        };
+        render();
+        return;
+      }
       if (hit?.kind === "wall") {
         state.selection = { kind: "wall", id: hit.id };
         render();
@@ -41542,9 +41912,28 @@ function mount(root) {
       }
       if (state.chain) {
         const last = state.chain[state.chain.length - 1];
-        state.preview = joinPoint(snapPt(axisAlign(last, world), g), state.walls, g);
+        const aligned = snapPt(axisAlign(last, world), g);
+        state.preview = state.tool === "cable" ? aligned : joinPoint(aligned, state.walls, g);
         plan2d.draw();
         updateStatus();
+        return;
+      }
+      if (dragging?.type === "move-fitting") {
+        const fitting = state.fittings.find((f) => f.id === dragging.id);
+        if (!fitting) return;
+        const p = snapPt(world, g);
+        fitting.x = p[0];
+        fitting.z = p[1];
+        render();
+        return;
+      }
+      if (dragging?.type === "move-cable") {
+        const cable = state.cables.find((c) => c.id === dragging.id);
+        if (!cable) return;
+        const p = snapPt([world[0] - dragging.dx, world[1] - dragging.dz], g);
+        cable.a = p;
+        cable.b = [p[0] + dragging.ox, p[1] + dragging.oz];
+        render();
         return;
       }
       if (dragging?.type === "handle") {
@@ -41672,7 +42061,7 @@ function mount(root) {
       openMenu(client.x, client.y);
     },
     doubleClick(world, screen) {
-      if (["wall", "door", "window", "delete", "furnish", "deck", "steps", "stumps", "array", "battery", "inverter", "charger", "generator"].includes(state.tool)) return false;
+      if (["wall", "door", "window", "delete", "furnish", "deck", "steps", "stumps", "array", "battery", "inverter", "charger", "generator", "point", "light", "switch", "board", "cable"].includes(state.tool)) return false;
       const hit = pick(world, screen);
       if (!hit || hit.kind === "handle") return false;
       state.selection = { kind: hit.kind, id: hit.id };
@@ -41717,6 +42106,8 @@ function mount(root) {
     } else if (state.tool === "deck") extra = " · drag a deck rectangle";
     else if (state.tool === "steps") extra = " · click to place steps";
     else if (state.tool === "stumps") extra = " · click to place a stump";
+    else if (FITTING[state.tool]) extra = ` · click to place a ${FITTING[state.tool].label.toLowerCase()}`;
+    else if (state.tool === "cable") extra = " · click to run a cable";
     else if (state.tool === "array") extra = " · drag the array rectangle";
     else if (EQUIP[state.tool]) extra = ` · click to place the ${EQUIP[state.tool].label.toLowerCase()}`;
     const solar = powerStatusLine(state.power, state.equipment, powerOpts());
@@ -41734,6 +42125,11 @@ function mount(root) {
       deck: "Deck",
       steps: "Steps",
       stumps: "Stumps",
+      point: "Power point",
+      light: "Light",
+      switch: "Switch",
+      board: "Switchboard",
+      cable: "Cable",
       array: "Solar array",
       battery: "Battery",
       inverter: "Inverter",
@@ -41785,6 +42181,10 @@ function mount(root) {
     );
     $("#materials-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#materials-form"));
     $("#roof-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#roof-form"));
+    $("#electrical-btn")?.classList.toggle(
+      "active",
+      ["point", "light", "switch", "board", "cable"].includes(state.tool) || !pop.hidden && !!pop.querySelector("#electrical-form")
+    );
     root.querySelectorAll("[data-furn]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.furn === state.furnish);
     });
@@ -41839,7 +42239,7 @@ function mount(root) {
   function hidePop() {
     pop.hidden = true;
     pop.innerHTML = "";
-    pop.classList.remove("solar-open", "materials-open", "roof-open");
+    pop.classList.remove("solar-open", "materials-open", "roof-open", "electrical-open");
     syncTools();
   }
   function showPop(anchor, html, width = 320) {
@@ -42140,6 +42540,19 @@ function mount(root) {
     form.addEventListener("change", apply);
     syncTools();
   }
+  function electricalPopover(anchor) {
+    const plan = { fittings: state.fittings, cables: state.cables };
+    showPop(anchor, electricalFormHtml(plan, state.tool), 420);
+    pop.classList.add("electrical-open");
+    const form = pop.querySelector("#electrical-form");
+    form.addEventListener("submit", (e) => e.preventDefault());
+    form.addEventListener("click", (e) => {
+      const place = e.target.closest("[data-place]");
+      if (!place) return;
+      setTool(place.dataset.place);
+    });
+    syncTools();
+  }
   function readRoof(form, prev) {
     const shape = form.querySelector("[data-shape].active")?.dataset.shape === "gable" ? "gable" : "skillion";
     const high = form.querySelector("[data-high].active")?.dataset.high || prev.high;
@@ -42265,7 +42678,8 @@ function mount(root) {
     const obj = selectedObj(state);
     if (!sel || !obj) return null;
     if (sel.kind === "furniture") return [obj.x, obj.z];
-    if (sel.kind === "stump" || sel.kind === "steps") return [obj.x, obj.z];
+    if (sel.kind === "stump" || sel.kind === "steps" || sel.kind === "fitting") return [obj.x, obj.z];
+    if (sel.kind === "cable") return [(obj.a[0] + obj.b[0]) / 2, (obj.a[1] + obj.b[1]) / 2];
     if (sel.kind === "deck" || sel.kind === "equipment") {
       const d = sel.kind === "deck" ? normalizeDeck(obj) : obj;
       return [d.x + Math.abs(d.w) / 2, d.z + Math.abs(d.d) / 2];
@@ -42295,6 +42709,8 @@ function mount(root) {
     if (sel.kind === "deck") return `deck:${obj.id}:${obj.kind}`;
     if (sel.kind === "steps") return `steps:${obj.id}`;
     if (sel.kind === "stump") return `stump:${obj.id}`;
+    if (sel.kind === "fitting") return `fit:${obj.id}:${obj.kind}`;
+    if (sel.kind === "cable") return `cable:${obj.id}:${dist(obj.a, obj.b).toFixed(2)}`;
     if (sel.kind === "equipment") return `eq:${obj.id}:${obj.kind}:${obj.mount}`;
     return "";
   }
@@ -42409,6 +42825,8 @@ function mount(root) {
       return [inspField("width", "Width m", fieldValue(obj, "width")), inspField("count", "Risers", fieldValue(obj, "count")), inspField("going", "Going m", fieldValue(obj, "going"), true)].join("");
     }
     if (sel.kind === "stump") return inspField("size", "Size m", fieldValue(obj, "size"), true);
+    if (sel.kind === "fitting") return `<p class="insp-read">${escapeHtml(FITTING[obj.kind]?.label || "Fitting")}</p>`;
+    if (sel.kind === "cable") return `<p class="insp-read">${escapeHtml(fmt(dist(obj.a, obj.b)))}</p>`;
     if (sel.kind === "equipment") {
       const bits = [nameField(obj.name || ""), inspField("w", "Width m", fieldValue(obj, "w")), inspField("d", "Depth m", fieldValue(obj, "d"))];
       if (obj.kind === "array") {
@@ -42630,7 +43048,7 @@ function mount(root) {
     return null;
   });
   root.addEventListener("click", (e) => {
-    const tool = e.target.closest("[data-tool]");
+    const tool = e.target.closest("button[data-tool]");
     if (tool) setTool(tool.dataset.tool);
     const view = e.target.closest("[data-view]");
     if (view) setView(view.dataset.view);
@@ -42638,6 +43056,7 @@ function mount(root) {
     if (e.target.closest("#solar-btn")) solarPopover(e.target.closest("#solar-btn"));
     if (e.target.closest("#materials-btn")) materialsPopover(e.target.closest("#materials-btn"));
     if (e.target.closest("#roof-btn")) roofPopover(e.target.closest("#roof-btn"));
+    if (e.target.closest("#electrical-btn")) electricalPopover(e.target.closest("#electrical-btn"));
     if (e.target.closest("#furnish-btn")) setTool(state.tool === "furnish" ? "select" : "furnish");
     const furn = e.target.closest("[data-furn]");
     if (furn) {
@@ -42781,7 +43200,7 @@ function mount(root) {
         checkpoint(state);
         commands.removeFurniture(state.selection.id);
         commit();
-      } else if (["deck", "steps", "stump", "equipment"].includes(state.selection?.kind)) {
+      } else if (["deck", "steps", "stump", "equipment", "fitting", "cable"].includes(state.selection?.kind)) {
         commands.deleteHit(state.selection);
       }
     }
@@ -42789,7 +43208,7 @@ function mount(root) {
     if (map[e.key.toLowerCase()] && !e.metaKey && !e.ctrlKey) setTool(map[e.key.toLowerCase()]);
   }
   document.addEventListener("pointerdown", (e) => {
-    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #roof-btn, #file-btn, [data-tool=room]")) hidePop();
+    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #roof-btn, #electrical-btn, #file-btn, [data-tool=room]")) hidePop();
     const menu = $("#ctx-menu");
     if (menu && !menu.hidden && !menu.contains(e.target) && !e.target.closest("#insp-more")) hideMenu();
   });
