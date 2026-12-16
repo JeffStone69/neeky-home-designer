@@ -118,7 +118,7 @@ test("schema 5 and older files gain an empty electrical layer and still round-tr
   assert.equal(imported.materials.wastage, 0.12);
   assert.equal(imported.title, "Kept");
   const saved = serializePlan({ ...imported, rooms: [] });
-  assert.equal(saved.version, 6);
+  assert.equal(saved.version, 7);
   assert.deepEqual(saved.electrical, { fittings: [], cables: [] });
   assert.equal(saved.roof.shape, "gable");
 
@@ -147,7 +147,7 @@ test("schema 5 and older files gain an empty electrical layer and still round-tr
     cables: [{ id: "c", a: [1.25, 0.5], b: [2, 2] }],
   };
   const round = serializePlan(placed);
-  assert.equal(round.version, 6);
+  assert.equal(round.version, 7);
   assert.equal(round.electrical.fittings[0].id, undefined);
   assert.equal(round.electrical.fittings[0].kind, "point");
   assert.equal(round.electrical.fittings[0].x, 1.25);
@@ -171,7 +171,7 @@ test("a newer schema and a bad electrical layer are rejected", () => {
     walls: room().walls,
     electrical: { fittings: [], cables: [] },
   };
-  assert.throws(() => importPlanData({ ...base, version: 7 }), /schema 7/);
+  assert.throws(() => importPlanData({ ...base, version: 8 }), /schema 8/);
   assert.throws(() => importPlanData({ ...base, electrical: [] }), /Electrical/);
   assert.throws(
     () =>

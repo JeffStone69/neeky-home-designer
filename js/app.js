@@ -45,10 +45,13 @@ import {
   solarFormHtml,
   solarResultHtml,
   statusBarHtml,
+  sunFormHtml,
+  sunResultHtml,
 } from "./panels.js";
 import { cloneMaterials, takeoff } from "./materials.js";
 import { EQUIP, MOUNTS, TINY_HOME_APPLIANCES, clonePower, powerInspectorText, powerStatusLine, sizePower } from "./power.js";
 import { cloneRoof, roofFitCount, roofModel } from "./roof.js";
+import { cloneSun, sunPosition } from "./sun.js";
 import { serializePlan } from "./schema.js";
 import { applySnapshot, checkpoint, createPersist, createState, keepUnreadableAutosave, readAutosave, snapshot } from "./store.js";
 
@@ -170,6 +173,7 @@ export function mount(root) {
     state.power = clonePower(norm.power);
     state.materials = cloneMaterials(plan.materials);
     state.roof = cloneRoof(plan.roof);
+    state.sun = cloneSun(plan.sun);
     state.fittings = (plan.fittings || []).map((f) => ({ ...f }));
     state.cables = (plan.cables || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b] }));
     state.title = plan.title || "";
@@ -630,6 +634,8 @@ export function mount(root) {
     else if (EQUIP[state.tool]) extra = ` · click to place the ${EQUIP[state.tool].label.toLowerCase()}`;
     const solar = powerStatusLine(state.power, state.equipment, powerOpts());
     if (solar) extra += ` · ${solar}`;
+    const sunNow = sunPosition(state.sun);
+    extra += sunNow.altitude > 0 ? ` · sun ${Math.round(sunNow.altitude)}°` : " · sun down";
     if (state.note) extra += ` · ${state.note}`;
     const summary = `${state.rooms.length} rooms · net ${fmtArea(net)} · GFA ${fmtArea(gfa)}${extra}`;
     const toolName = {
@@ -700,6 +706,7 @@ export function mount(root) {
     );
     $("#materials-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#materials-form"));
     $("#roof-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#roof-form"));
+    $("#sun-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#sun-form"));
     $("#electrical-btn")?.classList.toggle(
       "active",
       ["point", "light", "switch", "board", "cable"].includes(state.tool) || (!pop.hidden && !!pop.querySelector("#electrical-form")),
@@ -762,7 +769,7 @@ export function mount(root) {
   function hidePop() {
     pop.hidden = true;
     pop.innerHTML = "";
-    pop.classList.remove("solar-open", "materials-open", "roof-open", "electrical-open");
+    pop.classList.remove("solar-open", "materials-open", "roof-open", "sun-open", "electrical-open");
     syncTools();
   }
 
@@ -1141,6 +1148,49 @@ export function mount(root) {
         apply();
       });
     });
+    syncTools();
+  }
+
+  function readSun(form, prev) {
+    const date = String(form.elements.date?.value || "").trim();
+    const time = String(form.elements.time?.value || "").trim();
+    return cloneSun({
+      date: date || prev.date,
+      time: time || prev.time,
+      lat: readNum(form, "lat", prev.lat),
+      lon: readNum(form, "lon", prev.lon),
+      tz: readNum(form, "tz", prev.tz),
+    });
+  }
+
+  function sunPopover(anchor) {
+    const view = () => sunResultHtml(state.sun, state.walls);
+    const refreshResult = () => {
+      const el = pop.querySelector("#sun-result");
+      if (el) el.innerHTML = view();
+    };
+    showPop(anchor, sunFormHtml(state.sun, view()), 420);
+    pop.classList.add("sun-open");
+    const form = pop.querySelector("#sun-form");
+    let drafted = false;
+    const apply = () => {
+      const next = readSun(form, state.sun);
+      if (JSON.stringify(next) === JSON.stringify(cloneSun(state.sun))) {
+        refreshResult();
+        return;
+      }
+      if (!drafted) {
+        checkpoint(state);
+        drafted = true;
+      }
+      state.sun = next;
+      refreshResult();
+      render();
+      persist.persist();
+    };
+    form.addEventListener("submit", (e) => e.preventDefault());
+    form.addEventListener("input", apply);
+    form.addEventListener("change", apply);
     syncTools();
   }
 
@@ -1615,6 +1665,7 @@ export function mount(root) {
     if (e.target.closest("#solar-btn")) solarPopover(e.target.closest("#solar-btn"));
     if (e.target.closest("#materials-btn")) materialsPopover(e.target.closest("#materials-btn"));
     if (e.target.closest("#roof-btn")) roofPopover(e.target.closest("#roof-btn"));
+    if (e.target.closest("#sun-btn")) sunPopover(e.target.closest("#sun-btn"));
     if (e.target.closest("#electrical-btn")) electricalPopover(e.target.closest("#electrical-btn"));
     if (e.target.closest("#furnish-btn")) setTool(state.tool === "furnish" ? "select" : "furnish");
     const furn = e.target.closest("[data-furn]");
@@ -1773,7 +1824,7 @@ export function mount(root) {
   }
 
   document.addEventListener("pointerdown", (e) => {
-    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #roof-btn, #electrical-btn, #file-btn, [data-tool=room]")) hidePop();
+    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #roof-btn, #sun-btn, #electrical-btn, #file-btn, [data-tool=room]")) hidePop();
     const menu = $("#ctx-menu");
     if (menu && !menu.hidden && !menu.contains(e.target) && !e.target.closest("#insp-more")) hideMenu();
   });

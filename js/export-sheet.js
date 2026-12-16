@@ -14,6 +14,7 @@ import { fittingMark, fittingOutline } from "./electrical.js";
 import { materialsSheetLines } from "./materials.js";
 import { equipmentCorners, powerSheetLines } from "./power.js";
 import { roofFitCount, roofModel } from "./roof.js";
+import { planShadow, sunSheetLines } from "./sun.js";
 
 const A3 = { w: 420, h: 297 };
 
@@ -27,6 +28,8 @@ export function planEntities(state) {
   const poly = (layer, pts) => entities.push({ kind: "poly", layer, pts: pts.map((p) => [...p]) });
   const text = (layer, at, value, h = 0.18) => entities.push({ kind: "text", layer, at: [...at], text: String(value), h });
 
+  const shadow = planShadow(state.walls, state.roof, state.sun);
+  if (shadow) poly("SHADOW", shadow);
   const roof = roofModel(state.walls, state.roof);
   if (roof) {
     poly("ROOF", roof.outline);
@@ -178,6 +181,9 @@ export function layoutSheet(state, opts = {}) {
     items.push({ op: "text", x, y, text, size, anchor, color: "#1c1917", weight });
 
   items.push({ op: "fill", pts: [[0, 0], [paperW, 0], [paperW, paperH], [0, paperH]], color: "#f7f4ec" });
+  for (const e of entities) {
+    if (e.kind === "poly" && e.layer === "SHADOW") fill(e.pts.map(map), "#d4cbb8");
+  }
   stroke([[margin / 2, margin / 2], [paperW - margin / 2, margin / 2], [paperW - margin / 2, paperH - margin / 2], [margin / 2, paperH - margin / 2], [margin / 2, margin / 2]], "#d4cdc0", 0.3);
 
   for (const e of entities) {
@@ -329,6 +335,7 @@ export function layoutSheet(state, opts = {}) {
     lines.forEach((text, i) => label(x0 + 2, y0 + 2.6 + i * rowH, text, 2.45, "start", i === 0 ? 600 : 400));
     stackTop = y0 - 3;
   };
+  placeBox(sunSheetLines(state.sun, state.walls));
   placeBox(powerSheetLines(state.power, state.equipment, {
     roofFit: roofFitCount(state.walls, state.roof, state.power?.panelArea),
   }));

@@ -4,6 +4,7 @@ import { cloneFurn } from "./furniture.js";
 import { cloneMaterials, defaultMaterials } from "./materials.js";
 import { clonePower, defaultPower } from "./power.js";
 import { cloneRoof, defaultRoof } from "./roof.js";
+import { cloneSun, defaultSun } from "./sun.js";
 import { importPlanData, serializePlan } from "./schema.js";
 
 export function createState() {
@@ -22,6 +23,7 @@ export function createState() {
     power: defaultPower(),
     materials: defaultMaterials(),
     roof: defaultRoof(),
+    sun: defaultSun(),
     title: "",
     dimMode: "centreline",
     tool: "wall",
@@ -61,6 +63,7 @@ export function snapshot(state) {
     power: clonePower(state.power),
     materials: cloneMaterials(state.materials),
     roof: cloneRoof(state.roof),
+    sun: cloneSun(state.sun),
     title: state.title || "",
   };
 }
@@ -80,6 +83,7 @@ export function applySnapshot(state, s) {
   state.power = clonePower(s.power);
   state.materials = cloneMaterials(s.materials);
   state.roof = cloneRoof(s.roof);
+  state.sun = cloneSun(s.sun);
   state.title = s.title || "";
 }
 

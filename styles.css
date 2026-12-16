@@ -275,6 +275,7 @@
 .popover.solar-open,
 .popover.materials-open,
 .popover.roof-open,
+.popover.sun-open,
 .popover.electrical-open {
   max-height: min(860px, calc(100dvh - 72px));
 }

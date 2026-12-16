@@ -322,7 +322,7 @@ test("schema 4 gains a default roof and schema 5 round-trips", () => {
   assert.deepEqual(imported.walls[0].a, [0, 0]);
   assert.deepEqual(imported.walls[0].b, [4, 0]);
   const saved = serializePlan({ ...imported, rooms: [] });
-  assert.equal(saved.version, 6);
+  assert.equal(saved.version, 7);
   assert.equal(saved.walls[0].a[0], 0);
   assert.equal(saved.walls[0].b[0], 4);
   saved.roof = { shape: "gable", pitch: 22, eave: 0.45, gable: 0.1, high: "east", rainfall: 900 };
@@ -342,7 +342,7 @@ test("schema 4 gains a default roof and schema 5 round-trips", () => {
   assert.equal(belli.roof.shape, "skillion");
   assert.equal(belli.roof.pitch, 15);
   const belliSaved = serializePlan({ ...belli, rooms: [] });
-  assert.equal(belliSaved.version, 6);
+  assert.equal(belliSaved.version, 7);
   assert.equal(importPlanData(belliSaved).walls.length, belli.walls.length);
 
   const clamped = importPlanData({
@@ -354,7 +354,7 @@ test("schema 4 gains a default roof and schema 5 round-trips", () => {
   assert.equal(clamped.roof.gable, 2);
   assert.equal(clamped.roof.high, "north");
   assert.equal(clamped.roof.rainfall, 0);
-  assert.throws(() => importPlanData({ ...saved, version: 7 }), /schema 7/);
+  assert.throws(() => importPlanData({ ...saved, version: 8 }), /schema 8/);
   assert.throws(() => importPlanData({ ...saved, roof: { pitch: "steep" } }), /finite/);
   assert.throws(() => importPlanData({ ...saved, roof: { shape: "hip" } }), /skillion or a gable/);
 });

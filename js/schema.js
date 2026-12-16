@@ -12,6 +12,7 @@ import { cloneMaterials, defaultMaterials } from "./materials.js";
 import { EQUIP_KINDS, MOUNTS, cleanEquipment, clonePower, defaultPower } from "./power.js";
 import { FITTING_KINDS } from "./electrical.js";
 import { ROOF_HIGHS, ROOF_SHAPES, cloneRoof, defaultRoof } from "./roof.js";
+import { canonicalTime, cloneSun, defaultSun, sunDateOk } from "./sun.js";
 
 export class PlanError extends Error {
   constructor(message) {
@@ -54,6 +55,7 @@ export function migratePlan(data) {
     else if (cur.version === 3) cur = migrateV3(cur);
     else if (cur.version === 4) cur = migrateV4(cur);
     else if (cur.version === 5) cur = migrateV5(cur);
+    else if (cur.version === 6) cur = migrateV6(cur);
     else throw new PlanError(`No migration from schema ${cur.version}.`);
   }
   return cur;
@@ -111,6 +113,15 @@ function migrateV5(data) {
     ...data,
     version: 6,
     electrical,
+  };
+}
+
+function migrateV6(data) {
+  const sun = data.sun && typeof data.sun === "object" && !Array.isArray(data.sun) ? data.sun : defaultSun();
+  return {
+    ...data,
+    version: 7,
+    sun,
   };
 }
 
@@ -252,6 +263,17 @@ export function validatePlan(data) {
       }
     });
   }
+  if (data.sun != null && (typeof data.sun !== "object" || Array.isArray(data.sun))) {
+    errors.push("Sun settings must be an object.");
+  } else if (data.sun) {
+    if (data.sun.date != null && !sunDateOk(data.sun.date)) errors.push("Sun date must be YYYY-MM-DD.");
+    if (data.sun.time != null && !canonicalTime(data.sun.time)) errors.push("Sun time must be HH:MM.");
+    for (const key of ["lat", "lon", "tz"]) {
+      if (data.sun[key] != null && !Number.isFinite(Number(data.sun[key]))) {
+        errors.push(`Sun ${key} is not a finite number.`);
+      }
+    }
+  }
   if (data.equipment != null && !Array.isArray(data.equipment)) errors.push("Equipment must be a list.");
   (Array.isArray(data.equipment) ? data.equipment : []).forEach((e, i) => {
     if (!e || typeof e !== "object") {
@@ -335,6 +357,7 @@ export function serializePlan(state) {
     power: clonePower(state.power),
     materials: cloneMaterials(state.materials),
     roof: cloneRoof(state.roof),
+    sun: cloneSun(state.sun),
     electrical: {
       fittings: (state.fittings || []).map((f) => ({
         kind: FITTING_KINDS.includes(f.kind) ? f.kind : "point",
@@ -456,6 +479,7 @@ export function deserializePlan(data) {
     power: clonePower(data.power),
     materials: cloneMaterials(data.materials),
     roof: cloneRoof(data.roof),
+    sun: cloneSun(data.sun),
     fittings,
     cables,
     equipment,

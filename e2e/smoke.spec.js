@@ -215,6 +215,48 @@ test("Belli Park can place electrical fittings and a cable run", async ({ page }
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
+test("Belli Park shows the sun and the shadow it casts", async ({ page }) => {
+  const errors = watch(page);
+  await openPlan(page, "/");
+  await page.click('[data-view="plan"]');
+  await page.waitForTimeout(120);
+  await page.click("#sun-btn");
+  const result = page.locator("#sun-result");
+  await expect(result).toBeVisible();
+  await expect(result).toContainText("Altitude");
+  await expect(result).toContainText("azimuth");
+  await expect(result).toContainText("Planning estimate only");
+  await expect(result).toContainText("CEC-accredited designer");
+  await expect(page.locator('#sun-form input[name="lat"]')).toHaveValue("-26.4811");
+  await expect(page.locator('#sun-form input[name="lon"]')).toHaveValue(/152\.871/);
+  const before = await result.innerText();
+  await page.locator('#sun-form input[name="time"]').fill("09:00");
+  await expect.poll(async () => result.innerText()).not.toBe(before);
+  await page.locator('#sun-form input[name="lat"]').fill("51.5");
+  await page.locator('#sun-form input[name="lon"]').fill("0");
+  await page.locator('#sun-form input[name="tz"]').fill("0");
+  await page.locator('#sun-form input[name="date"]').fill("2026-06-21");
+  await page.locator('#sun-form input[name="time"]').fill("12:00");
+  await expect(result).toContainText("south");
+  await page.locator('#sun-form input[name="lat"]').fill("-26.4811");
+  await page.locator('#sun-form input[name="lon"]').fill("152.8710");
+  await page.locator('#sun-form input[name="tz"]').fill("10");
+  await page.locator('#sun-form input[name="date"]').fill("2026-06-21");
+  await page.locator('#sun-form input[name="time"]').fill("15:00");
+  await expect(result).toContainText("Altitude");
+  await page.click('[data-view="model"]');
+  await page.waitForTimeout(400);
+  await page.click("#file-btn");
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator('[data-f="svg"][data-scale="50"]').click();
+  const svg = fs.readFileSync(await (await downloadPromise).path(), "utf8");
+  expect(svg).toContain("Sun");
+  expect(svg).toContain("Planning estimate only");
+  expect(svg).toContain("CEC-accredited designer");
+  expect(svg).toContain("#d4cbb8");
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
 test("phone toolbar and plan stay usable", async ({ page }) => {
   const errors = watch(page);
   await page.setViewportSize({ width: 390, height: 844 });

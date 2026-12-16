@@ -320,6 +320,7 @@
 .popover.solar-open,
 .popover.materials-open,
 .popover.roof-open,
+.popover.sun-open,
 .popover.electrical-open {
   max-height: min(860px, calc(100dvh - 72px));
 }
@@ -1066,7 +1067,7 @@ var init_constants = __esm({
   "js/constants.js"() {
     APP = "neeky-home-designer";
     APP_VERSION_LABEL = "1.3";
-    SCHEMA_VERSION = 6;
+    SCHEMA_VERSION = 7;
     STORAGE_KEY = "neeky-home-designer-v2";
     STORAGE_BACKUP_KEY = "neeky-home-designer-v2-unreadable";
     DIM_MODES = ["centreline", "inside", "outside"];
@@ -3050,6 +3051,228 @@ var init_roof = __esm({
   }
 });
 
+// js/sun.js
+function finite3(v, fallback) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+function clamp3(n, lo, hi) {
+  return Math.min(hi, Math.max(lo, n));
+}
+function wrap360(deg) {
+  const n = deg % 360;
+  return n < 0 ? n + 360 : n;
+}
+function sunDateOk(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value ?? "").trim());
+  if (!m) return false;
+  const y = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const dt = new Date(Date.UTC(y, month - 1, day));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === month - 1 && dt.getUTCDate() === day;
+}
+function canonicalTime(value) {
+  const m = /^(\d{2}):(\d{2})(?::\d{2})?$/.exec(String(value ?? "").trim());
+  if (!m) return null;
+  const hour = Number(m[1]);
+  const minute = Number(m[2]);
+  if (hour > 23 || minute > 59) return null;
+  return `${m[1]}:${m[2]}`;
+}
+function defaultSun() {
+  return {
+    date: DEFAULT_SUN_DATE,
+    time: DEFAULT_SUN_TIME,
+    lat: BELLI_LAT,
+    lon: BELLI_LON,
+    tz: BELLI_TZ
+  };
+}
+function normalizeSun(raw) {
+  const d = defaultSun();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return d;
+  return {
+    date: sunDateOk(raw.date) ? String(raw.date).trim() : d.date,
+    time: canonicalTime(raw.time) || d.time,
+    lat: clamp3(finite3(raw.lat, d.lat), -90, 90),
+    lon: clamp3(finite3(raw.lon, d.lon), -180, 180),
+    tz: clamp3(finite3(raw.tz, d.tz), -12, 14)
+  };
+}
+function cloneSun(raw) {
+  return normalizeSun(raw);
+}
+function julianDay(year, month, day, hourUt) {
+  let y = year;
+  let m = month;
+  if (m <= 2) {
+    y -= 1;
+    m += 12;
+  }
+  const a = Math.floor(y / 100);
+  const b = 2 - a + Math.floor(a / 4);
+  return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + day + b - 1524.5 + hourUt / 24;
+}
+function sunPosition(raw) {
+  const s = normalizeSun(raw);
+  const [year, month, day] = s.date.split("-").map(Number);
+  const [hour, minute] = s.time.split(":").map(Number);
+  const localHours = hour + minute / 60;
+  const jd = julianDay(year, month, day, localHours - s.tz);
+  const t = (jd - 2451545) / 36525;
+  const l0 = wrap360(280.46646 + t * (36000.76983 + t * 3032e-7));
+  const anomaly = 357.52911 + t * (35999.05029 - t * 1537e-7);
+  const ecc = 0.016708634 - t * (42037e-9 + t * 1267e-10);
+  const mr = anomaly * RAD;
+  const centre = Math.sin(mr) * (1.914602 - t * (4817e-6 + t * 14e-6)) + Math.sin(2 * mr) * (0.019993 - t * 101e-6) + Math.sin(3 * mr) * 289e-6;
+  const omega = 125.04 - 1934.136 * t;
+  const lambda = l0 + centre - 569e-5 - 478e-5 * Math.sin(omega * RAD);
+  const seconds = 21.448 - t * (46.815 + t * (59e-5 - t * 1813e-6));
+  const eps = 23 + (26 + seconds / 60) / 60 + 256e-5 * Math.cos(omega * RAD);
+  const decl = Math.asin(Math.sin(eps * RAD) * Math.sin(lambda * RAD));
+  const yTerm = Math.tan(eps * RAD / 2);
+  const y2 = yTerm * yTerm;
+  const l0r = l0 * RAD;
+  const eot = DEG * (y2 * Math.sin(2 * l0r) - 2 * ecc * Math.sin(mr) + 4 * ecc * y2 * Math.sin(mr) * Math.cos(2 * l0r) - 0.5 * y2 * y2 * Math.sin(4 * l0r) - 1.25 * ecc * ecc * Math.sin(2 * mr)) * 4;
+  let solarMinutes = localHours * 60 + eot + 4 * s.lon - 60 * s.tz;
+  solarMinutes = (solarMinutes % 1440 + 1440) % 1440;
+  let hourAngle = solarMinutes / 4 - 180;
+  if (hourAngle < -180) hourAngle += 360;
+  const lat = s.lat * RAD;
+  let cosZen = Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(hourAngle * RAD);
+  cosZen = Math.min(1, Math.max(-1, cosZen));
+  const zenith = Math.acos(cosZen);
+  const altitude = 90 - zenith * DEG;
+  let azimuth;
+  const denom = Math.cos(lat) * Math.sin(zenith);
+  if (Math.abs(denom) > 1e-3) {
+    let ratio = (Math.sin(lat) * Math.cos(zenith) - Math.sin(decl)) / denom;
+    ratio = Math.min(1, Math.max(-1, ratio));
+    azimuth = 180 - Math.acos(ratio) * DEG;
+    if (hourAngle > 0) azimuth = -azimuth;
+  } else {
+    azimuth = s.lat > 0 ? 180 : 0;
+  }
+  if (azimuth < 0) azimuth += 360;
+  return { altitude, azimuth: wrap360(azimuth) };
+}
+function compassName(azimuth) {
+  const a = wrap360(Number(azimuth) || 0);
+  return COMPASS[Math.round(a / 45) % 8];
+}
+function convexHull(points) {
+  const uniq = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const p of points) {
+    if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) continue;
+    const x = Math.round(p[0] * 1e3) / 1e3;
+    const z = Math.round(p[1] * 1e3) / 1e3;
+    const key = `${x},${z}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    uniq.push([x, z]);
+  }
+  if (uniq.length < 3) return null;
+  uniq.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const build = (list) => {
+    const hull2 = [];
+    for (const p of list) {
+      while (hull2.length >= 2 && cross(hull2[hull2.length - 2], hull2[hull2.length - 1], p) <= 0) hull2.pop();
+      hull2.push(p);
+    }
+    return hull2;
+  };
+  const lower = build(uniq);
+  const upper = build(uniq.slice().reverse());
+  lower.pop();
+  upper.pop();
+  const hull = lower.concat(upper);
+  return hull.length >= 3 ? hull : null;
+}
+function castPoint(x, z, y, east, north, up) {
+  if (!(y > 0) || !(up > 0)) return [x, z];
+  const horiz = Math.hypot(east, north);
+  const t = horiz > 1e-8 ? Math.min(y / up, SHADOW_LIMIT / horiz) : 0;
+  return [x - east * t, z - north * t];
+}
+function shadowPolygon(walls, roof, where) {
+  const altitude = Number(where?.altitude);
+  const azimuth = Number(where?.azimuth);
+  if (!Number.isFinite(altitude) || !Number.isFinite(azimuth) || altitude <= 0) return null;
+  const model = roofModel(walls, roof);
+  if (!model) return null;
+  const alt = altitude * RAD;
+  const az = azimuth * RAD;
+  const up = Math.sin(alt);
+  if (!(up > 0)) return null;
+  const east = Math.sin(az) * Math.cos(alt);
+  const north = Math.cos(az) * Math.cos(alt);
+  const { box } = model;
+  const corners = [
+    [box.minX, box.minZ],
+    [box.maxX, box.minZ],
+    [box.maxX, box.maxZ],
+    [box.minX, box.maxZ]
+  ];
+  const pts = [];
+  for (const [x, z] of corners) {
+    pts.push([x, z]);
+    pts.push(castPoint(x, z, WALL_HEIGHT, east, north, up));
+  }
+  for (const [x, z] of model.outline) pts.push(castPoint(x, z, model.height(x, z), east, north, up));
+  if (model.ridge) {
+    for (const [x, z] of model.ridge) pts.push(castPoint(x, z, model.height(x, z), east, north, up));
+  }
+  return convexHull(pts);
+}
+function planShadow(walls, roof, sun) {
+  return shadowPolygon(walls, roof, sunPosition(sun));
+}
+function formatSunWhen(raw) {
+  const s = normalizeSun(raw);
+  const [year, month, day] = s.date.split("-").map(Number);
+  return `${day} ${MONTHS[month - 1]} ${year}`;
+}
+function formatOffset(tz) {
+  const n = Math.round(Number(tz) * 100) / 100;
+  const sign2 = n < 0 ? "-" : "+";
+  const abs = Math.abs(n);
+  const body = Number.isInteger(abs) ? String(abs) : String(abs);
+  return `UTC${sign2}${body}`;
+}
+function sunSheetLines(sun, walls) {
+  if (!Array.isArray(walls) || !walls.length) return [];
+  const s = normalizeSun(sun);
+  const pos = sunPosition(s);
+  const lines = ["Sun", `${formatSunWhen(s)} ${s.time} ${formatOffset(s.tz)}`];
+  if (pos.altitude <= 0) lines.push("Sun is down");
+  else lines.push(`Alt ${formatNum(pos.altitude, 0)} deg  Az ${formatNum(pos.azimuth, 0)} deg ${compassName(pos.azimuth)}`);
+  lines.push(...wrapWords(POWER_NOTE, 40));
+  return lines;
+}
+var BELLI_LAT, BELLI_LON, BELLI_TZ, DEFAULT_SUN_DATE, DEFAULT_SUN_TIME, SHADOW_LIMIT, SUN_LIMIT, RAD, DEG, MONTHS, COMPASS;
+var init_sun = __esm({
+  "js/sun.js"() {
+    init_constants();
+    init_power();
+    init_roof();
+    BELLI_LAT = -26.4811;
+    BELLI_LON = 152.871;
+    BELLI_TZ = 10;
+    DEFAULT_SUN_DATE = "2026-06-21";
+    DEFAULT_SUN_TIME = "15:00";
+    SHADOW_LIMIT = 80;
+    SUN_LIMIT = "Sun position uses the clock time at the UTC offset. The shadow is the roof and outside walls on flat ground.";
+    RAD = Math.PI / 180;
+    DEG = 180 / Math.PI;
+    MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+  }
+});
+
 // js/vendor/three.module.js
 var three_module_exports = {};
 __export(three_module_exports, {
@@ -3477,7 +3700,7 @@ function generateUUID() {
   const uuid = _lut[d0 & 255] + _lut[d0 >> 8 & 255] + _lut[d0 >> 16 & 255] + _lut[d0 >> 24 & 255] + "-" + _lut[d1 & 255] + _lut[d1 >> 8 & 255] + "-" + _lut[d1 >> 16 & 15 | 64] + _lut[d1 >> 24 & 255] + "-" + _lut[d2 & 63 | 128] + _lut[d2 >> 8 & 255] + "-" + _lut[d2 >> 16 & 255] + _lut[d2 >> 24 & 255] + _lut[d3 & 255] + _lut[d3 >> 8 & 255] + _lut[d3 >> 16 & 255] + _lut[d3 >> 24 & 255];
   return uuid.toLowerCase();
 }
-function clamp3(value, min, max) {
+function clamp4(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 function euclideanModulo(n, m) {
@@ -3798,7 +4021,7 @@ function _generateTables() {
 }
 function toHalfFloat(val) {
   if (Math.abs(val) > 65504) console.warn("THREE.DataUtils.toHalfFloat(): Value out of range.");
-  val = clamp3(val, -65504, 65504);
+  val = clamp4(val, -65504, 65504);
   _tables.floatView[0] = val;
   const f = _tables.uint32View[0];
   const e = f >> 23 & 511;
@@ -11761,7 +11984,7 @@ var init_three_module = __esm({
       DEG2RAD,
       RAD2DEG,
       generateUUID,
-      clamp: clamp3,
+      clamp: clamp4,
       euclideanModulo,
       mapLinear,
       inverseLerp,
@@ -11985,7 +12208,7 @@ var init_three_module = __esm({
         const denominator = Math.sqrt(this.lengthSq() * v.lengthSq());
         if (denominator === 0) return Math.PI / 2;
         const theta = this.dot(v) / denominator;
-        return Math.acos(clamp3(theta, -1, 1));
+        return Math.acos(clamp4(theta, -1, 1));
       }
       distanceTo(v) {
         return Math.sqrt(this.distanceToSquared(v));
@@ -13520,7 +13743,7 @@ var init_three_module = __esm({
         return this.normalize();
       }
       angleTo(q) {
-        return 2 * Math.acos(Math.abs(clamp3(this.dot(q), -1, 1)));
+        return 2 * Math.acos(Math.abs(clamp4(this.dot(q), -1, 1)));
       }
       rotateTowards(q, step) {
         const angle2 = this.angleTo(q);
@@ -13989,7 +14212,7 @@ var init_three_module = __esm({
         const denominator = Math.sqrt(this.lengthSq() * v.lengthSq());
         if (denominator === 0) return Math.PI / 2;
         const theta = this.dot(v) / denominator;
-        return Math.acos(clamp3(theta, -1, 1));
+        return Math.acos(clamp4(theta, -1, 1));
       }
       distanceTo(v) {
         return Math.sqrt(this.distanceToSquared(v));
@@ -15582,7 +15805,7 @@ var init_three_module = __esm({
         const m31 = te[2], m32 = te[6], m33 = te[10];
         switch (order) {
           case "XYZ":
-            this._y = Math.asin(clamp3(m13, -1, 1));
+            this._y = Math.asin(clamp4(m13, -1, 1));
             if (Math.abs(m13) < 0.9999999) {
               this._x = Math.atan2(-m23, m33);
               this._z = Math.atan2(-m12, m11);
@@ -15592,7 +15815,7 @@ var init_three_module = __esm({
             }
             break;
           case "YXZ":
-            this._x = Math.asin(-clamp3(m23, -1, 1));
+            this._x = Math.asin(-clamp4(m23, -1, 1));
             if (Math.abs(m23) < 0.9999999) {
               this._y = Math.atan2(m13, m33);
               this._z = Math.atan2(m21, m22);
@@ -15602,7 +15825,7 @@ var init_three_module = __esm({
             }
             break;
           case "ZXY":
-            this._x = Math.asin(clamp3(m32, -1, 1));
+            this._x = Math.asin(clamp4(m32, -1, 1));
             if (Math.abs(m32) < 0.9999999) {
               this._y = Math.atan2(-m31, m33);
               this._z = Math.atan2(-m12, m22);
@@ -15612,7 +15835,7 @@ var init_three_module = __esm({
             }
             break;
           case "ZYX":
-            this._y = Math.asin(-clamp3(m31, -1, 1));
+            this._y = Math.asin(-clamp4(m31, -1, 1));
             if (Math.abs(m31) < 0.9999999) {
               this._x = Math.atan2(m32, m33);
               this._z = Math.atan2(m21, m11);
@@ -15622,7 +15845,7 @@ var init_three_module = __esm({
             }
             break;
           case "YZX":
-            this._z = Math.asin(clamp3(m21, -1, 1));
+            this._z = Math.asin(clamp4(m21, -1, 1));
             if (Math.abs(m21) < 0.9999999) {
               this._x = Math.atan2(-m23, m22);
               this._y = Math.atan2(-m31, m11);
@@ -15632,7 +15855,7 @@ var init_three_module = __esm({
             }
             break;
           case "XZY":
-            this._z = Math.asin(-clamp3(m12, -1, 1));
+            this._z = Math.asin(-clamp4(m12, -1, 1));
             if (Math.abs(m12) < 0.9999999) {
               this._x = Math.atan2(m32, m22);
               this._y = Math.atan2(m13, m11);
@@ -16668,8 +16891,8 @@ var init_three_module = __esm({
       }
       setHSL(h, s, l, colorSpace = ColorManagement.workingColorSpace) {
         h = euclideanModulo(h, 1);
-        s = clamp3(s, 0, 1);
-        l = clamp3(l, 0, 1);
+        s = clamp4(s, 0, 1);
+        l = clamp4(l, 0, 1);
         if (s === 0) {
           this.r = this.g = this.b = l;
         } else {
@@ -16791,7 +17014,7 @@ var init_three_module = __esm({
       }
       getHex(colorSpace = SRGBColorSpace) {
         ColorManagement.fromWorkingColorSpace(_color.copy(this), colorSpace);
-        return Math.round(clamp3(_color.r * 255, 0, 255)) * 65536 + Math.round(clamp3(_color.g * 255, 0, 255)) * 256 + Math.round(clamp3(_color.b * 255, 0, 255));
+        return Math.round(clamp4(_color.r * 255, 0, 255)) * 65536 + Math.round(clamp4(_color.g * 255, 0, 255)) * 256 + Math.round(clamp4(_color.b * 255, 0, 255));
       }
       getHexString(colorSpace = SRGBColorSpace) {
         return ("000000" + this.getHex(colorSpace).toString(16)).slice(-6);
@@ -25185,13 +25408,13 @@ void main() {
           vec.crossVectors(tangents[i - 1], tangents[i]);
           if (vec.length() > Number.EPSILON) {
             vec.normalize();
-            const theta = Math.acos(clamp3(tangents[i - 1].dot(tangents[i]), -1, 1));
+            const theta = Math.acos(clamp4(tangents[i - 1].dot(tangents[i]), -1, 1));
             normals[i].applyMatrix4(mat.makeRotationAxis(vec, theta));
           }
           binormals[i].crossVectors(tangents[i], normals[i]);
         }
         if (closed === true) {
-          let theta = Math.acos(clamp3(normals[0].dot(normals[segments]), -1, 1));
+          let theta = Math.acos(clamp4(normals[0].dot(normals[segments]), -1, 1));
           theta /= segments;
           if (tangents[0].dot(vec.crossVectors(normals[0], normals[segments])) > 0) {
             theta = -theta;
@@ -26000,7 +26223,7 @@ void main() {
           phiLength
         };
         segments = Math.floor(segments);
-        phiLength = clamp3(phiLength, 0, Math.PI * 2);
+        phiLength = clamp4(phiLength, 0, Math.PI * 2);
         const indices = [];
         const vertices = [];
         const uvs = [];
@@ -28094,7 +28317,7 @@ void main() {
         this.ior = 1.5;
         Object.defineProperty(this, "reflectivity", {
           get: function() {
-            return clamp3(2.5 * (this.ior - 1) / (this.ior + 1), 0, 1);
+            return clamp4(2.5 * (this.ior - 1) / (this.ior + 1), 0, 1);
           },
           set: function(reflectivity) {
             this.ior = (1 + 0.4 * reflectivity) / (1 - 0.4 * reflectivity);
@@ -33452,7 +33675,7 @@ void main() {
           this.phi = 0;
         } else {
           this.theta = Math.atan2(x, z);
-          this.phi = Math.acos(clamp3(y / this.radius, -1, 1));
+          this.phi = Math.acos(clamp4(y / this.radius, -1, 1));
         }
         return this;
       }
@@ -33671,7 +33894,7 @@ void main() {
         const startEnd_startP = _startEnd.dot(_startP);
         let t = startEnd_startP / startEnd2;
         if (clampToLine) {
-          t = clamp3(t, 0, 1);
+          t = clamp4(t, 0, 1);
         }
         return t;
       }
@@ -37371,17 +37594,20 @@ function createView3D(canvas) {
   controls.target.set(6, 0, 6);
   const hemi = new HemisphereLight(15922680, 13222064, 0.85);
   scene.add(hemi);
-  const sun = new DirectionalLight(16774888, 1.05);
+  const sun = new DirectionalLight(16774888, 1.25);
   sun.position.set(12, 22, 8);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 60;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -4e-4;
+  sun.shadow.normalBias = 0.04;
+  sun.shadow.camera.near = 0.5;
+  sun.shadow.camera.far = 80;
   sun.shadow.camera.left = -20;
   sun.shadow.camera.right = 20;
   sun.shadow.camera.top = 20;
   sun.shadow.camera.bottom = -20;
   scene.add(sun);
+  scene.add(sun.target);
   const ground = new Mesh(
     new CircleGeometry(40, 48),
     new MeshLambertMaterial({ color: COLORS.ground })
@@ -37766,6 +37992,42 @@ function createView3D(canvas) {
     const roofPts = roofModel(plan.walls, plan.roof)?.outline || [];
     return sceneBounds(plan.walls, elementPoints(plan).concat(roofPts));
   }
+  function placeSun(plan) {
+    const pos = sunPosition(plan.sun);
+    const b = planBox(plan);
+    const cx = b ? (b.minX + b.maxX) / 2 : 0;
+    const cz = b ? (b.minZ + b.maxZ) / 2 : 0;
+    const span = b ? Math.max(b.w, b.h, 8) : 12;
+    const alt = pos.altitude * Math.PI / 180;
+    const az = pos.azimuth * Math.PI / 180;
+    const up = Math.sin(alt);
+    const east = Math.sin(az) * Math.cos(alt);
+    const north = Math.cos(az) * Math.cos(alt);
+    const dist2 = 36;
+    const radius = Math.hypot(span / 2, 6) + 4;
+    if (pos.altitude > 0) {
+      sun.intensity = 1.45;
+      hemi.intensity = 0.38;
+      sun.castShadow = true;
+      sun.position.set(cx + east * dist2, Math.max(up, 0.02) * dist2, cz + north * dist2);
+    } else {
+      sun.intensity = 0.08;
+      hemi.intensity = 0.72;
+      sun.castShadow = false;
+      sun.position.set(cx, dist2, cz + 1);
+    }
+    sun.target.position.set(cx, 0.6, cz);
+    const cam = sun.shadow.camera;
+    cam.left = -radius;
+    cam.right = radius;
+    cam.top = radius;
+    cam.bottom = -radius;
+    cam.near = 0.5;
+    cam.far = dist2 + 80;
+    cam.updateProjectionMatrix();
+    const reach = up > 0.08 ? Math.min(80, (WALL_HEIGHT + 2) / up) : 12;
+    ground.scale.setScalar(Math.max(1, (span + reach + 10) / 40));
+  }
   function rebuild(plan) {
     clearHouse();
     const stumps = plan.stumps || [];
@@ -37793,6 +38055,7 @@ function createView3D(canvas) {
       if (f.hidden) continue;
       addFurniture3d(three_module_exports, house, f, f.id === selFurn);
     }
+    placeSun(plan);
   }
   function fit(plan) {
     const b = planBox(plan);
@@ -37933,6 +38196,7 @@ var init_view3d = __esm({
     init_power();
     init_geom();
     init_roof();
+    init_sun();
     init_furniture();
   }
 });
@@ -39297,6 +39561,7 @@ function materialsSheetLines(plan) {
 // js/export-sheet.js
 init_power();
 init_roof();
+init_sun();
 var A3 = { w: 420, h: 297 };
 function round(n) {
   return Math.round(n * 1e3) / 1e3;
@@ -39306,6 +39571,8 @@ function planEntities(state) {
   const line = (layer, a, b) => entities.push({ kind: "line", layer, a: [...a], b: [...b] });
   const poly = (layer, pts) => entities.push({ kind: "poly", layer, pts: pts.map((p) => [...p]) });
   const text = (layer, at, value, h = 0.18) => entities.push({ kind: "text", layer, at: [...at], text: String(value), h });
+  const shadow = planShadow(state.walls, state.roof, state.sun);
+  if (shadow) poly("SHADOW", shadow);
   const roof = roofModel(state.walls, state.roof);
   if (roof) {
     poly("ROOF", roof.outline);
@@ -39453,6 +39720,9 @@ function layoutSheet(state, opts = {}) {
   const strokeClosed = (pts, color, width) => items.push({ op: "stroke", pts: [...pts, pts[0]], color, width });
   const label = (x, y, text, size, anchor = "start", weight = 500) => items.push({ op: "text", x, y, text, size, anchor, color: "#1c1917", weight });
   items.push({ op: "fill", pts: [[0, 0], [paperW, 0], [paperW, paperH], [0, paperH]], color: "#f7f4ec" });
+  for (const e of entities) {
+    if (e.kind === "poly" && e.layer === "SHADOW") fill2(e.pts.map(map), "#d4cbb8");
+  }
   stroke([[margin / 2, margin / 2], [paperW - margin / 2, margin / 2], [paperW - margin / 2, paperH - margin / 2], [margin / 2, paperH - margin / 2], [margin / 2, margin / 2]], "#d4cdc0", 0.3);
   for (const e of entities) {
     if (e.kind === "poly" && e.layer === "ARRAY") {
@@ -39600,6 +39870,7 @@ function layoutSheet(state, opts = {}) {
     lines.forEach((text, i) => label(x0 + 2, y0 + 2.6 + i * rowH, text, 2.45, "start", i === 0 ? 600 : 400));
     stackTop = y0 - 3;
   };
+  placeBox(sunSheetLines(state.sun, state.walls));
   placeBox(powerSheetLines(state.power, state.equipment, {
     roofFit: roofFitCount(state.walls, state.roof, state.power?.panelArea)
   }));
@@ -39772,6 +40043,7 @@ init_constants();
 init_geom();
 init_power();
 init_roof();
+init_sun();
 var PlanError = class extends Error {
   constructor(message) {
     super(Array.isArray(message) ? message.join(" ") : message);
@@ -39810,6 +40082,7 @@ function migratePlan(data) {
     else if (cur.version === 3) cur = migrateV3(cur);
     else if (cur.version === 4) cur = migrateV4(cur);
     else if (cur.version === 5) cur = migrateV5(cur);
+    else if (cur.version === 6) cur = migrateV6(cur);
     else throw new PlanError(`No migration from schema ${cur.version}.`);
   }
   return cur;
@@ -39856,6 +40129,14 @@ function migrateV5(data) {
     ...data,
     version: 6,
     electrical
+  };
+}
+function migrateV6(data) {
+  const sun = data.sun && typeof data.sun === "object" && !Array.isArray(data.sun) ? data.sun : defaultSun();
+  return {
+    ...data,
+    version: 7,
+    sun
   };
 }
 function validatePlan(data) {
@@ -39996,6 +40277,17 @@ function validatePlan(data) {
       }
     });
   }
+  if (data.sun != null && (typeof data.sun !== "object" || Array.isArray(data.sun))) {
+    errors.push("Sun settings must be an object.");
+  } else if (data.sun) {
+    if (data.sun.date != null && !sunDateOk(data.sun.date)) errors.push("Sun date must be YYYY-MM-DD.");
+    if (data.sun.time != null && !canonicalTime(data.sun.time)) errors.push("Sun time must be HH:MM.");
+    for (const key of ["lat", "lon", "tz"]) {
+      if (data.sun[key] != null && !Number.isFinite(Number(data.sun[key]))) {
+        errors.push(`Sun ${key} is not a finite number.`);
+      }
+    }
+  }
   if (data.equipment != null && !Array.isArray(data.equipment)) errors.push("Equipment must be a list.");
   (Array.isArray(data.equipment) ? data.equipment : []).forEach((e, i) => {
     if (!e || typeof e !== "object") {
@@ -40078,6 +40370,7 @@ function serializePlan(state) {
     power: clonePower(state.power),
     materials: cloneMaterials(state.materials),
     roof: cloneRoof(state.roof),
+    sun: cloneSun(state.sun),
     electrical: {
       fittings: (state.fittings || []).map((f) => ({
         kind: FITTING_KINDS.includes(f.kind) ? f.kind : "point",
@@ -40198,6 +40491,7 @@ function deserializePlan(data) {
     power: clonePower(data.power),
     materials: cloneMaterials(data.materials),
     roof: cloneRoof(data.roof),
+    sun: cloneSun(data.sun),
     fittings,
     cables,
     equipment
@@ -40249,6 +40543,7 @@ init_constants();
 init_elements();
 init_power();
 init_roof();
+init_sun();
 init_furniture();
 init_geom();
 function createPlan2D(canvas, getState, actions) {
@@ -40500,6 +40795,43 @@ function createPlan2D(canvas, getState, actions) {
     }
     ctx.restore();
   }
+  function drawShadow(cam) {
+    const s = getState();
+    const poly = planShadow(s.walls, s.roof, s.sun);
+    if (!poly) return;
+    polyScreen(poly, cam);
+    ctx.fillStyle = "rgba(28, 25, 23, 0.14)";
+    ctx.fill();
+  }
+  function drawSunRose() {
+    const pos = sunPosition(getState().sun);
+    const x = w - 28;
+    const y = 86;
+    const az = pos.azimuth * Math.PI / 180;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = COLORS.muted;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.lineTo(0, -18);
+    ctx.stroke();
+    const dx = Math.sin(az) * 14;
+    const dy = -Math.cos(az) * 14;
+    ctx.fillStyle = pos.altitude > 0 ? "#a6843e" : COLORS.subtle;
+    ctx.beginPath();
+    ctx.arc(dx, dy, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = COLORS.ink;
+    ctx.font = "500 10px IBM Plex Sans, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(pos.altitude > 0 ? `${Math.round(pos.altitude)}°` : "down", 0, 30);
+    ctx.restore();
+  }
   function drawNorth() {
     const x = w - 28;
     const y = 34;
@@ -40584,6 +40916,7 @@ function createPlan2D(canvas, getState, actions) {
     ctx.fillRect(0, 0, w, h);
     const cam = s.camera2d;
     drawGrid(cam);
+    drawShadow(cam);
     drawRoof(cam);
     for (const d of s.decks || []) {
       const on = s.selection?.kind === "deck" && s.selection.id === d.id;
@@ -40748,6 +41081,7 @@ function createPlan2D(canvas, getState, actions) {
     }
     drawDimensions(cam, s.dimMode);
     drawNorth();
+    drawSunRose();
     if (!s.walls.length && !s.chain && !(s.decks || []).length) {
       ctx.fillStyle = COLORS.muted;
       ctx.font = "500 16px IBM Plex Sans, sans-serif";
@@ -40758,7 +41092,16 @@ function createPlan2D(canvas, getState, actions) {
   function fit() {
     const s = getState();
     const roofPts = roofModel(s.walls, s.roof)?.outline || [];
-    const b = sceneBounds(s.walls, elementPoints(s).concat(roofPts));
+    const box = dimensionBox(s.walls, "outside");
+    let shadow = planShadow(s.walls, s.roof, s.sun) || [];
+    if (box && shadow.length) {
+      const pad = Math.min(3, Math.max(box.w, box.h) * 0.55);
+      shadow = shadow.map((p) => [
+        Math.min(box.maxX + pad, Math.max(box.minX - pad, p[0])),
+        Math.min(box.maxZ + pad, Math.max(box.minZ - pad, p[1]))
+      ]);
+    }
+    const b = sceneBounds(s.walls, elementPoints(s).concat(roofPts, shadow));
     if (!b) {
       actions.setCamera2d({ x: 6, z: 5, zoom: 42 });
       return;
@@ -40979,6 +41322,7 @@ init_furniture();
 init_geom();
 init_power();
 init_roof();
+init_sun();
 var ICONS = {
   select: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4 l14 8 -8 2 -2 8 z"/></svg>`,
   wall: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 18 V6 h4 v12 H4zm6 0 V10 h4 v8 h-4zm6 0 V8 h4 v10 h-4z"/></svg>`,
@@ -40993,6 +41337,7 @@ var ICONS = {
   solar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="7" r="2.1"/><path d="M8 2.6 v1.5 M8 9.8 v1.4 M3.4 7 H4.9 M11.1 7 h1.5 M4.6 3.6 l1 1 M11.4 3.6 l-1 1"/><path d="M3 15.2 h18 l-1.4 4 H4.4 z"/></svg>`,
   materials: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 10 h16 M4 15 h16 M10 4 v16"/></svg>`,
   roof: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 13 L12 5 L21 13"/><path d="M6 13 V19 H18 V13"/></svg>`,
+  sun: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="9" r="3"/><path d="M12 2.8 v2 M12 13.2 v2 M5.4 9 H7.4 M16.6 9 h2 M7.2 4.2 l1.4 1.4 M16.8 4.2 l-1.4 1.4"/><path d="M4 19.2 h16"/></svg>`,
   electrical: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="7"/><path d="M9.2 9.4 v5.2 M14.8 9.4 v5.2"/></svg>`,
   undo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 8 H5 v3"/><path d="M6 10 c2-4 12-4 14 3"/></svg>`,
   redo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M16 8 h3 v3"/><path d="M18 10 c-2-4 -12-4 -14 3"/></svg>`,
@@ -41038,6 +41383,7 @@ function shellHtml() {
         <button type="button" class="tool" id="solar-btn" title="Solar">${ICONS.solar}<span>Solar</span></button>
         <button type="button" class="tool" id="materials-btn" title="Materials">${ICONS.materials}<span>Materials</span></button>
         <button type="button" class="tool" id="roof-btn" title="Roof">${ICONS.roof}<span>Roof</span></button>
+        <button type="button" class="tool" id="sun-btn" title="Sun">${ICONS.sun}<span>Sun</span></button>
         <button type="button" class="tool" id="electrical-btn" title="Electrical">${ICONS.electrical}<span>Electrical</span></button>
         <button type="button" class="tool" id="gen-btn" title="Generate">${ICONS.gen}<span>Generate</span></button>
       </div>
@@ -41285,6 +41631,35 @@ function roofFormHtml(roof, resultHtml) {
     <div id="roof-result" class="solar-result">${resultHtml || ""}</div>
   </form>`;
 }
+function sunResultHtml(sun, walls) {
+  const s = normalizeSun(sun);
+  const pos = sunPosition(s);
+  const when = `${formatSunWhen(s)} · ${s.time} · ${formatOffset(s.tz)}`;
+  const body = pos.altitude <= 0 ? `<strong>Sun is down</strong><p>No shadow at this time.</p>` : `<strong>Altitude ${formatNum(pos.altitude, 0)}° · azimuth ${formatNum(pos.azimuth, 0)}° · ${escapeHtml(compassName(pos.azimuth))}</strong>
+    <p>Shadow falls ${escapeHtml(compassName(pos.azimuth + 180))}.</p>`;
+  const place = walls?.length ? "" : `<p>Draw walls to cast a shadow.</p>`;
+  return `${body}
+    <p>${escapeHtml(when)}</p>
+    ${place}
+    <p class="solar-note">${escapeHtml(SUN_LIMIT)}</p>
+    <p class="solar-note">${escapeHtml(POWER_NOTE)}</p>`;
+}
+function sunFormHtml(sun, resultHtml) {
+  const s = normalizeSun(sun);
+  const offset = formatNum(s.tz, Number.isInteger(s.tz) ? 0 : 2);
+  return `<form class="pop-form" id="sun-form" autocomplete="off">
+    <p class="pop-title">Sun</p>
+    <div class="solar-grid">
+      <label class="span2">Date<input type="date" name="date" value="${escapeHtml(s.date)}" /></label>
+      <label class="span2">Time<input type="time" name="time" value="${escapeHtml(s.time)}" /></label>
+      ${solarInput("lat", "Latitude", formatNum(s.lat, 4))}
+      ${solarInput("lon", "Longitude", formatNum(s.lon, 4))}
+      ${solarInput("tz", "UTC offset", offset, true)}
+    </div>
+    <p class="solar-note">Default is 20 Langfeldt Rd, Belli Park QLD 4562. Latitude and longitude are degrees. The time is the clock at the UTC offset. Brisbane is +10.</p>
+    <div id="sun-result" class="solar-result">${resultHtml || ""}</div>
+  </form>`;
+}
 function materialsFormHtml(materials, resultHtml) {
   const pct = (materials?.wastage ?? 0.1) * 100;
   const shown = formatNum(pct, pct % 1 ? 1 : 0);
@@ -41408,12 +41783,14 @@ function roomAreaText(room) {
 // js/app.js
 init_power();
 init_roof();
+init_sun();
 
 // js/store.js
 init_constants();
 init_furniture();
 init_power();
 init_roof();
+init_sun();
 function createState() {
   return {
     walls: [],
@@ -41430,6 +41807,7 @@ function createState() {
     power: defaultPower(),
     materials: defaultMaterials(),
     roof: defaultRoof(),
+    sun: defaultSun(),
     title: "",
     dimMode: "centreline",
     tool: "wall",
@@ -41468,6 +41846,7 @@ function snapshot(state) {
     power: clonePower(state.power),
     materials: cloneMaterials(state.materials),
     roof: cloneRoof(state.roof),
+    sun: cloneSun(state.sun),
     title: state.title || ""
   };
 }
@@ -41486,6 +41865,7 @@ function applySnapshot(state, s) {
   state.power = clonePower(s.power);
   state.materials = cloneMaterials(s.materials);
   state.roof = cloneRoof(s.roof);
+  state.sun = cloneSun(s.sun);
   state.title = s.title || "";
 }
 function checkpoint(state) {
@@ -41660,6 +42040,7 @@ function mount(root) {
     state.power = clonePower(norm.power);
     state.materials = cloneMaterials(plan.materials);
     state.roof = cloneRoof(plan.roof);
+    state.sun = cloneSun(plan.sun);
     state.fittings = (plan.fittings || []).map((f) => ({ ...f }));
     state.cables = (plan.cables || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b] }));
     state.title = plan.title || "";
@@ -42112,6 +42493,8 @@ function mount(root) {
     else if (EQUIP[state.tool]) extra = ` · click to place the ${EQUIP[state.tool].label.toLowerCase()}`;
     const solar = powerStatusLine(state.power, state.equipment, powerOpts());
     if (solar) extra += ` · ${solar}`;
+    const sunNow = sunPosition(state.sun);
+    extra += sunNow.altitude > 0 ? ` · sun ${Math.round(sunNow.altitude)}°` : " · sun down";
     if (state.note) extra += ` · ${state.note}`;
     const summary = `${state.rooms.length} rooms · net ${fmtArea(net)} · GFA ${fmtArea(gfa)}${extra}`;
     const toolName = {
@@ -42181,6 +42564,7 @@ function mount(root) {
     );
     $("#materials-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#materials-form"));
     $("#roof-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#roof-form"));
+    $("#sun-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#sun-form"));
     $("#electrical-btn")?.classList.toggle(
       "active",
       ["point", "light", "switch", "board", "cable"].includes(state.tool) || !pop.hidden && !!pop.querySelector("#electrical-form")
@@ -42239,7 +42623,7 @@ function mount(root) {
   function hidePop() {
     pop.hidden = true;
     pop.innerHTML = "";
-    pop.classList.remove("solar-open", "materials-open", "roof-open", "electrical-open");
+    pop.classList.remove("solar-open", "materials-open", "roof-open", "sun-open", "electrical-open");
     syncTools();
   }
   function showPop(anchor, html, width = 320) {
@@ -42602,6 +42986,47 @@ function mount(root) {
         apply();
       });
     });
+    syncTools();
+  }
+  function readSun(form, prev) {
+    const date = String(form.elements.date?.value || "").trim();
+    const time = String(form.elements.time?.value || "").trim();
+    return cloneSun({
+      date: date || prev.date,
+      time: time || prev.time,
+      lat: readNum(form, "lat", prev.lat),
+      lon: readNum(form, "lon", prev.lon),
+      tz: readNum(form, "tz", prev.tz)
+    });
+  }
+  function sunPopover(anchor) {
+    const view = () => sunResultHtml(state.sun, state.walls);
+    const refreshResult = () => {
+      const el = pop.querySelector("#sun-result");
+      if (el) el.innerHTML = view();
+    };
+    showPop(anchor, sunFormHtml(state.sun, view()), 420);
+    pop.classList.add("sun-open");
+    const form = pop.querySelector("#sun-form");
+    let drafted = false;
+    const apply = () => {
+      const next = readSun(form, state.sun);
+      if (JSON.stringify(next) === JSON.stringify(cloneSun(state.sun))) {
+        refreshResult();
+        return;
+      }
+      if (!drafted) {
+        checkpoint(state);
+        drafted = true;
+      }
+      state.sun = next;
+      refreshResult();
+      render();
+      persist.persist();
+    };
+    form.addEventListener("submit", (e) => e.preventDefault());
+    form.addEventListener("input", apply);
+    form.addEventListener("change", apply);
     syncTools();
   }
   function readWastage(form, prev) {
@@ -43056,6 +43481,7 @@ function mount(root) {
     if (e.target.closest("#solar-btn")) solarPopover(e.target.closest("#solar-btn"));
     if (e.target.closest("#materials-btn")) materialsPopover(e.target.closest("#materials-btn"));
     if (e.target.closest("#roof-btn")) roofPopover(e.target.closest("#roof-btn"));
+    if (e.target.closest("#sun-btn")) sunPopover(e.target.closest("#sun-btn"));
     if (e.target.closest("#electrical-btn")) electricalPopover(e.target.closest("#electrical-btn"));
     if (e.target.closest("#furnish-btn")) setTool(state.tool === "furnish" ? "select" : "furnish");
     const furn = e.target.closest("[data-furn]");
@@ -43208,7 +43634,7 @@ function mount(root) {
     if (map[e.key.toLowerCase()] && !e.metaKey && !e.ctrlKey) setTool(map[e.key.toLowerCase()]);
   }
   document.addEventListener("pointerdown", (e) => {
-    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #roof-btn, #electrical-btn, #file-btn, [data-tool=room]")) hidePop();
+    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #roof-btn, #sun-btn, #electrical-btn, #file-btn, [data-tool=room]")) hidePop();
     const menu = $("#ctx-menu");
     if (menu && !menu.hidden && !menu.contains(e.target) && !e.target.closest("#insp-more")) hideMenu();
   });
