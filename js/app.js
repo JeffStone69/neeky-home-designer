@@ -50,6 +50,7 @@ import {
   sunResultHtml,
 } from "./panels.js";
 import { cloneMaterials, takeoff } from "./materials.js";
+import { fitWarnings } from "./warnings.js";
 import { EQUIP, MOUNTS, TINY_HOME_APPLIANCES, clonePower, powerInspectorText, powerStatusLine, sizePower } from "./power.js";
 import { cloneRoof, roofFitCount, roofModel } from "./roof.js";
 import { cloneSun, sunPosition } from "./sun.js";
@@ -1068,9 +1069,9 @@ export function mount(root) {
   function materialsPopover(anchor) {
     const refreshResult = () => {
       const el = pop.querySelector("#materials-result");
-      if (el) el.innerHTML = materialsResultHtml(takeoff(state));
+      if (el) el.innerHTML = materialsResultHtml(takeoff(state), fitWarnings(state));
     };
-    showPop(anchor, materialsFormHtml(state.materials, materialsResultHtml(takeoff(state))), 420);
+    showPop(anchor, materialsFormHtml(state.materials, materialsResultHtml(takeoff(state), fitWarnings(state))), 420);
     pop.classList.add("materials-open");
     const form = pop.querySelector("#materials-form");
     let drafted = false;
@@ -1119,7 +1120,12 @@ export function mount(root) {
   }
 
   function roofPopover(anchor) {
-    const view = () => roofResultHtml(roofModel(state.walls, state.roof), roofFitCount(state.walls, state.roof, state.power?.panelArea));
+    const view = () =>
+      roofResultHtml(
+        roofModel(state.walls, state.roof),
+        roofFitCount(state.walls, state.roof, state.power?.panelArea),
+        fitWarnings(state),
+      );
     const refreshResult = () => {
       const el = pop.querySelector("#roof-result");
       if (el) el.innerHTML = view();

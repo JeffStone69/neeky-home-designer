@@ -12,9 +12,10 @@ import {
 } from "./geom.js";
 import { fittingMark, fittingOutline } from "./electrical.js";
 import { materialsSheetLines } from "./materials.js";
-import { equipmentCorners, powerSheetLines } from "./power.js";
+import { equipmentCorners, powerSheetLines, wrapWords } from "./power.js";
 import { roofFitCount, roofModel } from "./roof.js";
 import { planShadow, sunSheetLines } from "./sun.js";
+import { fitWarnings } from "./warnings.js";
 
 const A3 = { w: 420, h: 297 };
 
@@ -139,6 +140,13 @@ export function planEntities(state) {
     text("DIMS", [x - 0.28, (box.minZ + box.maxZ) / 2], fmt(box.h), 0.2);
   }
   return entities;
+}
+
+function materialsSheetLinesWithWarnings(state) {
+  const lines = materialsSheetLines(state);
+  const extra = fitWarnings(state).flatMap((warning) => wrapWords(warning.text, 40));
+  if (!lines.length || !extra.length) return lines;
+  return [lines[0], ...extra, ...lines.slice(1)];
 }
 
 export function layoutSheet(state, opts = {}) {
@@ -339,7 +347,7 @@ export function layoutSheet(state, opts = {}) {
   placeBox(powerSheetLines(state.power, state.equipment, {
     roofFit: roofFitCount(state.walls, state.roof, state.power?.panelArea),
   }));
-  placeBox(materialsSheetLines(state));
+  placeBox(materialsSheetLinesWithWarnings(state));
   return { w: paperW, h: paperH, scale, items };
 }
 

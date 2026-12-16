@@ -56,11 +56,11 @@ The plan SVG and PDF include the estimate. It is a planning figure only. A licen
 
 ## Materials
 
-**Materials** counts studs, plates, wall lining, external cladding, and floor sheets from the walls, openings, and gross floor area already on the plan. Studs are at 600 mm centres with two extra studs at each door and window. Lining and floor sheets are 2400 × 1200. The same list adds roof rafters, battens, roofing sheets, and ridge or apron flashing, using the one wastage setting, which starts at 10%. There is no price. The same planning note is on the panel and on the plan SVG and PDF.
+**Materials** counts studs, plates, wall lining, external cladding, and floor sheets from the walls, openings, and gross floor area already on the plan. Studs are at 600 mm centres with two extra studs at each door and window. Lining and floor sheets are 2400 × 1200. The same list adds roof rafters, battens, roofing sheets, and ridge or apron flashing, using the one wastage setting, which starts at 10%. There is no price. A framing or cut-list member longer than the longest stock length, 6 m, is flagged, and the cut list still joins it. The same planning note is on the panel and on the plan SVG and PDF. The warnings are on that panel and on the sheet. They are not saved.
 
 ## Roof
 
-**Roof** is a skillion or a gable over the outside-face bounding box. Set the pitch in degrees, the eave and gable overhangs in millimetres, and, for a skillion, which side is high. The outline is drawn on the plan and the slope is drawn in 3D. The panel reports each plane's area and the compass direction it faces, gutter length, a downpipe count, and a rainwater estimate from an editable annual rainfall. It is a planning figure only, with the same note as Solar and Materials.
+**Roof** is a skillion or a gable over the outside-face bounding box. Set the pitch in degrees, the eave and gable overhangs in millimetres, and, for a skillion, which side is high. The outline is drawn on the plan and the slope is drawn in 3D. The panel reports each plane's area and the compass direction it faces, gutter length, a downpipe count, and a rainwater estimate from an editable annual rainfall. It also warns when the low eave is under the 2.10 m door or below the floor, and when the walls close into a shape the roof's bounding box does not follow. It is a planning figure only, with the same note as Solar and Materials.
 
 ## Sun
 
