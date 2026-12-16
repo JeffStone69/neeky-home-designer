@@ -968,6 +968,15 @@
   color: var(--muted);
 }
 
+.fit-warn {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #8f3d32;
+}
+
 .insp-read {
   grid-column: 1 / -1;
   margin: 0;
@@ -39869,6 +39878,91 @@ init_materials();
 init_power();
 init_roof();
 init_sun();
+
+// js/warnings.js
+init_constants();
+init_framing();
+init_geom();
+init_materials();
+init_power();
+init_roof();
+var STOCK_MAX = Math.max(...STOCK_LENGTHS);
+var AREA_SLACK = 0.01;
+var JOINED = /* @__PURE__ */ new Set(["stud", "plate", "rafter", "batten"]);
+var ORDER = ["plate", "stud", "rafter", "batten", "bearer", "stump"];
+var PLURAL = {
+  plate: "plates",
+  stud: "studs",
+  rafter: "rafters",
+  batten: "battens",
+  bearer: "bearers",
+  stump: "stumps"
+};
+function roundMm4(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function add(groups, kind, length, count = 1) {
+  if (!(count > 0) || !(length > STOCK_MAX + 1e-9)) return;
+  const sized = roundMm4(length);
+  const key = `${kind}|${sized.toFixed(3)}`;
+  const group = groups.get(key) || { kind, length: sized, count: 0 };
+  group.count += count;
+  groups.set(key, group);
+}
+function stockLine(kind, length, count) {
+  const join = JOINED.has(kind) ? ` The cut list joins ${count === 1 ? "it" : "them"}.` : "";
+  const sized = `${formatNum(length)} m is longer than ${formatNum(STOCK_MAX)} m stock.`;
+  if (count === 1) {
+    const label = kind.charAt(0).toUpperCase() + kind.slice(1);
+    return `${label} ${sized}${join}`;
+  }
+  return `${count} ${PLURAL[kind]} of ${formatNum(length)} m are longer than ${formatNum(STOCK_MAX)} m stock.${join}`;
+}
+function lowestEave(model) {
+  let low = Infinity;
+  for (const [x, z] of model.outline) low = Math.min(low, model.height(x, z));
+  return low;
+}
+function fitWarnings(plan) {
+  const frame = framingMembers(plan);
+  const groups = /* @__PURE__ */ new Map();
+  for (const plate of frame.plates) add(groups, "plate", plate.length);
+  for (const stud of frame.studs) add(groups, "stud", stud.height);
+  const model = roofModel(plan?.walls, plan?.roof);
+  if (model) {
+    add(groups, "rafter", model.rafterLength, model.rafterCount);
+    add(groups, "batten", model.battenLength, model.battenCount);
+  }
+  for (const bearer of frame.bearers) {
+    add(groups, "bearer", Math.hypot(bearer.b[0] - bearer.a[0], bearer.b[1] - bearer.a[1]));
+  }
+  for (const stump of frame.stumps) add(groups, "stump", stump.height);
+  const warnings = [...groups.values()].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.length - a.length).map((group) => ({ kind: "stock", text: stockLine(group.kind, group.length, group.count) }));
+  if (!model) return warnings;
+  const low = lowestEave(model);
+  if (low < -1e-9) {
+    warnings.push({ kind: "roof", text: `The low eave is ${formatNum(low)} m, below the floor.` });
+  } else if (low < DOOR_H - 1e-9) {
+    warnings.push({
+      kind: "headroom",
+      text: `The low eave is ${formatNum(low)} m, under the ${formatNum(DOOR_H)} m door.`
+    });
+  }
+  const walls = plan?.walls || [];
+  if (outerRing(walls)) {
+    const box = dimensionBox(walls, "outside");
+    const floor = grossFloorArea(walls);
+    if (box && floor > 0 && box.w * box.h > floor + AREA_SLACK) {
+      warnings.push({
+        kind: "roof",
+        text: `The roof does not follow the walls. It covers the ${formatNum(box.w)} m × ${formatNum(box.h)} m bounding box, and the walls enclose ${formatNum(floor)} m².`
+      });
+    }
+  }
+  return warnings;
+}
+
+// js/export-sheet.js
 var A3 = { w: 420, h: 297 };
 function round(n) {
   return Math.round(n * 1e3) / 1e3;
@@ -39989,6 +40083,12 @@ function planEntities(state) {
     text("DIMS", [x - 0.28, (box.minZ + box.maxZ) / 2], fmt(box.h), 0.2);
   }
   return entities;
+}
+function materialsSheetLinesWithWarnings(state) {
+  const lines = materialsSheetLines(state);
+  const extra = fitWarnings(state).flatMap((warning) => wrapWords(warning.text, 40));
+  if (!lines.length || !extra.length) return lines;
+  return [lines[0], ...extra, ...lines.slice(1)];
 }
 function layoutSheet(state, opts = {}) {
   const scale = opts.scale === 100 ? 100 : 50;
@@ -40181,7 +40281,7 @@ function layoutSheet(state, opts = {}) {
   placeBox(powerSheetLines(state.power, state.equipment, {
     roofFit: roofFitCount(state.walls, state.roof, state.power?.panelArea)
   }));
-  placeBox(materialsSheetLines(state));
+  placeBox(materialsSheetLinesWithWarnings(state));
   return { w: paperW, h: paperH, scale, items };
 }
 function escapeXml(s) {
@@ -41877,10 +41977,13 @@ function solarFormHtml(power, resultHtml) {
     <p class="solar-note">The roof fit caps how many panels the array can use. An array still sits on the ground, on a deck, or on a flat area. Azimuth 0 faces north.</p>
   </form>`;
 }
-function materialsResultHtml(result) {
+function warningsBlock(warnings) {
+  return (warnings || []).map((w) => `<p class="fit-warn">${escapeHtml(w.text)}</p>`).join("");
+}
+function materialsResultHtml(result, warnings) {
   const cuts = (result.cuts || []).map((cut) => `<p>${escapeHtml(cutLabel(cut))}</p>`).join("");
   const cutBlock = cuts ? `<p>Cut list</p>${cuts}` : "";
-  return `<strong>Studs ${result.studsOrder} × ${formatNum(result.studLength)} m</strong>
+  return `${warningsBlock(warnings)}<strong>Studs ${result.studsOrder} × ${formatNum(result.studLength)} m</strong>
     <p>Plates ${formatNum(result.plateMetres)} m</p>
     <p>Lining ${formatNum(result.liningArea)} m² · ${result.liningSheets} sheets</p>
     <p>Cladding ${formatNum(result.claddingOrder)} m²</p>
@@ -41940,9 +42043,10 @@ function roofOrderParagraphs(roof) {
     <p>Downpipes ${roof.downpipes}</p>
     <p>Rain ${formatNum(roof.litres, 0)} L/year</p>`;
 }
-function roofResultHtml(model, fitCount) {
+function roofResultHtml(model, fitCount, warnings) {
+  const flagged = warningsBlock(warnings);
   if (!model) {
-    return `<p>Draw walls to size a roof.</p>
+    return `${flagged}<p>Draw walls to size a roof.</p>
       <p class="solar-note">${escapeHtml(ROOF_LIMIT)}</p>
       <p class="solar-note">${escapeHtml(POWER_NOTE)}</p>`;
   }
@@ -41951,7 +42055,7 @@ function roofResultHtml(model, fitCount) {
   const planes = model.planes.map((plane) => `<p>${formatNum(plane.area)} m² faces ${escapeHtml(plane.face)}</p>`).join("");
   const gutters = model.gutters.map((gutter) => `<p>Gutter ${escapeHtml(gutter.face)} ${formatNum(gutter.length)} m</p>`).join("");
   const fit = fitCount == null ? "" : `<p>Solar roof fit ${fitCount} panels, ${Math.round(SOLAR_SETBACK * 1e3)} mm from each edge.</p>`;
-  return `<strong>${shape} · ${pitch}°</strong>
+  return `${flagged}<strong>${shape} · ${pitch}°</strong>
     ${planes}
     <p>Flat catchment ${formatNum(model.catchment)} m²</p>
     ${gutters}
@@ -43268,9 +43372,9 @@ function mount(root) {
   function materialsPopover(anchor) {
     const refreshResult = () => {
       const el = pop.querySelector("#materials-result");
-      if (el) el.innerHTML = materialsResultHtml(takeoff(state));
+      if (el) el.innerHTML = materialsResultHtml(takeoff(state), fitWarnings(state));
     };
-    showPop(anchor, materialsFormHtml(state.materials, materialsResultHtml(takeoff(state))), 420);
+    showPop(anchor, materialsFormHtml(state.materials, materialsResultHtml(takeoff(state), fitWarnings(state))), 420);
     pop.classList.add("materials-open");
     const form = pop.querySelector("#materials-form");
     let drafted = false;
@@ -43316,7 +43420,11 @@ function mount(root) {
     });
   }
   function roofPopover(anchor) {
-    const view = () => roofResultHtml(roofModel(state.walls, state.roof), roofFitCount(state.walls, state.roof, state.power?.panelArea));
+    const view = () => roofResultHtml(
+      roofModel(state.walls, state.roof),
+      roofFitCount(state.walls, state.roof, state.power?.panelArea),
+      fitWarnings(state)
+    );
     const refreshResult = () => {
       const el = pop.querySelector("#roof-result");
       if (el) el.innerHTML = view();

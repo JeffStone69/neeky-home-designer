@@ -38,7 +38,7 @@ Saved plans are JSON, metres, `app: "neeky-home-designer"`.
 - Schema **4** adds `materials.wastage` (default 0.10). It migrates on open.
 - Schema **5** adds `roof`. It migrates on open.
 - Schema **6** adds `electrical`. It migrates on open.
-- Schema **7** is the current file (`version: 7`). It adds `sun`. A newer `version` is rejected with an error; the open plan is left alone.
+- Schema **7** is the current file (`version: 7`). It adds `sun`. A newer `version` is rejected with an error; the open plan is left alone. Fit warnings (stock length, low eave, roof box) are derived from the current plan and are not a saved key.
 
 Later plumbing, elevations, and site layers should be new keys on the plan, with a migration in `js/schema.js`. Do not overload `equipment`, `materials`, `roof`, `electrical`, or `sun`. Sizing maths live in `js/power.js`, `js/materials.js`, `js/roof.js`, `js/electrical.js`, and `js/sun.js` and stay free of `document`.
 

@@ -234,10 +234,14 @@ export function solarFormHtml(power, resultHtml) {
   </form>`;
 }
 
-export function materialsResultHtml(result) {
+function warningsBlock(warnings) {
+  return (warnings || []).map((w) => `<p class="fit-warn">${escapeHtml(w.text)}</p>`).join("");
+}
+
+export function materialsResultHtml(result, warnings) {
   const cuts = (result.cuts || []).map((cut) => `<p>${escapeHtml(cutLabel(cut))}</p>`).join("");
   const cutBlock = cuts ? `<p>Cut list</p>${cuts}` : "";
-  return `<strong>Studs ${result.studsOrder} × ${formatNum(result.studLength)} m</strong>
+  return `${warningsBlock(warnings)}<strong>Studs ${result.studsOrder} × ${formatNum(result.studLength)} m</strong>
     <p>Plates ${formatNum(result.plateMetres)} m</p>
     <p>Lining ${formatNum(result.liningArea)} m² · ${result.liningSheets} sheets</p>
     <p>Cladding ${formatNum(result.claddingOrder)} m²</p>
@@ -310,9 +314,10 @@ function roofOrderParagraphs(roof) {
     <p>Rain ${formatNum(roof.litres, 0)} L/year</p>`;
 }
 
-export function roofResultHtml(model, fitCount) {
+export function roofResultHtml(model, fitCount, warnings) {
+  const flagged = warningsBlock(warnings);
   if (!model) {
-    return `<p>Draw walls to size a roof.</p>
+    return `${flagged}<p>Draw walls to size a roof.</p>
       <p class="solar-note">${escapeHtml(ROOF_LIMIT)}</p>
       <p class="solar-note">${escapeHtml(POWER_NOTE)}</p>`;
   }
@@ -328,7 +333,7 @@ export function roofResultHtml(model, fitCount) {
     fitCount == null
       ? ""
       : `<p>Solar roof fit ${fitCount} panels, ${Math.round(SOLAR_SETBACK * 1000)} mm from each edge.</p>`;
-  return `<strong>${shape} · ${pitch}°</strong>
+  return `${flagged}<strong>${shape} · ${pitch}°</strong>
     ${planes}
     <p>Flat catchment ${formatNum(model.catchment)} m²</p>
     ${gutters}
