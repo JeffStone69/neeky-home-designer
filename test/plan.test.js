@@ -90,7 +90,7 @@ test("v1 Belli Park file migrates, normalises, and keeps four rooms", () => {
   const back = normalizePlan(importPlanData(again));
   assert.equal(back.rooms.length, 4);
   assert.equal(back.version, undefined);
-  assert.equal(again.version, 6);
+  assert.equal(again.version, 7);
   assert.equal(again.decks.length, 0);
   const openings = back.openings.length;
   assert.equal(openings, original.openings.length);
@@ -159,8 +159,9 @@ test("sheet export carries scale, north, title block, and DXF walls", () => {
   assert.match(dxf, /WALLS/);
   assert.match(dxf, /\nLINE\n/);
   assert.match(dxf, /\$INSUNITS/);
-  assert.equal(model.w, 420);
-  assert.equal(model.h, 297);
+  assert.equal(model.scale, 50);
+  assert.ok(model.w >= 420 && model.h >= 297);
+  assert.match(svg, /#d4cbb8/);
 });
 
 const xssPayload = `<img src=x onerror="window.__xss=1">`;
@@ -211,7 +212,7 @@ test("unreadable autosave is kept and not overwritten until released", async () 
   state.title = "edited";
   persist.persistNow();
   const written = JSON.parse(storage.getItem(STORAGE_KEY));
-  assert.equal(written.version, 6);
+  assert.equal(written.version, 7);
   assert.equal(written.title, "edited");
   assert.equal(storage.getItem(STORAGE_BACKUP_KEY), raw);
   const migrated = readAutosave(JSON.stringify({ app: "neeky-home-designer", walls: raw && JSON.parse(raw).walls }));

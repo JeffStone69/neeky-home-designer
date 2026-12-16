@@ -35,13 +35,16 @@ Saved plans are JSON, metres, `app: "neeky-home-designer"`.
 - Schema **3** adds `power` (solar sizing inputs) and `equipment` (`array`, `battery`, `inverter`, `charger`, `generator`). It migrates on open.
 - Schema **4** adds `materials.wastage` (default 0.10). It migrates on open.
 - Schema **5** adds `roof`. It migrates on open.
-- Schema **6** is the current file (`version: 6`). It adds `electrical`. A newer `version` is rejected with an error; the open plan is left alone.
+- Schema **6** adds `electrical`. It migrates on open.
+- Schema **7** is the current file (`version: 7`). It adds `sun`. A newer `version` is rejected with an error; the open plan is left alone.
 
-Later plumbing, elevations, and site layers should be new keys on the plan, with a migration in `js/schema.js`. Do not overload `equipment`, `materials`, `roof`, or `electrical`. Sizing maths live in `js/power.js`, `js/materials.js`, `js/roof.js`, and `js/electrical.js` and stay free of `document`.
+Later plumbing, elevations, and site layers should be new keys on the plan, with a migration in `js/schema.js`. Do not overload `equipment`, `materials`, `roof`, `electrical`, or `sun`. Sizing maths live in `js/power.js`, `js/materials.js`, `js/roof.js`, `js/electrical.js`, and `js/sun.js` and stay free of `document`.
 
 `roof`: `{shape: "skillion"|"gable", pitch, eave, gable, high, rainfall}`. `pitch` is degrees. `eave` and `gable` are metres (the panel edits millimetres). `high` is the skillion high side: `north`, `south`, `east`, or `west`. `rainfall` is millimetres per year. A missing roof migrates to a 15° south-high skillion with 300 mm eaves, 200 mm gable overhangs, and 1600 mm of rain.
 
 `electrical`: `{fittings, cables}`. A missing electrical layer migrates to empty lists. Fittings are `{kind, x, z}` with `kind` of `point` (power point), `light`, `switch`, or `board` (switchboard). Cables are straight segments `{a:[x,z], b:[x,z]}`, chained on the plan like walls and kept out of the wall graph. Cable length is the sum of those segments. Counts and length are planning figures and are not increased by materials wastage.
+
+`sun`: `{date, time, lat, lon, tz}`. `date` is `YYYY-MM-DD`. `time` is `HH:MM` on the clock at `tz` hours from UTC. `lat` and `lon` are degrees. A missing sun migrates to 21 June 2026 at 15:00 at 20 Langfeldt Rd, Belli Park (latitude -26.4811, longitude 152.8710, UTC+10). Azimuth is degrees clockwise from north. The plan shadow is the outside walls and roof dropped onto flat ground.
 
 Walls are centreline segments `{a:[x,z], b:[x,z]}`. Openings point at a wall by `wallIndex` and a centre parameter `t`. Rooms are labels (`name`, `labelAt`), not geometry. Furniture types are `plant`, `sofa`, `bed`, `table`, `bench`, `robe`, `wc`, `tank`.
 

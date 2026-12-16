@@ -6,6 +6,7 @@ import { deckCorners, elementPoints, normalizeDeck } from "./elements.js";
 import { EQUIP } from "./power.js";
 import { sceneBounds, wallLen } from "./geom.js";
 import { roofModel } from "./roof.js";
+import { sunPosition } from "./sun.js";
 import { addFurniture3d } from "./furniture.js";
 
 export function createView3D(canvas) {
@@ -33,17 +34,20 @@ export function createView3D(canvas) {
 
   const hemi = new THREE.HemisphereLight(0xf2f5f8, 0xc9c0b0, 0.85);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff6e8, 1.05);
+  const sun = new THREE.DirectionalLight(0xfff6e8, 1.25);
   sun.position.set(12, 22, 8);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 60;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.04;
+  sun.shadow.camera.near = 0.5;
+  sun.shadow.camera.far = 80;
   sun.shadow.camera.left = -20;
   sun.shadow.camera.right = 20;
   sun.shadow.camera.top = 20;
   sun.shadow.camera.bottom = -20;
   scene.add(sun);
+  scene.add(sun.target);
 
   const ground = new THREE.Mesh(
     new THREE.CircleGeometry(40, 48),
@@ -454,6 +458,43 @@ export function createView3D(canvas) {
     return sceneBounds(plan.walls, elementPoints(plan).concat(roofPts));
   }
 
+  function placeSun(plan) {
+    const pos = sunPosition(plan.sun);
+    const b = planBox(plan);
+    const cx = b ? (b.minX + b.maxX) / 2 : 0;
+    const cz = b ? (b.minZ + b.maxZ) / 2 : 0;
+    const span = b ? Math.max(b.w, b.h, 8) : 12;
+    const alt = (pos.altitude * Math.PI) / 180;
+    const az = (pos.azimuth * Math.PI) / 180;
+    const up = Math.sin(alt);
+    const east = Math.sin(az) * Math.cos(alt);
+    const north = Math.cos(az) * Math.cos(alt);
+    const dist = 36;
+    const radius = Math.hypot(span / 2, 6) + 4;
+    if (pos.altitude > 0) {
+      sun.intensity = 1.45;
+      hemi.intensity = 0.38;
+      sun.castShadow = true;
+      sun.position.set(cx + east * dist, Math.max(up, 0.02) * dist, cz + north * dist);
+    } else {
+      sun.intensity = 0.08;
+      hemi.intensity = 0.72;
+      sun.castShadow = false;
+      sun.position.set(cx, dist, cz + 1);
+    }
+    sun.target.position.set(cx, 0.6, cz);
+    const cam = sun.shadow.camera;
+    cam.left = -radius;
+    cam.right = radius;
+    cam.top = radius;
+    cam.bottom = -radius;
+    cam.near = 0.5;
+    cam.far = dist + 80;
+    cam.updateProjectionMatrix();
+    const reach = up > 0.08 ? Math.min(80, (WALL_HEIGHT + 2) / up) : 12;
+    ground.scale.setScalar(Math.max(1, (span + reach + 10) / 40));
+  }
+
   function rebuild(plan) {
     clearHouse();
     const stumps = plan.stumps || [];
@@ -481,6 +522,7 @@ export function createView3D(canvas) {
       if (f.hidden) continue;
       addFurniture3d(THREE, house, f, f.id === selFurn);
     }
+    placeSun(plan);
   }
 
   function fit(plan) {

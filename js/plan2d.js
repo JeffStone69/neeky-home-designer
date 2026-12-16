@@ -2,6 +2,7 @@ import { COLORS, MAJOR, MINOR } from "./constants.js";
 import { deckCorners, elementPoints, normalizeDeck, stepCorners } from "./elements.js";
 import { EQUIP, equipmentCorners, normalizeEquip } from "./power.js";
 import { roofModel } from "./roof.js";
+import { planShadow, sunPosition } from "./sun.js";
 import { drawFurniture2d } from "./furniture.js";
 import {
   dimensionBox,
@@ -277,6 +278,45 @@ export function createPlan2D(canvas, getState, actions) {
     ctx.restore();
   }
 
+  function drawShadow(cam) {
+    const s = getState();
+    const poly = planShadow(s.walls, s.roof, s.sun);
+    if (!poly) return;
+    polyScreen(poly, cam);
+    ctx.fillStyle = "rgba(28, 25, 23, 0.14)";
+    ctx.fill();
+  }
+
+  function drawSunRose() {
+    const pos = sunPosition(getState().sun);
+    const x = w - 28;
+    const y = 86;
+    const az = (pos.azimuth * Math.PI) / 180;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = COLORS.muted;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.lineTo(0, -18);
+    ctx.stroke();
+    const dx = Math.sin(az) * 14;
+    const dy = -Math.cos(az) * 14;
+    ctx.fillStyle = pos.altitude > 0 ? "#a6843e" : COLORS.subtle;
+    ctx.beginPath();
+    ctx.arc(dx, dy, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = COLORS.ink;
+    ctx.font = "500 10px IBM Plex Sans, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(pos.altitude > 0 ? `${Math.round(pos.altitude)}°` : "down", 0, 30);
+    ctx.restore();
+  }
+
   function drawNorth() {
     const x = w - 28;
     const y = 34;
@@ -364,6 +404,7 @@ export function createPlan2D(canvas, getState, actions) {
     ctx.fillRect(0, 0, w, h);
     const cam = s.camera2d;
     drawGrid(cam);
+    drawShadow(cam);
     drawRoof(cam);
 
     for (const d of s.decks || []) {
@@ -539,6 +580,7 @@ export function createPlan2D(canvas, getState, actions) {
 
     drawDimensions(cam, s.dimMode);
     drawNorth();
+    drawSunRose();
 
     if (!s.walls.length && !s.chain && !(s.decks || []).length) {
       ctx.fillStyle = COLORS.muted;
@@ -551,7 +593,17 @@ export function createPlan2D(canvas, getState, actions) {
   function fit() {
     const s = getState();
     const roofPts = roofModel(s.walls, s.roof)?.outline || [];
-    const b = sceneBounds(s.walls, elementPoints(s).concat(roofPts));
+    const box = dimensionBox(s.walls, "outside");
+    let shadow = planShadow(s.walls, s.roof, s.sun) || [];
+    // A long shadow stays on the sheet. The plan frame keeps the house and a few metres of it.
+    if (box && shadow.length) {
+      const pad = Math.min(3, Math.max(box.w, box.h) * 0.55);
+      shadow = shadow.map((p) => [
+        Math.min(box.maxX + pad, Math.max(box.minX - pad, p[0])),
+        Math.min(box.maxZ + pad, Math.max(box.minZ - pad, p[1])),
+      ]);
+    }
+    const b = sceneBounds(s.walls, elementPoints(s).concat(roofPts, shadow));
     if (!b) {
       actions.setCamera2d({ x: 6, z: 5, zoom: 42 });
       return;

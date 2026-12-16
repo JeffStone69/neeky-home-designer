@@ -5,6 +5,14 @@ import { fmtArea, internalArea } from "./geom.js";
 import { MATERIALS_LIMIT, MATERIALS_NOTE, cutLabel } from "./materials.js";
 import { EQUIP, POWER_NOTE, SUNSHINE_COAST_PSH, formatNum } from "./power.js";
 import { ROOF_LIMIT, SOLAR_SETBACK, defaultRoof } from "./roof.js";
+import {
+  compassName,
+  formatOffset,
+  formatSunWhen,
+  normalizeSun,
+  sunPosition,
+  SUN_LIMIT,
+} from "./sun.js";
 
 export const ICONS = {
   select: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4 l14 8 -8 2 -2 8 z"/></svg>`,
@@ -20,6 +28,7 @@ export const ICONS = {
   solar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="7" r="2.1"/><path d="M8 2.6 v1.5 M8 9.8 v1.4 M3.4 7 H4.9 M11.1 7 h1.5 M4.6 3.6 l1 1 M11.4 3.6 l-1 1"/><path d="M3 15.2 h18 l-1.4 4 H4.4 z"/></svg>`,
   materials: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 10 h16 M4 15 h16 M10 4 v16"/></svg>`,
   roof: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 13 L12 5 L21 13"/><path d="M6 13 V19 H18 V13"/></svg>`,
+  sun: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="9" r="3"/><path d="M12 2.8 v2 M12 13.2 v2 M5.4 9 H7.4 M16.6 9 h2 M7.2 4.2 l1.4 1.4 M16.8 4.2 l-1.4 1.4"/><path d="M4 19.2 h16"/></svg>`,
   electrical: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="7"/><path d="M9.2 9.4 v5.2 M14.8 9.4 v5.2"/></svg>`,
   undo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 8 H5 v3"/><path d="M6 10 c2-4 12-4 14 3"/></svg>`,
   redo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M16 8 h3 v3"/><path d="M18 10 c-2-4 -12-4 -14 3"/></svg>`,
@@ -67,6 +76,7 @@ export function shellHtml() {
         <button type="button" class="tool" id="solar-btn" title="Solar">${ICONS.solar}<span>Solar</span></button>
         <button type="button" class="tool" id="materials-btn" title="Materials">${ICONS.materials}<span>Materials</span></button>
         <button type="button" class="tool" id="roof-btn" title="Roof">${ICONS.roof}<span>Roof</span></button>
+        <button type="button" class="tool" id="sun-btn" title="Sun">${ICONS.sun}<span>Sun</span></button>
         <button type="button" class="tool" id="electrical-btn" title="Electrical">${ICONS.electrical}<span>Electrical</span></button>
         <button type="button" class="tool" id="gen-btn" title="Generate">${ICONS.gen}<span>Generate</span></button>
       </div>
@@ -355,6 +365,40 @@ export function roofFormHtml(roof, resultHtml) {
       <div class="chips">${highs}</div>
     </div>
     <div id="roof-result" class="solar-result">${resultHtml || ""}</div>
+  </form>`;
+}
+
+export function sunResultHtml(sun, walls) {
+  const s = normalizeSun(sun);
+  const pos = sunPosition(s);
+  const when = `${formatSunWhen(s)} · ${s.time} · ${formatOffset(s.tz)}`;
+  const body =
+    pos.altitude <= 0
+      ? `<strong>Sun is down</strong><p>No shadow at this time.</p>`
+      : `<strong>Altitude ${formatNum(pos.altitude, 0)}° · azimuth ${formatNum(pos.azimuth, 0)}° · ${escapeHtml(compassName(pos.azimuth))}</strong>
+    <p>Shadow falls ${escapeHtml(compassName(pos.azimuth + 180))}.</p>`;
+  const place = walls?.length ? "" : `<p>Draw walls to cast a shadow.</p>`;
+  return `${body}
+    <p>${escapeHtml(when)}</p>
+    ${place}
+    <p class="solar-note">${escapeHtml(SUN_LIMIT)}</p>
+    <p class="solar-note">${escapeHtml(POWER_NOTE)}</p>`;
+}
+
+export function sunFormHtml(sun, resultHtml) {
+  const s = normalizeSun(sun);
+  const offset = formatNum(s.tz, Number.isInteger(s.tz) ? 0 : 2);
+  return `<form class="pop-form" id="sun-form" autocomplete="off">
+    <p class="pop-title">Sun</p>
+    <div class="solar-grid">
+      <label class="span2">Date<input type="date" name="date" value="${escapeHtml(s.date)}" /></label>
+      <label class="span2">Time<input type="time" name="time" value="${escapeHtml(s.time)}" /></label>
+      ${solarInput("lat", "Latitude", formatNum(s.lat, 4))}
+      ${solarInput("lon", "Longitude", formatNum(s.lon, 4))}
+      ${solarInput("tz", "UTC offset", offset, true)}
+    </div>
+    <p class="solar-note">Default is 20 Langfeldt Rd, Belli Park QLD 4562. Latitude and longitude are degrees. The time is the clock at the UTC offset. Brisbane is +10.</p>
+    <div id="sun-result" class="solar-result">${resultHtml || ""}</div>
   </form>`;
 }
 
