@@ -202,7 +202,7 @@ export function validatePlan(data) {
   if (data.power != null && (typeof data.power !== "object" || Array.isArray(data.power))) {
     errors.push("Power settings must be an object.");
   } else if (data.power) {
-    for (const key of ["dailyKwh", "peakSunHours", "autonomyDays", "losses", "panelW", "panelArea", "availableArea", "dod", "evKw", "evHours"]) {
+    for (const key of ["dailyKwh", "peakSunHours", "lowSunHours", "autonomyDays", "losses", "panelW", "panelArea", "availableArea", "dod", "evKw", "evHours"]) {
       if (data.power[key] != null && !Number.isFinite(Number(data.power[key]))) {
         errors.push(`Power ${key} is not a finite number.`);
       }
@@ -210,6 +210,13 @@ export function validatePlan(data) {
     if (data.power.source != null && data.power.source !== "typed" && data.power.source !== "appliances") {
       errors.push("Power source must be typed or appliances.");
     }
+    if (data.power.sunBasis != null && data.power.sunBasis !== "low" && data.power.sunBasis !== "annual") {
+      errors.push("Power sun basis must be lowest-sun month or annual average.");
+    }
+    if (data.power.hourlyKw != null && !Array.isArray(data.power.hourlyKw)) errors.push("Hourly load must be a list.");
+    (Array.isArray(data.power.hourlyKw) ? data.power.hourlyKw : []).forEach((v, i) => {
+      if (!Number.isFinite(Number(v))) errors.push(`Hour ${i} load is not a finite number.`);
+    });
     if (data.power.appliances != null && !Array.isArray(data.power.appliances)) errors.push("Appliances must be a list.");
     (Array.isArray(data.power.appliances) ? data.power.appliances : []).forEach((a, i) => {
       if (!a || typeof a !== "object") {
@@ -218,6 +225,12 @@ export function validatePlan(data) {
       }
       if (a.watts != null && !Number.isFinite(Number(a.watts))) errors.push(`Appliance ${i + 1} has watts that are not a finite number.`);
       if (a.hours != null && !Number.isFinite(Number(a.hours))) errors.push(`Appliance ${i + 1} has hours that are not a finite number.`);
+      if (a.start != null && a.start !== "") {
+        const start = Number(a.start);
+        if (!Number.isFinite(start) || start < 0 || start > 23) {
+          errors.push(`Appliance ${i + 1} start hour must be from 0 to 23.`);
+        }
+      }
     });
   }
   if (data.materials != null && (typeof data.materials !== "object" || Array.isArray(data.materials))) {

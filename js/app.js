@@ -51,7 +51,17 @@ import {
 } from "./panels.js";
 import { cloneMaterials, takeoff } from "./materials.js";
 import { fitWarnings } from "./warnings.js";
-import { EQUIP, MOUNTS, TINY_HOME_APPLIANCES, clonePower, powerInspectorText, powerStatusLine, sizePower } from "./power.js";
+import {
+  EQUIP,
+  MOUNTS,
+  TINY_HOME_APPLIANCES,
+  belliParkQuotePower,
+  clonePower,
+  powerInspectorText,
+  powerStatusLine,
+  sizePower,
+  tinyHomePower,
+} from "./power.js";
 import { cloneRoof, roofFitCount, roofModel } from "./roof.js";
 import { cloneSun, sunPosition } from "./sun.js";
 import { serializePlan } from "./schema.js";
@@ -959,28 +969,42 @@ export function mount(root) {
     return Number.isFinite(n) ? n : fallback;
   }
 
+  function readHour(form, hour) {
+    const raw = form.elements[`h${hour}`]?.value;
+    if (raw == null || String(raw).trim() === "") return 0;
+    const n = Number(String(raw).trim().replace(/,/g, "."));
+    return Number.isFinite(n) ? Math.max(0, n) : 0;
+  }
+
   function readSolar(form, prev) {
     const source = form.querySelector("[data-source].active")?.dataset.source === "appliances" ? "appliances" : "typed";
+    const sunBasis = form.querySelector("[data-sun].active")?.dataset.sun === "low" ? "low" : "annual";
     const appliances = [...form.querySelectorAll("#solar-app-list .solar-app")]
       .map((row) => {
         const name = row.querySelector("[data-k=name]")?.value.trim() || "";
         const wattsRaw = row.querySelector("[data-k=watts]")?.value.trim() || "";
         const hoursRaw = row.querySelector("[data-k=hours]")?.value.trim() || "";
-        return { name, wattsRaw, hoursRaw };
+        const startRaw = row.querySelector("[data-k=start]")?.value.trim() || "";
+        return { name, wattsRaw, hoursRaw, startRaw };
       })
-      .filter((a) => a.name || a.wattsRaw || a.hoursRaw)
+      .filter((a) => a.name || a.wattsRaw || a.hoursRaw || a.startRaw)
       .map((a) => ({
         name: a.name,
         watts: Number(a.wattsRaw.replace(/,/g, ".")) || 0,
         hours: Number(a.hoursRaw.replace(/,/g, ".")) || 0,
+        start: a.startRaw === "" ? null : Number(a.startRaw.replace(/,/g, ".")),
       }));
     return clonePower({
       ...prev,
       configured: true,
       source,
+      sunBasis,
       dailyKwh: Math.max(0, readNum(form, "dailyKwh", 0)),
       appliances,
       peakSunHours: Math.max(0, readNum(form, "peakSunHours", prev.peakSunHours)),
+      lowSunHours: Math.max(0, readNum(form, "lowSunHours", prev.lowSunHours)),
+      hourlyKw: Array.from({ length: 24 }, (_, hour) => readHour(form, hour)),
+      preset: form.dataset.preset === "belli" ? "belli" : "",
       autonomyDays: Math.max(0, readNum(form, "autonomyDays", prev.autonomyDays)),
       losses: clamp(readNum(form, "lossesPct", prev.losses * 100), 0, 100) / 100,
       panelW: Math.max(0, readNum(form, "panelW", prev.panelW)),
@@ -1034,7 +1058,22 @@ export function mount(root) {
         apply();
       });
     });
+    form.querySelectorAll("[data-sun]").forEach((b) => {
+      b.addEventListener("click", () => {
+        form.querySelectorAll("[data-sun]").forEach((x) => x.classList.toggle("active", x === b));
+        apply();
+      });
+    });
     form.addEventListener("click", (e) => {
+      const preset = e.target.closest("[data-act=preset-belli], [data-act=preset-tiny]");
+      if (preset) {
+        e.preventDefault();
+        state.power = preset.dataset.act === "preset-belli" ? belliParkQuotePower(state.power) : tinyHomePower(state.power);
+        persist.persist();
+        updateStatus();
+        solarPopover(anchor);
+        return;
+      }
       if (e.target.closest("[data-act=add-app]")) {
         e.preventDefault();
         form.querySelector("#solar-app-list").insertAdjacentHTML("beforeend", applianceRowHtml());

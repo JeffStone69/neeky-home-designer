@@ -14,19 +14,42 @@
 // Nominal kWh = usable / depth of discharge. 0.80 is a LiFePO4 planning
 // figure; lead-acid is nearer 0.50. A depth of discharge of 0 cannot be sized.
 //
-// Household peak kW is the daily household energy spread over 4 hours, and at
-// least the largest appliance when the list is in use. The inverter is that
-// peak, or the EV charger kilowatts, rounded up to 0.5 kW.
+// With no hourly schedule, household peak kW is the daily household energy
+// spread over 4 hours, and at least the largest appliance when the list is in
+// use. A 24-hour schedule, or an appliance with a start hour, replaces that
+// 4-hour spread with the busiest hour. The inverter is the larger of that
+// peak, the largest single appliance, and the EV charger kilowatts, rounded
+// up to 0.5 kW.
 // Backup generator kVA = inverter kW × 1.25 / 0.8, rounded up to 0.5 kVA
 // (25% headroom, 0.8 power factor).
+//
+// Array sizing uses either the year-round peak sun hours or the lowest-sun
+// month. June at Belli Park is the short month.
 
 // Sunshine Coast, Queensland, about 26.5°S (Belli Park).
 // Bureau of Meteorology mean daily solar exposure along this coast is about
 // 18 MJ/m², which is 5.0 kWh/m² on the horizontal (1 kWh/m² = 3.6 MJ/m²).
 // A fixed array tilted near the latitude and facing north collects a similar
 // amount over the year. 4.8 peak sun hours is that year-round planning figure.
-// June is closer to 3 hours; autonomy and the generator cover the short months.
+// June is about 3.0 peak sun hours.
 export const SUNSHINE_COAST_PSH = 4.8;
+export const LOW_MONTH_PSH = 3;
+
+// Expired Belli Park quote, kept as planning figures only. No prices.
+// 7,300 kWh/year is 20.0 kWh/day. 13 × 500 W is 6.5 kW. Battery depth of
+// discharge is the usable share of the nominal pack (15.97 / 16.64).
+export const BELLI_QUOTE = {
+  dailyKwh: 20,
+  yearlyKwh: 7300,
+  panels: 13,
+  panelW: 500,
+  arrayKw: 6.5,
+  tilt: 20,
+  azimuth: 333,
+  inverterKw: 9.999,
+  batteryNominal: 16.64,
+  batteryUsable: 15.97,
+};
 
 // Fixed tilt near |latitude| for Belli Park (about 26.5°S).
 export const ARRAY_TILT = 27;
@@ -46,11 +69,11 @@ export const EQUIP = {
 };
 
 export const TINY_HOME_APPLIANCES = [
-  { name: "Fridge", watts: 80, hours: 24 },
-  { name: "Lights", watts: 40, hours: 5 },
-  { name: "Laptop", watts: 60, hours: 6 },
-  { name: "Water pump", watts: 400, hours: 0.5 },
-  { name: "Cooking", watts: 1200, hours: 0.4 },
+  { name: "Fridge", watts: 80, hours: 24, start: 0 },
+  { name: "Lights", watts: 40, hours: 5, start: 18 },
+  { name: "Laptop", watts: 60, hours: 6, start: 9 },
+  { name: "Water pump", watts: 400, hours: 0.5, start: 7 },
+  { name: "Cooking", watts: 1200, hours: 0.4, start: 18 },
 ];
 
 const HOUSE_PEAK_HOURS = 4;
@@ -62,13 +85,35 @@ function finite(v, fallback) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function copyHours(raw) {
+  const out = emptyHours();
+  if (!Array.isArray(raw)) return out;
+  for (let i = 0; i < 24 && i < raw.length; i++) out[i] = Math.max(0, finite(raw[i], 0));
+  return out;
+}
+
+function normalizeStart(v) {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return null;
+  return Math.min(23, Math.max(0, Math.round(n)));
+}
+
+function emptyHours() {
+  return Array(24).fill(0);
+}
+
 export function defaultPower() {
   return {
     configured: false,
     source: "typed",
     dailyKwh: 5,
     appliances: [],
+    sunBasis: "annual",
     peakSunHours: SUNSHINE_COAST_PSH,
+    lowSunHours: LOW_MONTH_PSH,
+    hourlyKw: emptyHours(),
+    preset: "",
     autonomyDays: 2,
     losses: 0.2,
     panelW: 440,
@@ -91,6 +136,7 @@ export function normalizePower(raw) {
           name: String(a.name || "").slice(0, 32),
           watts: Math.max(0, finite(a.watts, 0)),
           hours: Math.max(0, finite(a.hours, 0)),
+          start: normalizeStart(a.start),
         }))
     : [];
   return {
@@ -98,7 +144,11 @@ export function normalizePower(raw) {
     source: raw.source === "appliances" ? "appliances" : "typed",
     dailyKwh: Math.max(0, finite(raw.dailyKwh, d.dailyKwh)),
     appliances,
+    sunBasis: raw.sunBasis === "low" ? "low" : "annual",
     peakSunHours: Math.max(0, finite(raw.peakSunHours, d.peakSunHours)),
+    lowSunHours: Math.max(0, finite(raw.lowSunHours, d.lowSunHours)),
+    hourlyKw: copyHours(raw.hourlyKw),
+    preset: raw.preset === "belli" ? "belli" : "",
     autonomyDays: Math.max(0, finite(raw.autonomyDays, d.autonomyDays)),
     losses: Math.min(1, Math.max(0, finite(raw.losses, d.losses))),
     panelW: Math.max(0, finite(raw.panelW, d.panelW)),
@@ -113,7 +163,40 @@ export function normalizePower(raw) {
 
 export function clonePower(power) {
   const p = normalizePower(power);
-  return { ...p, appliances: p.appliances.map((a) => ({ ...a })) };
+  return {
+    ...p,
+    appliances: p.appliances.map((a) => ({ ...a })),
+    hourlyKw: p.hourlyKw.slice(),
+  };
+}
+
+export function belliParkQuotePower(prev) {
+  return normalizePower({
+    ...normalizePower(prev),
+    configured: true,
+    source: "typed",
+    dailyKwh: BELLI_QUOTE.dailyKwh,
+    sunBasis: "low",
+    lowSunHours: LOW_MONTH_PSH,
+    peakSunHours: SUNSHINE_COAST_PSH,
+    panelW: BELLI_QUOTE.panelW,
+    autonomyDays: BELLI_QUOTE.batteryUsable / BELLI_QUOTE.dailyKwh,
+    dod: BELLI_QUOTE.batteryUsable / BELLI_QUOTE.batteryNominal,
+    preset: "belli",
+    hourlyKw: emptyHours(),
+    includeEv: false,
+  });
+}
+
+export function tinyHomePower(prev) {
+  return normalizePower({
+    ...normalizePower(prev),
+    configured: true,
+    source: "appliances",
+    appliances: TINY_HOME_APPLIANCES.map((a) => ({ ...a })),
+    preset: "",
+    hourlyKw: emptyHours(),
+  });
 }
 
 function roundUp(n, step) {
@@ -135,21 +218,67 @@ function maxApplianceKw(list) {
   return m;
 }
 
+function loadProfile(p) {
+  const hours = p.hourlyKw.slice();
+  if (p.source !== "appliances") return hours;
+  for (const a of p.appliances) {
+    if (a.start == null) continue;
+    const kw = Math.max(0, Number(a.watts) || 0) / 1000;
+    let left = Math.max(0, Number(a.hours) || 0);
+    if (!(kw > 0) || !(left > 0)) continue;
+    let h = a.start;
+    let guard = 0;
+    while (left > 1e-9 && guard < 48) {
+      const slice = Math.min(1, left);
+      hours[h] += kw * slice;
+      left -= slice;
+      h = (h + 1) % 24;
+      guard += 1;
+    }
+  }
+  return hours;
+}
+
+function profilePeak(hours) {
+  let peakKw = 0;
+  let peakHour = null;
+  for (let i = 0; i < hours.length; i++) {
+    if (hours[i] > peakKw) {
+      peakKw = hours[i];
+      peakHour = i;
+    }
+  }
+  return { peakKw, peakHour };
+}
+
+export function formatHour(hour) {
+  if (hour == null || !Number.isFinite(Number(hour))) return "";
+  return `${String(hour).padStart(2, "0")}:00`;
+}
+
+export function peakSummary(r) {
+  if (r.peakHour != null) return `Peak ${formatNum(r.peakKw)} kW at ${formatHour(r.peakHour)}`;
+  const spread = r.houseKwh / HOUSE_PEAK_HOURS;
+  if (r.housePeak > spread + 1e-9) return `Peak ${formatNum(r.housePeak)} kW`;
+  return `Peak ${formatNum(r.housePeak)} kW over ${HOUSE_PEAK_HOURS} h`;
+}
+
 export function sizePower(raw, opts = {}) {
   const p = normalizePower(raw);
   const houseKwh = p.source === "appliances" ? applianceKwh(p.appliances) : p.dailyKwh;
   const evKwh = p.includeEv ? p.evKw * p.evHours : 0;
   const dailyKwh = houseKwh + evKwh;
+  const sizingPsh = p.sunBasis === "low" ? p.lowSunHours : p.peakSunHours;
   const derate = p.losses >= 1 ? 0 : 1 - p.losses;
   const panelKw = p.panelW / 1000;
   let requiredKw = 0;
   let neededCount = 0;
   if (dailyKwh > 0) {
-    if (!(p.peakSunHours > 0) || !(derate > 0) || !(panelKw > 0)) {
+    if (!(sizingPsh > 0) || !(derate > 0) || !(panelKw > 0)) {
       requiredKw = Infinity;
       neededCount = null;
     } else {
-      requiredKw = dailyKwh / (p.peakSunHours * derate);
+      requiredKw = dailyKwh / (sizingPsh * derate);
       neededCount = Math.ceil(requiredKw / panelKw - 1e-9);
     }
   }
@@ -161,11 +290,14 @@ export function sizePower(raw, opts = {}) {
   const uncapped = neededCount == null ? 0 : Math.min(neededCount, Math.max(0, fitCount));
   const panelCount = roofFit == null ? uncapped : Math.min(uncapped, roofFit);
   const arrayKw = panelCount * panelKw;
-  const expectedDailyKwh = arrayKw * p.peakSunHours * derate;
+  const expectedDailyKwh = arrayKw * sizingPsh * derate;
   const usableKwh = dailyKwh * p.autonomyDays;
   let nominalKwh = 0;
   if (usableKwh > 0) nominalKwh = p.dod > 0 ? usableKwh / p.dod : null;
-  const housePeak = Math.max(houseKwh / HOUSE_PEAK_HOURS, p.source === "appliances" ? maxApplianceKw(p.appliances) : 0);
+  const profile = loadProfile(p);
+  const { peakKw, peakHour } = profilePeak(profile);
+  const appliancePeak = p.source === "appliances" ? maxApplianceKw(p.appliances) : 0;
+  const housePeak = Math.max(peakHour == null ? houseKwh / HOUSE_PEAK_HOURS : peakKw, appliancePeak);
   const evPeak = p.includeEv ? p.evKw : 0;
   const inverterKw = roundUp(Math.max(housePeak, evPeak), 0.5);
   const generatorKva = roundUp((inverterKw * GEN_HEADROOM) / GEN_PF, 0.5);
@@ -173,7 +305,16 @@ export function sizePower(raw, opts = {}) {
     dailyKwh,
     houseKwh,
     evKwh,
-    peakSunHours: p.peakSunHours,
+    sunBasis: p.sunBasis,
+    peakSunHours: sizingPsh,
+    lowSunHours: p.lowSunHours,
+    annualSunHours: p.peakSunHours,
+    profile,
+    peakKw,
+    peakHour,
+    housePeak,
+    appliancePeak,
+    preset: p.preset,
     losses: p.losses,
     panelW: p.panelW,
     requiredKw,
@@ -217,7 +358,9 @@ export function powerStatusLine(power, equipment, opts) {
 export function powerInspectorText(power, opts) {
   const r = sizePower(power, opts);
   const nominal = r.nominalKwh == null ? "-" : `${formatNum(r.nominalKwh)} kWh`;
-  return `${r.panelCount} panels · ${formatNum(r.arrayKw)} kW · ${formatNum(r.expectedDailyKwh)} kWh/day · battery ${formatNum(r.usableKwh)} / ${nominal} · inverter ${formatNum(r.inverterKw)} kW · generator ${formatNum(r.generatorKva)} kVA`;
+  const basis = r.sunBasis === "low" ? "lowest-sun month" : "annual";
+  const peak = r.peakHour == null ? `${formatNum(r.housePeak)} kW` : `${formatNum(r.peakKw)} kW at ${formatHour(r.peakHour)}`;
+  return `${r.panelCount} panels · ${formatNum(r.arrayKw)} kW · ${basis} ${formatNum(r.peakSunHours, 1)} h · peak ${peak} · ${formatNum(r.expectedDailyKwh)} kWh/day · battery ${formatNum(r.usableKwh)} / ${nominal} · inverter ${formatNum(r.inverterKw)} kW · generator ${formatNum(r.generatorKva)} kVA`;
 }
 
 export function wrapWords(text, max) {
@@ -243,6 +386,9 @@ export function powerSheetLines(power, equipment, opts) {
   const lines = [
     "Power",
     `Daily load ${formatNum(r.dailyKwh)} kWh`,
+    `Lowest-sun month ${formatNum(r.lowSunHours, 1)} h`,
+    `Sizing ${r.sunBasis === "low" ? "lowest-sun month" : "annual average"} ${formatNum(r.peakSunHours, 1)} h`,
+    peakSummary(r),
     `Panels ${r.panelCount} x ${formatNum(r.panelW, 0)} W`,
     `Array ${formatNum(r.arrayKw)} kW`,
     `Expected ${formatNum(r.expectedDailyKwh)} kWh/day`,
@@ -256,6 +402,13 @@ export function powerSheetLines(power, equipment, opts) {
   if (r.roofFit != null) lines.push(`Roof fits ${r.roofFit} panels`);
   if (r.roofCapped) lines.push(`Roof caps the array at ${r.panelCount} of ${r.neededCount == null ? "-" : r.neededCount}`);
   else if (r.shortfall) lines.push(`Fits ${r.panelCount} of ${r.neededCount == null ? "-" : r.neededCount} panels`);
+  if (r.preset === "belli") {
+    lines.push(`Quote ${BELLI_QUOTE.panels} x ${formatNum(BELLI_QUOTE.panelW, 0)} W`);
+    lines.push(`Tilt ${BELLI_QUOTE.tilt} deg, azimuth ${BELLI_QUOTE.azimuth}`);
+    lines.push(`Quote inverter ${formatNum(BELLI_QUOTE.inverterKw, 3)} kW`);
+    lines.push(`Quote battery ${formatNum(BELLI_QUOTE.batteryUsable)} / ${formatNum(BELLI_QUOTE.batteryNominal)} kWh`);
+    lines.push("Not an approved purchase.");
+  }
   lines.push(...wrapWords(POWER_NOTE, 40));
   return lines;
 }
