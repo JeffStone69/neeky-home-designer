@@ -17,8 +17,10 @@ Version 1.3. The app is an offline metric floor-plan studio. There is no account
 | `js/geom.js` | Walls, rooms, snap, areas, `normalizePlan`. `nearestWall` hashes segments into a grid. |
 | `js/elements.js` | Decks, steps, stump grids. |
 | `js/plan2d.js`, `js/view3d.js` | Canvas views. 3D loads after first paint. |
+| `js/house3d.js` | Solids the 3D view draws. The glTF export uses this group. |
 | `js/furniture.js`, `js/generate.js` | Pieces and the local plan generator. |
 | `js/export-sheet.js` | SVG, PDF, and DXF sheets. |
+| `js/export-gltf.js` | glTF binary (`.glb`) of the current 3D house. |
 | `js/vendor/` | Three.js r170 (MIT). Do not fetch Three from the network. |
 | `plans/` | Fixture plans. `belli-park-6x9-plan.json` is the CI plan. |
 | `test/` | `node --test` unit tests. No DOM. |
