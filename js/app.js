@@ -23,6 +23,7 @@ import {
   snapPt,
   wallLen,
 } from "./geom.js";
+import { houseGlb } from "./export-gltf.js";
 import { downloadBlob, downloadText, exportSheet, readPlanText } from "./io.js";
 import { createPlan2D } from "./plan2d.js";
 import { objectBy, pickHit, selectedObj } from "./pick.js";
@@ -1241,9 +1242,13 @@ export function mount(root) {
       hidePop();
     };
     pop.querySelector("[data-f=glb]").onclick = async () => {
-      const bin = await view3d.exportGLTF();
-      downloadBlob("neeky-house.glb", new Blob([bin], { type: "model/gltf-binary" }));
-      hidePop();
+      try {
+        const bin = await houseGlb(state);
+        downloadBlob("neeky-house.glb", new Blob([bin], { type: "model/gltf-binary" }));
+        hidePop();
+      } catch {
+        showError("The 3D model could not be exported.");
+      }
     };
     pop.querySelectorAll("[data-f=svg], [data-f=pdf], [data-f=dxf]").forEach((btn) => {
       btn.onclick = () => {

@@ -47,6 +47,12 @@ test("Belli Park loads in the source app without console errors", async ({ page 
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
+function gltfJson(buf) {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const jsonLen = dv.getUint32(12, true);
+  return JSON.parse(new TextDecoder().decode(buf.subarray(20, 20 + jsonLen)));
+}
+
 test("Belli Park loads from the single-file build", async ({ page }) => {
   const errors = watch(page);
   await openPlan(page, "/Neeky.html");
@@ -55,6 +61,42 @@ test("Belli Park loads from the single-file build", async ({ page }) => {
   const canvas = await page.locator("#plan-canvas").boundingBox();
   const pane = await page.locator(".plan-pane").boundingBox();
   expect(Math.abs(canvas.width - pane.width)).toBeLessThan(2);
+  await page.click("#file-btn");
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator('[data-f="glb"]').click();
+  const glb = fs.readFileSync(await (await downloadPromise).path());
+  expect(glb.subarray(0, 4).toString("ascii")).toBe("glTF");
+  const names = (gltfJson(glb).nodes || []).map((node) => node.name);
+  expect(names).toContain("wall");
+  expect(names).toContain("floor");
+  expect(names).toContain("roof");
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("Belli Park downloads a glTF model of the house", async ({ page }) => {
+  const errors = watch(page);
+  await openPlan(page, "/");
+  await page.click("#file-btn");
+  await expect(page.locator('[data-f="glb"]')).toHaveText("Download .glb");
+  const glbPromise = page.waitForEvent("download");
+  await page.locator('[data-f="glb"]').click();
+  const glbDownload = await glbPromise;
+  expect(glbDownload.suggestedFilename()).toBe("neeky-house.glb");
+  const glb = fs.readFileSync(await glbDownload.path());
+  expect(glb.subarray(0, 4).toString("ascii")).toBe("glTF");
+  const names = (gltfJson(glb).nodes || []).map((node) => node.name);
+  expect(names).toContain("wall");
+  expect(names).toContain("floor");
+  expect(names).toContain("roof");
+  expect(names).toContain("deck");
+  await page.click("#file-btn");
+  const jsonPromise = page.waitForEvent("download");
+  await page.locator('[data-f="save"]').click();
+  const saved = JSON.parse(fs.readFileSync(await (await jsonPromise).path(), "utf8"));
+  expect(saved.version).toBe(7);
+  expect(saved.sun.date).toBeTruthy();
+  expect(saved.electrical.fittings).toEqual([]);
+  expect(saved.electrical.cables).toEqual([]);
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
