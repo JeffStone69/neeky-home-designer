@@ -29,6 +29,7 @@ export function createState() {
     tool: "wall",
     furnish: "plant",
     view: "split",
+    framing: false,
     snap: SNAP,
     space: false,
     alt: false,

@@ -5,6 +5,7 @@ import { COLORS, MAJOR, MINOR, WALL_HEIGHT, WALL_THICK } from "./constants.js";
 import { deckCorners, elementPoints, normalizeDeck } from "./elements.js";
 import { EQUIP } from "./power.js";
 import { sceneBounds, wallLen } from "./geom.js";
+import { bearerRuns, framingMembers } from "./framing.js";
 import { roofModel } from "./roof.js";
 import { sunPosition } from "./sun.js";
 import { addFurniture3d } from "./furniture.js";
@@ -256,6 +257,8 @@ export function createView3D(canvas) {
 
   const roofMat = new THREE.MeshLambertMaterial({ color: 0x8a938c, side: THREE.DoubleSide });
   const timber = new THREE.MeshLambertMaterial({ color: 0xc4a574 });
+  const studMat = new THREE.MeshLambertMaterial({ color: 0x6b5344 });
+  const rafterMat = new THREE.MeshLambertMaterial({ color: 0x8a6844 });
   const stumpMat = new THREE.MeshLambertMaterial({ color: 0x6b5344 });
   const bearerMat = new THREE.MeshLambertMaterial({ color: 0x5c4636 });
   const stepMat = new THREE.MeshLambertMaterial({ color: 0xd9cbb6 });
@@ -380,7 +383,6 @@ export function createView3D(canvas) {
   }
 
   function addStumps(stumps) {
-    const rows = new Map();
     for (const s of stumps) {
       const drop = s.height || 0.45;
       const post = new THREE.Mesh(new THREE.BoxGeometry(s.size || 0.15, drop, s.size || 0.15), stumpMat);
@@ -388,19 +390,65 @@ export function createView3D(canvas) {
       post.castShadow = true;
       post.userData.stumpId = s.id;
       house.add(post);
-      const k = s.z.toFixed(3);
-      if (!rows.has(k)) rows.set(k, []);
-      rows.get(k).push(s);
     }
-    for (const row of rows.values()) {
-      if (row.length < 2) continue;
-      row.sort((a, b) => a.x - b.x);
-      const span = row[row.length - 1].x - row[0].x;
-      if (span < 0.2) continue;
+    for (const run of bearerRuns(stumps)) {
+      const span = run.b[0] - run.a[0];
       const beam = new THREE.Mesh(new THREE.BoxGeometry(span, 0.09, 0.07), bearerMat);
-      beam.position.set((row[0].x + row[row.length - 1].x) / 2, -0.05, row[0].z);
+      beam.position.set((run.a[0] + run.b[0]) / 2, -0.05, run.a[1]);
       house.add(beam);
     }
+  }
+
+  function addPlate(plate) {
+    const dx = plate.b[0] - plate.a[0];
+    const dz = plate.b[1] - plate.a[1];
+    const len = Math.hypot(dx, dz);
+    if (len < 0.02) return;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, 0.045, 0.09), timber);
+    const y = plate.role === "top" ? WALL_HEIGHT - 0.022 : 0.022;
+    mesh.position.set((plate.a[0] + plate.b[0]) / 2, y, (plate.a[1] + plate.b[1]) / 2);
+    mesh.rotation.y = -plate.rot;
+    mesh.castShadow = true;
+    house.add(mesh);
+  }
+
+  function addStud(stud) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.045, stud.height || WALL_HEIGHT, 0.09), studMat);
+    mesh.position.set(stud.x, (stud.height || WALL_HEIGHT) / 2, stud.z);
+    mesh.rotation.y = -stud.rot;
+    mesh.castShadow = true;
+    house.add(mesh);
+  }
+
+  function addRafter(rafter) {
+    const x0 = rafter.a[0];
+    const y0 = rafter.y0;
+    const z0 = rafter.a[1];
+    const x1 = rafter.b[0];
+    const y1 = rafter.y1;
+    const z1 = rafter.b[1];
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const dz = z1 - z0;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.05) return;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, 0.1, 0.05), rafterMat);
+    const dir = new THREE.Vector3(dx / len, dy / len, dz / len);
+    const side = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0));
+    if (side.lengthSq() < 1e-8) side.set(0, 0, 1);
+    side.normalize();
+    const up = new THREE.Vector3().crossVectors(side, dir).normalize();
+    mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(dir, up, side));
+    mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    mesh.castShadow = true;
+    house.add(mesh);
+  }
+
+  function addFrame(plan) {
+    const frame = framingMembers(plan);
+    for (const plate of frame.plates) addPlate(plate);
+    for (const stud of frame.studs) addStud(stud);
+    for (const rafter of frame.rafters) addRafter(rafter);
   }
 
   function addArray(eq, drop, selected) {
@@ -504,8 +552,13 @@ export function createView3D(canvas) {
     addGrid(b);
     if (stumps.length) addStumps(stumps);
     for (const deck of plan.decks || []) addDeck(deck, drop);
-    addRoof(plan);
+    if (!plan.framing) addRoof(plan);
     for (const step of plan.steps || []) addSteps(step);
+    if (plan.framing) {
+      addFrame(plan);
+      placeSun(plan);
+      return;
+    }
     const selWall = plan.selection?.kind === "wall" ? plan.selection.id : null;
     const selRoom = plan.selection?.kind === "room" ? plan.selection.id : selectedRoomId;
     for (const w of plan.walls) {
