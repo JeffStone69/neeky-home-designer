@@ -636,6 +636,7 @@ export function mount(root) {
     if (solar) extra += ` · ${solar}`;
     const sunNow = sunPosition(state.sun);
     extra += sunNow.altitude > 0 ? ` · sun ${Math.round(sunNow.altitude)}°` : " · sun down";
+    if (state.framing) extra += " · framing";
     if (state.note) extra += ` · ${state.note}`;
     const summary = `${state.rooms.length} rooms · net ${fmtArea(net)} · GFA ${fmtArea(gfa)}${extra}`;
     const toolName = {
@@ -714,6 +715,11 @@ export function mount(root) {
     root.querySelectorAll("[data-furn]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.furn === state.furnish);
     });
+    const framingBtn = $("#framing-btn");
+    if (framingBtn) {
+      framingBtn.classList.toggle("active", !!state.framing);
+      framingBtn.setAttribute("aria-pressed", state.framing ? "true" : "false");
+    }
     const toggle = $("#plants-toggle");
     if (toggle) {
       const visible = state.furniture.some((f) => f.type === "plant" && !f.hidden);
@@ -1661,6 +1667,10 @@ export function mount(root) {
     if (tool) setTool(tool.dataset.tool);
     const view = e.target.closest("[data-view]");
     if (view) setView(view.dataset.view);
+    if (e.target.closest("#framing-btn")) {
+      state.framing = !state.framing;
+      render();
+    }
     if (e.target.closest("#gen-btn")) genPopover(e.target.closest("#gen-btn"));
     if (e.target.closest("#solar-btn")) solarPopover(e.target.closest("#solar-btn"));
     if (e.target.closest("#materials-btn")) materialsPopover(e.target.closest("#materials-btn"));

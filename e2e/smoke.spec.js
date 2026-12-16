@@ -319,3 +319,29 @@ test("an unreadable autosave is kept and reported", async ({ page }) => {
   expect(stored.backup).toBe(raw);
   expect(errors, errors.join("\n")).toEqual([]);
 });
+
+test("the framing view toggles on the plan and in 3D without saving", async ({ page }) => {
+  const errors = watch(page);
+  await openPlan(page, "/");
+  await page.click('[data-view="plan"]');
+  await page.waitForTimeout(80);
+  const frame = page.locator("#framing-btn");
+  await expect(frame).toHaveAttribute("aria-pressed", "false");
+  await page.click("#framing-btn");
+  await expect(frame).toHaveAttribute("aria-pressed", "true");
+  await expect(frame).toHaveClass(/active/);
+  await expect(page.locator("#status")).toContainText("framing");
+  await page.waitForTimeout(400);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("neeky-home-designer-v2")));
+  expect(saved.framing).toBeUndefined();
+  expect(saved.version).toBe(7);
+  expect(saved.sun).toBeTruthy();
+  expect(saved.electrical).toBeTruthy();
+  await page.click('[data-view="model"]');
+  await page.waitForTimeout(400);
+  await expect(frame).toHaveAttribute("aria-pressed", "true");
+  await page.click("#framing-btn");
+  await expect(frame).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#status")).not.toContainText("framing");
+  expect(errors, errors.join("\n")).toEqual([]);
+});

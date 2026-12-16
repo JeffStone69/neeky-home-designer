@@ -86,6 +86,7 @@ export function shellHtml() {
           <button type="button" class="tool" data-view="plan">Plan</button>
           <button type="button" class="tool" data-view="model">3D</button>
           <button type="button" class="tool" data-view="top">Top</button>
+          <button type="button" class="tool" id="framing-btn" title="Framing view" aria-pressed="false">Frame</button>
         </div>
         <div class="group">
           <button type="button" class="tool" id="undo-btn" title="Undo">${ICONS.undo}</button>

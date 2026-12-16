@@ -1,5 +1,6 @@
 import { COLORS, MAJOR, MINOR } from "./constants.js";
 import { deckCorners, elementPoints, normalizeDeck, stepCorners } from "./elements.js";
+import { framingMembers } from "./framing.js";
 import { EQUIP, equipmentCorners, normalizeEquip } from "./power.js";
 import { roofModel } from "./roof.js";
 import { planShadow, sunPosition } from "./sun.js";
@@ -376,6 +377,47 @@ export function createPlan2D(canvas, getState, actions) {
     ctx.restore();
   }
 
+  function strokeSeg(a, b, cam) {
+    const p = toScreen(a, cam);
+    const q = toScreen(b, cam);
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(q.x, q.y);
+    ctx.stroke();
+  }
+
+  function shiftSeg(a, b, dist) {
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz) || 1;
+    const nx = -dz / len;
+    const nz = dx / len;
+    return [
+      [a[0] + nx * dist, a[1] + nz * dist],
+      [b[0] + nx * dist, b[1] + nz * dist],
+    ];
+  }
+
+  function drawFraming(cam) {
+    const frame = framingMembers(getState());
+    ctx.lineCap = "butt";
+    ctx.strokeStyle = "#6b5344";
+    ctx.lineWidth = Math.max(2, 0.07 * cam.zoom);
+    for (const run of frame.bearers) strokeSeg(run.a, run.b, cam);
+    ctx.strokeStyle = "#8a6844";
+    ctx.lineWidth = Math.max(1, 0.03 * cam.zoom);
+    for (const rafter of frame.rafters) strokeSeg(rafter.a, rafter.b, cam);
+    ctx.strokeStyle = "#c4a574";
+    ctx.lineWidth = Math.max(1.25, 0.04 * cam.zoom);
+    for (const plate of frame.plates) {
+      const [a, b] = shiftSeg(plate.a, plate.b, plate.role === "top" ? 0.035 : -0.035);
+      strokeSeg(a, b, cam);
+    }
+    ctx.strokeStyle = "#5c4636";
+    ctx.lineWidth = Math.max(2, 0.09 * cam.zoom);
+    for (const stud of frame.studs) strokeSeg(stud.a, stud.b, cam);
+  }
+
   function drawRoof(cam) {
     const model = roofModel(getState().walls, getState().roof);
     if (!model) return;
@@ -405,7 +447,7 @@ export function createPlan2D(canvas, getState, actions) {
     const cam = s.camera2d;
     drawGrid(cam);
     drawShadow(cam);
-    drawRoof(cam);
+    if (!s.framing) drawRoof(cam);
 
     for (const d of s.decks || []) {
       const on = s.selection?.kind === "deck" && s.selection.id === d.id;
@@ -442,17 +484,19 @@ export function createPlan2D(canvas, getState, actions) {
       drawFurniture2d(ctx, s.ghost, cam, toScreen, { ghost: true, invalid: s.ghost.valid === false });
     }
 
-    for (const wall of s.walls) {
-      const a = toScreen(wall.a, cam);
-      const b = toScreen(wall.b, cam);
-      const sel = s.selection?.kind === "wall" && s.selection.id === wall.id;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.strokeStyle = sel ? COLORS.accent : COLORS.ink;
-      ctx.lineWidth = Math.max(3, 0.2 * cam.zoom);
-      ctx.lineCap = "butt";
-      ctx.stroke();
+    if (!s.framing) {
+      for (const wall of s.walls) {
+        const a = toScreen(wall.a, cam);
+        const b = toScreen(wall.b, cam);
+        const sel = s.selection?.kind === "wall" && s.selection.id === wall.id;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.strokeStyle = sel ? COLORS.accent : COLORS.ink;
+        ctx.lineWidth = Math.max(3, 0.2 * cam.zoom);
+        ctx.lineCap = "butt";
+        ctx.stroke();
+      }
     }
 
     for (const op of s.openings) {
@@ -465,12 +509,14 @@ export function createPlan2D(canvas, getState, actions) {
       const p1 = [wall.a[0] + (wall.b[0] - wall.a[0]) * t1, wall.a[1] + (wall.b[1] - wall.a[1]) * t1];
       const a = toScreen(p0, cam);
       const b = toScreen(p1, cam);
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.strokeStyle = COLORS.paper;
-      ctx.lineWidth = Math.max(5, 0.22 * cam.zoom);
-      ctx.stroke();
+      if (!s.framing) {
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.strokeStyle = COLORS.paper;
+        ctx.lineWidth = Math.max(5, 0.22 * cam.zoom);
+        ctx.stroke();
+      }
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
@@ -484,6 +530,8 @@ export function createPlan2D(canvas, getState, actions) {
         ctx.strokeRect(Math.min(a.x, b.x) - 6, Math.min(a.y, b.y) - 6, Math.abs(b.x - a.x) + 12, Math.abs(b.y - a.y) + 12);
       }
     }
+
+    if (s.framing) drawFraming(cam);
 
     for (const stump of s.stumps || []) {
       drawStump(stump, cam, s.selection?.kind === "stump" && s.selection.id === stump.id);
