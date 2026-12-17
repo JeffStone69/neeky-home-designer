@@ -131,6 +131,52 @@ test("Belli Park can take a solar array and a battery", async ({ page }) => {
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
+test("solar panel sizes the lowest-sun month and an hourly peak", async ({ page }) => {
+  const errors = watch(page);
+  await openPlan(page, "/");
+  await page.click('[data-view="plan"]');
+  await page.click("#solar-btn");
+  const solar = page.locator("#solar-result");
+  await expect(solar).toContainText("Annual average");
+  await expect(solar).toContainText("4.8 peak sun hours");
+  await expect(solar).toContainText("Required 1.30 kW");
+  await page.locator('[data-sun="low"]').click();
+  await expect(solar).toContainText("Lowest-sun month");
+  await expect(solar).toContainText("3.0 peak sun hours");
+  await expect(solar).toContainText("Required 2.08 kW");
+  await page.locator('[data-act="preset-tiny"]').click();
+  await expect(page.locator("#solar-apps")).toBeVisible();
+  await expect(page.locator('#solar-app-list [data-k="start"]').last()).toHaveValue("18");
+  await expect(solar).toContainText("18:00");
+  await page.locator('[data-act="preset-belli"]').click();
+  await expect(page.locator("#solar-typed")).toBeVisible();
+  await expect(page.locator('#solar-form input[name="dailyKwh"]')).toHaveValue("20");
+  await expect(page.locator('#solar-form input[name="lowSunHours"]')).toHaveValue("3.0");
+  await expect(solar).toContainText("Lowest-sun month");
+  await expect(solar).toContainText("not a purchase");
+  await expect(solar).toContainText("9.999 kW");
+  await expect(solar).toContainText("Planning estimate only");
+  await expect(solar).toContainText("CEC-accredited designer");
+  const before = await solar.innerText();
+  await page.locator('#solar-form input[name="h18"]').fill("3.5");
+  await expect(solar).toContainText("Peak 3.50 kW at 18:00");
+  await expect(solar).toContainText("Inverter 3.50 kW");
+  await expect(solar).toContainText("generator 5.50 kVA");
+  expect(await solar.innerText()).not.toBe(before);
+  await page.locator('#solar-form input[name="lowSunHours"]').fill("2");
+  await expect(solar).toContainText("2.0 peak sun hours");
+  await page.click("#file-btn");
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator('[data-f="svg"][data-scale="50"]').click();
+  const svg = fs.readFileSync(await (await downloadPromise).path(), "utf8");
+  expect(svg).toContain("Lowest-sun month 2.0 h");
+  expect(svg).toContain("18:00");
+  expect(svg).toContain("Not an approved purchase.");
+  expect(svg).toContain("Planning estimate only");
+  expect(svg).not.toMatch(/\$\d|price/i);
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
 test("Belli Park shows a materials list", async ({ page }) => {
   const errors = watch(page);
   await openPlan(page, "/");

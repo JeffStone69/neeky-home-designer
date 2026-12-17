@@ -4,10 +4,14 @@ import test from "node:test";
 import { layoutSheet, toDxf, toPdf, toSvg } from "../js/export-sheet.js";
 import { normalizePlan } from "../js/geom.js";
 import {
+  BELLI_QUOTE,
+  LOW_MONTH_PSH,
   POWER_NOTE,
   SUNSHINE_COAST_PSH,
+  belliParkQuotePower,
   powerSheetLines,
   sizePower,
+  tinyHomePower,
   wrapWords,
 } from "../js/power.js";
 import { importPlanData, serializePlan } from "../js/schema.js";
@@ -147,6 +151,10 @@ test("v2 Belli Park migrates to schema 3 and keeps the deck", () => {
   assert.equal(imported.equipment.length, 0);
   assert.equal(imported.power.configured, false);
   assert.equal(imported.power.peakSunHours, SUNSHINE_COAST_PSH);
+  assert.equal(imported.power.sunBasis, "annual");
+  assert.equal(imported.power.lowSunHours, LOW_MONTH_PSH);
+  assert.equal(imported.power.hourlyKw.length, 24);
+  assert.equal(imported.power.hourlyKw.every((n) => n === 0), true);
   assert.equal(imported.decks[0].name, "North deck");
   assert.equal(imported.stumps.length, 42);
   const saved = serializePlan({ ...imported, rooms: [] });
@@ -220,6 +228,227 @@ test("a newer schema and an unknown equipment kind are rejected", () => {
       }),
     /finite number/,
   );
+});
+
+function hoursWith(hour, kw) {
+  const hours = Array(24).fill(0);
+  hours[hour] = kw;
+  return hours;
+}
+
+test("lowest-sun month uses its own peak sun hours and a larger array", () => {
+  const low = sizePower({ ...base, sunBasis: "low", lowSunHours: 3, peakSunHours: 4.8, dailyKwh: 5, losses: 0 });
+  assert.equal(low.sunBasis, "low");
+  assert.equal(low.peakSunHours, 3);
+  assert.equal(low.lowSunHours, 3);
+  assert.equal(low.annualSunHours, 4.8);
+  assert.equal(low.requiredKw, 5 / 3);
+  assert.equal(low.neededCount, 4);
+  assert.equal(low.panelCount, 4);
+  assert.equal(low.arrayKw, 2);
+  assert.equal(low.expectedDailyKwh, 6);
+  assert.equal(low.expectedYearlyKwh, 2190);
+  assert.equal(low.shortfall, false);
+
+  const year = sizePower({ ...base, sunBasis: "annual", lowSunHours: 3, peakSunHours: 4.8, dailyKwh: 5, losses: 0 });
+  assert.equal(year.sunBasis, "annual");
+  assert.equal(year.peakSunHours, 4.8);
+  assert.equal(year.neededCount, 3);
+  assert.ok(low.requiredKw > year.requiredKw);
+
+  const edited = sizePower({ ...base, sunBasis: "low", lowSunHours: 2, peakSunHours: 4.8, dailyKwh: 5, losses: 0 });
+  assert.equal(edited.peakSunHours, 2);
+  assert.equal(edited.requiredKw, 2.5);
+  assert.equal(edited.neededCount, 5);
+
+  const dark = sizePower({ ...base, sunBasis: "low", lowSunHours: 0, dailyKwh: 4, autonomyDays: 1, dod: 1 });
+  assert.equal(dark.neededCount, null);
+  assert.equal(dark.shortfall, true);
+  assert.equal(dark.panelCount, 0);
+});
+
+test("an hourly schedule and appliance start hours set the inverter and generator peak", () => {
+  const scheduled = sizePower({ ...base, hourlyKw: hoursWith(18, 2.4) });
+  assert.equal(scheduled.peakHour, 18);
+  assert.equal(scheduled.peakKw, 2.4);
+  assert.equal(scheduled.profile[18], 2.4);
+  assert.equal(scheduled.profile[17], 0);
+  assert.equal(scheduled.inverterKw, 2.5);
+  assert.equal(scheduled.generatorKva, 4);
+  const under = sizePower({ ...base, dailyKwh: 20, hourlyKw: hoursWith(18, 1) });
+  assert.equal(under.peakKw, 1);
+  assert.equal(under.inverterKw, 1);
+
+  const withEv = sizePower({ ...base, hourlyKw: hoursWith(18, 2.4), includeEv: true, evKw: 7, evHours: 2 });
+  assert.equal(withEv.peakKw, 2.4);
+  assert.equal(withEv.profile[18], 2.4);
+  assert.equal(withEv.inverterKw, 7);
+  assert.equal(withEv.generatorKva, 11);
+
+  const cooker = sizePower({
+    ...base,
+    source: "appliances",
+    dailyKwh: 0,
+    appliances: [{ name: "Cooker", watts: 1200, hours: 0.4, start: 18 }],
+    autonomyDays: 1,
+    dod: 1,
+  });
+  assert.equal(cooker.houseKwh, 0.48);
+  assert.equal(cooker.profile[18], 0.48);
+  assert.equal(cooker.peakHour, 18);
+  assert.equal(cooker.peakKw, 0.48);
+  assert.equal(cooker.appliancePeak, 1.2);
+  assert.equal(cooker.inverterKw, 1.5);
+  assert.equal(cooker.generatorKva, 2.5);
+
+  const overlap = sizePower({
+    ...base,
+    source: "appliances",
+    hourlyKw: hoursWith(18, 1),
+    appliances: [{ name: "Cooker", watts: 1000, hours: 1, start: 18 }],
+    autonomyDays: 1,
+    dod: 1,
+  });
+  assert.equal(overlap.profile[18], 2);
+  assert.equal(overlap.peakKw, 2);
+  assert.equal(overlap.inverterKw, 2);
+
+  const wraps = sizePower({
+    ...base,
+    source: "appliances",
+    appliances: [{ name: "Pump", watts: 1000, hours: 2, start: 23 }],
+    autonomyDays: 1,
+    dod: 1,
+  });
+  assert.equal(wraps.profile[23], 1);
+  assert.equal(wraps.profile[0], 1);
+  assert.equal(wraps.peakHour, 0);
+  assert.equal(wraps.inverterKw, 1);
+
+  const unscheduled = sizePower({
+    ...base,
+    source: "appliances",
+    appliances: [{ name: "Cooker", watts: 1200, hours: 0.4 }],
+    autonomyDays: 1,
+    dod: 1,
+  });
+  assert.equal(unscheduled.peakHour, null);
+  assert.equal(unscheduled.inverterKw, 1.5);
+});
+
+test("the Belli Park quote is a planning reference without prices", () => {
+  const power = belliParkQuotePower({ ...base });
+  assert.equal(power.preset, "belli");
+  assert.equal(power.source, "typed");
+  assert.equal(power.dailyKwh, 20);
+  assert.equal(power.sunBasis, "low");
+  assert.equal(power.lowSunHours, LOW_MONTH_PSH);
+  assert.equal(power.peakSunHours, SUNSHINE_COAST_PSH);
+  assert.equal(power.panelW, 500);
+  assert.equal(power.includeEv, false);
+  assert.equal(BELLI_QUOTE.panels, 13);
+  assert.equal(BELLI_QUOTE.arrayKw, 6.5);
+  assert.equal(BELLI_QUOTE.tilt, 20);
+  assert.equal(BELLI_QUOTE.azimuth, 333);
+  assert.equal(BELLI_QUOTE.inverterKw, 9.999);
+  assert.equal(BELLI_QUOTE.batteryUsable, 15.97);
+  assert.equal(BELLI_QUOTE.batteryNominal, 16.64);
+  assert.equal(BELLI_QUOTE.yearlyKwh, 7300);
+  const dumped = JSON.stringify(power) + JSON.stringify(BELLI_QUOTE);
+  assert.equal(/\$|price|aud/i.test(dumped), false);
+
+  const sized = sizePower(power);
+  assert.equal(sized.sunBasis, "low");
+  assert.equal(sized.peakSunHours, 3);
+  assert.equal(sized.dailyKwh, 20);
+  assert.ok(Math.abs(sized.usableKwh - 15.97) < 1e-9);
+  assert.ok(Math.abs(sized.nominalKwh - 16.64) < 1e-9);
+  assert.ok(sized.requiredKw > BELLI_QUOTE.arrayKw);
+
+  const tiny = tinyHomePower(power);
+  assert.equal(tiny.preset, "");
+  assert.equal(tiny.source, "appliances");
+  assert.equal(tiny.appliances.length, 5);
+  assert.equal(tiny.appliances.find((a) => a.name === "Cooking").start, 18);
+  const tinySized = sizePower({ ...tiny, losses: 0, panelW: 500, panelArea: 2, availableArea: 20, dod: 1, autonomyDays: 1 });
+  assert.equal(tinySized.peakHour, 18);
+  assert.equal(tinySized.inverterKw, 1.5);
+});
+
+test("schema 7 keeps a lowest-sun schedule and still rejects a newer file", () => {
+  const v7 = {
+    app: "neeky-home-designer",
+    version: 7,
+    walls: [],
+    sun: { date: "2026-06-21", time: "15:00", lat: -26.4811, lon: 152.871, tz: 10 },
+  };
+  const imported = importPlanData(v7);
+  assert.equal(imported.power.sunBasis, "annual");
+  assert.equal(imported.power.lowSunHours, LOW_MONTH_PSH);
+  assert.equal(imported.power.hourlyKw.length, 24);
+  assert.equal(imported.power.preset, "");
+  assert.equal(imported.sun.date, "2026-06-21");
+
+  imported.power = {
+    ...imported.power,
+    configured: true,
+    sunBasis: "low",
+    lowSunHours: 2.5,
+    preset: "belli",
+    hourlyKw: hoursWith(18, 2.5),
+    appliances: [{ name: "Cooker", watts: 1200, hours: 1, start: 18 }],
+  };
+  const saved = serializePlan({ ...imported, rooms: [] });
+  assert.equal(saved.version, 7);
+  assert.equal(saved.power.sunBasis, "low");
+  assert.equal(saved.power.lowSunHours, 2.5);
+  assert.equal(saved.power.hourlyKw[18], 2.5);
+  assert.equal(saved.power.hourlyKw.length, 24);
+  assert.equal(saved.power.appliances[0].start, 18);
+  assert.equal(saved.power.preset, "belli");
+  const back = importPlanData(saved);
+  assert.equal(back.power.sunBasis, "low");
+  assert.equal(back.power.lowSunHours, 2.5);
+  assert.equal(back.power.hourlyKw[18], 2.5);
+  assert.equal(back.power.appliances[0].start, 18);
+  assert.equal(back.power.preset, "belli");
+  assert.equal(back.sun.lat, -26.4811);
+
+  assert.throws(() => importPlanData({ ...saved, version: 8 }), /schema 8/);
+  assert.throws(() => importPlanData({ ...saved, power: { ...saved.power, sunBasis: "june" } }), /basis/i);
+  assert.throws(() => importPlanData({ ...saved, power: { ...saved.power, hourlyKw: ["noon"] } }), /Hour/);
+  assert.throws(() => importPlanData({ ...saved, power: { ...saved.power, lowSunHours: "June" } }), /lowSunHours/);
+  assert.throws(
+    () => importPlanData({ ...saved, power: { ...saved.power, appliances: [{ name: "Cooker", watts: 1, hours: 1, start: 24 }] } }),
+    /start hour/i,
+  );
+});
+
+test("the sheet names the lowest-sun month and the peak hour", () => {
+  const lines = powerSheetLines(
+    { ...base, configured: true, sunBasis: "low", lowSunHours: 3, hourlyKw: hoursWith(18, 2.4) },
+    [],
+  );
+  const text = lines.join(" ");
+  assert.match(text, /Lowest-sun month 3\.0 h/);
+  assert.match(text, /lowest-sun month 3\.0 h/);
+  assert.match(text, /Peak 2\.40 kW at 18:00/);
+  assert.ok(text.includes(POWER_NOTE));
+
+  const annual = powerSheetLines({ ...base, configured: true, sunBasis: "annual", lowSunHours: 3.2 }, []).join(" ");
+  assert.match(annual, /Lowest-sun month 3\.2 h/);
+  assert.match(annual, /annual average 5\.0 h/);
+  assert.match(annual, /Peak 1\.25 kW over 4 h/);
+  assert.equal(annual.includes("18:00"), false);
+
+  const quote = powerSheetLines(belliParkQuotePower({ ...base, configured: true }), []).join(" ");
+  assert.match(quote, /13 x 500 W/);
+  assert.match(quote, /9\.999 kW/);
+  assert.match(quote, /15\.97/);
+  assert.match(quote, /16\.64/);
+  assert.match(quote, /Not an approved purchase/);
+  assert.ok(quote.includes(POWER_NOTE));
+  assert.equal(/\$|price|aud/i.test(quote), false);
 });
 
 test("the sheet table carries the estimate and the caution", () => {

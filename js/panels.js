@@ -3,7 +3,16 @@ import { ELECTRICAL_NOTE, FITTING, electricalOrderLines } from "./electrical.js"
 import { FURN, furnLabel } from "./furniture.js";
 import { fmtArea, internalArea } from "./geom.js";
 import { MATERIALS_LIMIT, MATERIALS_NOTE, cutLabel } from "./materials.js";
-import { EQUIP, POWER_NOTE, SUNSHINE_COAST_PSH, formatNum } from "./power.js";
+import {
+  BELLI_QUOTE,
+  EQUIP,
+  LOW_MONTH_PSH,
+  POWER_NOTE,
+  SUNSHINE_COAST_PSH,
+  formatHour,
+  formatNum,
+  peakSummary,
+} from "./power.js";
 import { ROOF_LIMIT, SOLAR_SETBACK, defaultRoof } from "./roof.js";
 import {
   compassName,
@@ -152,10 +161,12 @@ export function paletteHtml() {
 }
 
 export function applianceRowHtml(a = {}) {
+  const start = a.start == null || a.start === "" ? "" : a.start;
   return `<div class="solar-app">
     <input data-k="name" maxlength="32" autocomplete="off" aria-label="Appliance" value="${escapeHtml(a.name || "")}" />
     <input data-k="watts" inputmode="decimal" autocomplete="off" aria-label="Watts" value="${escapeHtml(a.watts ?? "")}" />
     <input data-k="hours" inputmode="decimal" autocomplete="off" aria-label="Hours per day" value="${escapeHtml(a.hours ?? "")}" />
+    <input data-k="start" inputmode="numeric" autocomplete="off" aria-label="Start hour" value="${escapeHtml(start)}" />
     <button type="button" data-act="remove-app" aria-label="Remove appliance">×</button>
   </div>`;
 }
@@ -164,8 +175,42 @@ function solarInput(name, label, value, span) {
   return `<label class="${span ? "span2" : ""}">${label}<input name="${name}" inputmode="decimal" autocomplete="off" value="${escapeHtml(value)}" /></label>`;
 }
 
+function places(n, max) {
+  const x = Number(n);
+  if (!Number.isFinite(x) || Math.abs(x - Math.round(x)) < 1e-9) return 0;
+  return max;
+}
+
+function hourBars(result) {
+  const profile = Array.isArray(result.profile) ? result.profile : [];
+  if (!profile.length) return "";
+  const max = Math.max(0.001, ...profile);
+  const bars = profile
+    .map((kw, h) => {
+      const px = Math.max(2, Math.round((Number(kw) / max) * 36));
+      const peak = h === result.peakHour ? " is-peak" : "";
+      return `<span class="solar-bar${peak}" style="height:${px}px" title="${formatHour(h)} ${formatNum(kw)} kW"></span>`;
+    })
+    .join("");
+  const label = result.peakHour == null ? "24-hour load" : `24-hour load, peak ${formatHour(result.peakHour)}`;
+  return `<div class="solar-bars" role="img" aria-label="${escapeHtml(label)}">${bars}</div>`;
+}
+
+function hourlyInputs(hours) {
+  const list = Array.isArray(hours) ? hours : [];
+  let html = "";
+  for (let h = 0; h < 24; h++) {
+    const kw = Number(list[h]) || 0;
+    const value = kw > 0 ? formatNum(kw, 2) : "";
+    const label = String(h).padStart(2, "0");
+    html += `<label>${label}<input name="h${h}" inputmode="decimal" autocomplete="off" aria-label="${label}:00 kilowatts" value="${escapeHtml(value)}" /></label>`;
+  }
+  return `<div class="solar-hours">${html}</div>`;
+}
+
 export function solarResultHtml(result) {
   const nominal = result.nominalKwh == null ? "-" : `${formatNum(result.nominalKwh)} kWh nominal`;
+  const basis = result.sunBasis === "low" ? "Lowest-sun month" : "Annual average";
   const roof =
     result.roofFit == null
       ? ""
@@ -176,11 +221,19 @@ export function solarResultHtml(result) {
       ? `<p>Available area fits ${result.panelCount} of ${result.neededCount == null ? "-" : result.neededCount} panels.</p>`
       : "";
   const ev = result.evKwh > 0 ? ` including ${formatNum(result.evKwh)} kWh for the EV` : "";
-  return `<strong>${result.panelCount} panels · ${formatNum(result.arrayKw)} kW</strong>
+  const quote =
+    result.preset === "belli"
+      ? `<p>Quote reference, not a purchase: ${BELLI_QUOTE.yearlyKwh} kWh/year, ${BELLI_QUOTE.panels} × ${BELLI_QUOTE.panelW} W (${formatNum(BELLI_QUOTE.arrayKw, 1)} kW), tilt ${BELLI_QUOTE.tilt}°, azimuth ${BELLI_QUOTE.azimuth}°. Inverter ${formatNum(BELLI_QUOTE.inverterKw, 3)} kW. Battery ${formatNum(BELLI_QUOTE.batteryUsable)} usable / ${formatNum(BELLI_QUOTE.batteryNominal)} kWh.</p>`
+      : "";
+  return `<strong>${basis} · ${formatNum(result.peakSunHours, 1)} peak sun hours</strong>
+    <p>Required ${formatNum(result.requiredKw)} kW · ${result.panelCount} panels · ${formatNum(result.arrayKw)} kW</p>
     <p>${formatNum(result.expectedDailyKwh)} kWh/day · ${formatNum(result.expectedYearlyKwh, 0)} kWh/year</p>
     <p>Battery ${formatNum(result.usableKwh)} kWh usable · ${nominal} · DoD ${formatNum(result.dod * 100, 0)}%</p>
+    <p>${escapeHtml(peakSummary(result))}</p>
     <p>Inverter ${formatNum(result.inverterKw)} kW · generator ${formatNum(result.generatorKva)} kVA</p>
+    ${hourBars(result)}
     <p>Daily load ${formatNum(result.dailyKwh)} kWh${ev}</p>
+    ${quote}
     ${roof}
     ${short}
     <p class="solar-note">${escapeHtml(POWER_NOTE)}</p>`;
@@ -189,31 +242,45 @@ export function solarResultHtml(result) {
 export function solarFormHtml(power, resultHtml) {
   const p = power || {};
   const typed = p.source !== "appliances";
+  const low = p.sunBasis === "low";
   const rows = (p.appliances || []).map((a) => applianceRowHtml(a)).join("");
-  return `<form class="pop-form" id="solar-form" autocomplete="off">
+  return `<form class="pop-form" id="solar-form" autocomplete="off" data-preset="${p.preset === "belli" ? "belli" : ""}">
     <p class="pop-title">Solar and backup</p>
     <div class="chips">
       <button type="button" class="chip${typed ? " active" : ""}" data-source="typed">Typed kWh</button>
       <button type="button" class="chip${typed ? "" : " active"}" data-source="appliances">Appliances</button>
     </div>
+    <div class="chips">
+      <button type="button" class="chip${low ? " active" : ""}" data-sun="low">Lowest-sun month</button>
+      <button type="button" class="chip${low ? "" : " active"}" data-sun="annual">Annual average</button>
+    </div>
+    <div class="chips">
+      <button type="button" class="chip" data-act="preset-tiny">Tiny home</button>
+      <button type="button" class="chip" data-act="preset-belli">Belli Park quote (planning ref)</button>
+    </div>
+    <p class="solar-note">Tiny home is the appliance list. The Belli Park quote is an expired planning reference for 20 kWh/day. Not an approved purchase.</p>
     <div id="solar-typed" class="solar-grid"${typed ? "" : " hidden"}>
       ${solarInput("dailyKwh", "Daily use kWh", formatNum(p.dailyKwh, p.dailyKwh % 1 ? 2 : 0), true)}
     </div>
     <div id="solar-apps"${typed ? " hidden" : ""}>
-      <div class="solar-app solar-head"><span>Name</span><span>Watts</span><span>Hours</span><span></span></div>
+      <div class="solar-app solar-head"><span>Name</span><span>Watts</span><span>Hours</span><span>Start</span><span></span></div>
       <div id="solar-app-list">${rows}</div>
       <button type="button" data-act="add-app">Add appliance</button>
     </div>
     <div class="solar-grid">
-      ${solarInput("peakSunHours", "Peak sun hours", formatNum(p.peakSunHours ?? SUNSHINE_COAST_PSH, 1))}
-      ${solarInput("autonomyDays", "Autonomy days", formatNum(p.autonomyDays, 0))}
+      ${solarInput("lowSunHours", "Lowest month h", formatNum(p.lowSunHours ?? LOW_MONTH_PSH, 1))}
+      ${solarInput("peakSunHours", "Annual hours", formatNum(p.peakSunHours ?? SUNSHINE_COAST_PSH, 1))}
+      ${solarInput("autonomyDays", "Autonomy days", formatNum(p.autonomyDays, places(p.autonomyDays, 4)))}
       ${solarInput("lossesPct", "Losses %", formatNum((p.losses ?? 0.2) * 100, 0))}
       ${solarInput("panelW", "Panel W", formatNum(p.panelW, 0))}
       ${solarInput("panelArea", "Panel m²", formatNum(p.panelArea, 2))}
       ${solarInput("availableArea", "Available m²", formatNum(p.availableArea, 2))}
-      ${solarInput("dodPct", "Discharge %", formatNum((p.dod ?? 0.8) * 100, 0), true)}
+      ${solarInput("dodPct", "Discharge %", formatNum((p.dod ?? 0.8) * 100, places((p.dod ?? 0.8) * 100, 2)), true)}
     </div>
-    <p class="solar-note">Peak sun hours default to ${formatNum(SUNSHINE_COAST_PSH, 1)} for the Sunshine Coast, about 26.5°S. Discharge % is the battery depth of discharge.</p>
+    <p class="solar-note">Lowest month defaults to ${formatNum(LOW_MONTH_PSH, 1)} h for June at Belli Park. Annual hours default to ${formatNum(SUNSHINE_COAST_PSH, 1)}. The highlighted basis sizes the array. Discharge % is the battery depth of discharge.</p>
+    <p class="pop-title">Hourly load</p>
+    ${hourlyInputs(p.hourlyKw)}
+    <p class="solar-note">Kilowatts for hours 00–23. Bars add these to any appliance that has a start hour. The inverter also covers the largest appliance and, when it is included, the EV charger.</p>
     <label class="keep"><input type="checkbox" name="includeEv"${p.includeEv ? " checked" : ""} /> Include an EV charger</label>
     <div class="solar-grid">
       ${solarInput("evKw", "Charger kW", formatNum(p.evKw, 1))}

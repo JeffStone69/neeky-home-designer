@@ -859,7 +859,7 @@
 
 .solar-app {
   display: grid;
-  grid-template-columns: 1fr 72px 72px 32px;
+  grid-template-columns: minmax(0, 1fr) 58px 52px 44px 28px;
   gap: 4px;
   margin-bottom: 4px;
   align-items: center;
@@ -921,6 +921,46 @@
   font-size: 11px;
   line-height: 1.4;
   color: var(--muted);
+}
+
+.solar-hours {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.solar-hours label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.solar-hours input {
+  padding: 4px 2px;
+  text-align: center;
+}
+
+.solar-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 44px;
+}
+
+.solar-bar {
+  flex: 1 1 0;
+  min-height: 2px;
+  border-radius: 1px 1px 0 0;
+  background: var(--accent);
+  opacity: 0.4;
+}
+
+.solar-bar.is-peak {
+  opacity: 1;
 }
 
 .fit-warn {

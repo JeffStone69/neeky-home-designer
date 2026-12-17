@@ -904,7 +904,7 @@
 
 .solar-app {
   display: grid;
-  grid-template-columns: 1fr 72px 72px 32px;
+  grid-template-columns: minmax(0, 1fr) 58px 52px 44px 28px;
   gap: 4px;
   margin-bottom: 4px;
   align-items: center;
@@ -966,6 +966,46 @@
   font-size: 11px;
   line-height: 1.4;
   color: var(--muted);
+}
+
+.solar-hours {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.solar-hours label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.solar-hours input {
+  padding: 4px 2px;
+  text-align: center;
+}
+
+.solar-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 44px;
+}
+
+.solar-bar {
+  flex: 1 1 0;
+  min-height: 2px;
+  border-radius: 1px 1px 0 0;
+  background: var(--accent);
+  opacity: 0.4;
+}
+
+.solar-bar.is-peak {
+  opacity: 1;
 }
 
 .fit-warn {
@@ -1772,13 +1812,32 @@ function finite(v, fallback) {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
+function copyHours(raw) {
+  const out = emptyHours();
+  if (!Array.isArray(raw)) return out;
+  for (let i = 0; i < 24 && i < raw.length; i++) out[i] = Math.max(0, finite(raw[i], 0));
+  return out;
+}
+function normalizeStart(v) {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return null;
+  return Math.min(23, Math.max(0, Math.round(n)));
+}
+function emptyHours() {
+  return Array(24).fill(0);
+}
 function defaultPower() {
   return {
     configured: false,
     source: "typed",
     dailyKwh: 5,
     appliances: [],
+    sunBasis: "annual",
     peakSunHours: SUNSHINE_COAST_PSH,
+    lowSunHours: LOW_MONTH_PSH,
+    hourlyKw: emptyHours(),
+    preset: "",
     autonomyDays: 2,
     losses: 0.2,
     panelW: 440,
@@ -1796,14 +1855,19 @@ function normalizePower(raw) {
   const appliances = Array.isArray(raw.appliances) ? raw.appliances.filter((a) => a && typeof a === "object").map((a) => ({
     name: String(a.name || "").slice(0, 32),
     watts: Math.max(0, finite(a.watts, 0)),
-    hours: Math.max(0, finite(a.hours, 0))
+    hours: Math.max(0, finite(a.hours, 0)),
+    start: normalizeStart(a.start)
   })) : [];
   return {
     configured: raw.configured === true,
     source: raw.source === "appliances" ? "appliances" : "typed",
     dailyKwh: Math.max(0, finite(raw.dailyKwh, d.dailyKwh)),
     appliances,
+    sunBasis: raw.sunBasis === "low" ? "low" : "annual",
     peakSunHours: Math.max(0, finite(raw.peakSunHours, d.peakSunHours)),
+    lowSunHours: Math.max(0, finite(raw.lowSunHours, d.lowSunHours)),
+    hourlyKw: copyHours(raw.hourlyKw),
+    preset: raw.preset === "belli" ? "belli" : "",
     autonomyDays: Math.max(0, finite(raw.autonomyDays, d.autonomyDays)),
     losses: Math.min(1, Math.max(0, finite(raw.losses, d.losses))),
     panelW: Math.max(0, finite(raw.panelW, d.panelW)),
@@ -1817,7 +1881,38 @@ function normalizePower(raw) {
 }
 function clonePower(power) {
   const p = normalizePower(power);
-  return { ...p, appliances: p.appliances.map((a) => ({ ...a })) };
+  return {
+    ...p,
+    appliances: p.appliances.map((a) => ({ ...a })),
+    hourlyKw: p.hourlyKw.slice()
+  };
+}
+function belliParkQuotePower(prev) {
+  return normalizePower({
+    ...normalizePower(prev),
+    configured: true,
+    source: "typed",
+    dailyKwh: BELLI_QUOTE.dailyKwh,
+    sunBasis: "low",
+    lowSunHours: LOW_MONTH_PSH,
+    peakSunHours: SUNSHINE_COAST_PSH,
+    panelW: BELLI_QUOTE.panelW,
+    autonomyDays: BELLI_QUOTE.batteryUsable / BELLI_QUOTE.dailyKwh,
+    dod: BELLI_QUOTE.batteryUsable / BELLI_QUOTE.batteryNominal,
+    preset: "belli",
+    hourlyKw: emptyHours(),
+    includeEv: false
+  });
+}
+function tinyHomePower(prev) {
+  return normalizePower({
+    ...normalizePower(prev),
+    configured: true,
+    source: "appliances",
+    appliances: TINY_HOME_APPLIANCES.map((a) => ({ ...a })),
+    preset: "",
+    hourlyKw: emptyHours()
+  });
 }
 function roundUp(n, step) {
   if (!(n > 0)) return 0;
@@ -1835,21 +1930,63 @@ function maxApplianceKw(list) {
   for (const a of list || []) m = Math.max(m, Math.max(0, Number(a.watts) || 0) / 1e3);
   return m;
 }
+function loadProfile(p) {
+  const hours = p.hourlyKw.slice();
+  if (p.source !== "appliances") return hours;
+  for (const a of p.appliances) {
+    if (a.start == null) continue;
+    const kw = Math.max(0, Number(a.watts) || 0) / 1e3;
+    let left = Math.max(0, Number(a.hours) || 0);
+    if (!(kw > 0) || !(left > 0)) continue;
+    let h = a.start;
+    let guard = 0;
+    while (left > 1e-9 && guard < 48) {
+      const slice = Math.min(1, left);
+      hours[h] += kw * slice;
+      left -= slice;
+      h = (h + 1) % 24;
+      guard += 1;
+    }
+  }
+  return hours;
+}
+function profilePeak(hours) {
+  let peakKw = 0;
+  let peakHour = null;
+  for (let i = 0; i < hours.length; i++) {
+    if (hours[i] > peakKw) {
+      peakKw = hours[i];
+      peakHour = i;
+    }
+  }
+  return { peakKw, peakHour };
+}
+function formatHour(hour) {
+  if (hour == null || !Number.isFinite(Number(hour))) return "";
+  return `${String(hour).padStart(2, "0")}:00`;
+}
+function peakSummary(r) {
+  if (r.peakHour != null) return `Peak ${formatNum(r.peakKw)} kW at ${formatHour(r.peakHour)}`;
+  const spread = r.houseKwh / HOUSE_PEAK_HOURS;
+  if (r.housePeak > spread + 1e-9) return `Peak ${formatNum(r.housePeak)} kW`;
+  return `Peak ${formatNum(r.housePeak)} kW over ${HOUSE_PEAK_HOURS} h`;
+}
 function sizePower(raw, opts = {}) {
   const p = normalizePower(raw);
   const houseKwh = p.source === "appliances" ? applianceKwh(p.appliances) : p.dailyKwh;
   const evKwh = p.includeEv ? p.evKw * p.evHours : 0;
   const dailyKwh = houseKwh + evKwh;
+  const sizingPsh = p.sunBasis === "low" ? p.lowSunHours : p.peakSunHours;
   const derate = p.losses >= 1 ? 0 : 1 - p.losses;
   const panelKw = p.panelW / 1e3;
   let requiredKw = 0;
   let neededCount = 0;
   if (dailyKwh > 0) {
-    if (!(p.peakSunHours > 0) || !(derate > 0) || !(panelKw > 0)) {
+    if (!(sizingPsh > 0) || !(derate > 0) || !(panelKw > 0)) {
       requiredKw = Infinity;
       neededCount = null;
     } else {
-      requiredKw = dailyKwh / (p.peakSunHours * derate);
+      requiredKw = dailyKwh / (sizingPsh * derate);
       neededCount = Math.ceil(requiredKw / panelKw - 1e-9);
     }
   }
@@ -1858,11 +1995,14 @@ function sizePower(raw, opts = {}) {
   const uncapped = neededCount == null ? 0 : Math.min(neededCount, Math.max(0, fitCount));
   const panelCount = roofFit == null ? uncapped : Math.min(uncapped, roofFit);
   const arrayKw = panelCount * panelKw;
-  const expectedDailyKwh = arrayKw * p.peakSunHours * derate;
+  const expectedDailyKwh = arrayKw * sizingPsh * derate;
   const usableKwh = dailyKwh * p.autonomyDays;
   let nominalKwh = 0;
   if (usableKwh > 0) nominalKwh = p.dod > 0 ? usableKwh / p.dod : null;
-  const housePeak = Math.max(houseKwh / HOUSE_PEAK_HOURS, p.source === "appliances" ? maxApplianceKw(p.appliances) : 0);
+  const profile = loadProfile(p);
+  const { peakKw, peakHour } = profilePeak(profile);
+  const appliancePeak = p.source === "appliances" ? maxApplianceKw(p.appliances) : 0;
+  const housePeak = Math.max(peakHour == null ? houseKwh / HOUSE_PEAK_HOURS : peakKw, appliancePeak);
   const evPeak = p.includeEv ? p.evKw : 0;
   const inverterKw = roundUp(Math.max(housePeak, evPeak), 0.5);
   const generatorKva = roundUp(inverterKw * GEN_HEADROOM / GEN_PF, 0.5);
@@ -1870,7 +2010,16 @@ function sizePower(raw, opts = {}) {
     dailyKwh,
     houseKwh,
     evKwh,
-    peakSunHours: p.peakSunHours,
+    sunBasis: p.sunBasis,
+    peakSunHours: sizingPsh,
+    lowSunHours: p.lowSunHours,
+    annualSunHours: p.peakSunHours,
+    profile,
+    peakKw,
+    peakHour,
+    housePeak,
+    appliancePeak,
+    preset: p.preset,
     losses: p.losses,
     panelW: p.panelW,
     requiredKw,
@@ -1910,7 +2059,9 @@ function powerStatusLine(power, equipment, opts) {
 function powerInspectorText(power, opts) {
   const r = sizePower(power, opts);
   const nominal = r.nominalKwh == null ? "-" : `${formatNum(r.nominalKwh)} kWh`;
-  return `${r.panelCount} panels · ${formatNum(r.arrayKw)} kW · ${formatNum(r.expectedDailyKwh)} kWh/day · battery ${formatNum(r.usableKwh)} / ${nominal} · inverter ${formatNum(r.inverterKw)} kW · generator ${formatNum(r.generatorKva)} kVA`;
+  const basis = r.sunBasis === "low" ? "lowest-sun month" : "annual";
+  const peak = r.peakHour == null ? `${formatNum(r.housePeak)} kW` : `${formatNum(r.peakKw)} kW at ${formatHour(r.peakHour)}`;
+  return `${r.panelCount} panels · ${formatNum(r.arrayKw)} kW · ${basis} ${formatNum(r.peakSunHours, 1)} h · peak ${peak} · ${formatNum(r.expectedDailyKwh)} kWh/day · battery ${formatNum(r.usableKwh)} / ${nominal} · inverter ${formatNum(r.inverterKw)} kW · generator ${formatNum(r.generatorKva)} kVA`;
 }
 function wrapWords(text, max) {
   const words = String(text).split(/\s+/).filter(Boolean);
@@ -1934,6 +2085,9 @@ function powerSheetLines(power, equipment, opts) {
   const lines = [
     "Power",
     `Daily load ${formatNum(r.dailyKwh)} kWh`,
+    `Lowest-sun month ${formatNum(r.lowSunHours, 1)} h`,
+    `Sizing ${r.sunBasis === "low" ? "lowest-sun month" : "annual average"} ${formatNum(r.peakSunHours, 1)} h`,
+    peakSummary(r),
     `Panels ${r.panelCount} x ${formatNum(r.panelW, 0)} W`,
     `Array ${formatNum(r.arrayKw)} kW`,
     `Expected ${formatNum(r.expectedDailyKwh)} kWh/day`,
@@ -1947,6 +2101,13 @@ function powerSheetLines(power, equipment, opts) {
   if (r.roofFit != null) lines.push(`Roof fits ${r.roofFit} panels`);
   if (r.roofCapped) lines.push(`Roof caps the array at ${r.panelCount} of ${r.neededCount == null ? "-" : r.neededCount}`);
   else if (r.shortfall) lines.push(`Fits ${r.panelCount} of ${r.neededCount == null ? "-" : r.neededCount} panels`);
+  if (r.preset === "belli") {
+    lines.push(`Quote ${BELLI_QUOTE.panels} x ${formatNum(BELLI_QUOTE.panelW, 0)} W`);
+    lines.push(`Tilt ${BELLI_QUOTE.tilt} deg, azimuth ${BELLI_QUOTE.azimuth}`);
+    lines.push(`Quote inverter ${formatNum(BELLI_QUOTE.inverterKw, 3)} kW`);
+    lines.push(`Quote battery ${formatNum(BELLI_QUOTE.batteryUsable)} / ${formatNum(BELLI_QUOTE.batteryNominal)} kWh`);
+    lines.push("Not an approved purchase.");
+  }
   lines.push(...wrapWords(POWER_NOTE, 40));
   return lines;
 }
@@ -1999,10 +2160,23 @@ function cleanEquipment(raw) {
     azimuth
   };
 }
-var SUNSHINE_COAST_PSH, ARRAY_TILT, POWER_NOTE, EQUIP_KINDS, MOUNTS, EQUIP, TINY_HOME_APPLIANCES, HOUSE_PEAK_HOURS, GEN_HEADROOM, GEN_PF;
+var SUNSHINE_COAST_PSH, LOW_MONTH_PSH, BELLI_QUOTE, ARRAY_TILT, POWER_NOTE, EQUIP_KINDS, MOUNTS, EQUIP, TINY_HOME_APPLIANCES, HOUSE_PEAK_HOURS, GEN_HEADROOM, GEN_PF;
 var init_power = __esm({
   "js/power.js"() {
     SUNSHINE_COAST_PSH = 4.8;
+    LOW_MONTH_PSH = 3;
+    BELLI_QUOTE = {
+      dailyKwh: 20,
+      yearlyKwh: 7300,
+      panels: 13,
+      panelW: 500,
+      arrayKw: 6.5,
+      tilt: 20,
+      azimuth: 333,
+      inverterKw: 9.999,
+      batteryNominal: 16.64,
+      batteryUsable: 15.97
+    };
     ARRAY_TILT = 27;
     POWER_NOTE = "Planning estimate only. Have a licensed electrician / CEC-accredited designer confirm before purchase or install.";
     EQUIP_KINDS = ["array", "battery", "inverter", "charger", "generator"];
@@ -2015,11 +2189,11 @@ var init_power = __esm({
       generator: { w: 0.9, d: 0.55, h: 0.55, label: "Generator" }
     };
     TINY_HOME_APPLIANCES = [
-      { name: "Fridge", watts: 80, hours: 24 },
-      { name: "Lights", watts: 40, hours: 5 },
-      { name: "Laptop", watts: 60, hours: 6 },
-      { name: "Water pump", watts: 400, hours: 0.5 },
-      { name: "Cooking", watts: 1200, hours: 0.4 }
+      { name: "Fridge", watts: 80, hours: 24, start: 0 },
+      { name: "Lights", watts: 40, hours: 5, start: 18 },
+      { name: "Laptop", watts: 60, hours: 6, start: 9 },
+      { name: "Water pump", watts: 400, hours: 0.5, start: 7 },
+      { name: "Cooking", watts: 1200, hours: 0.4, start: 18 }
     ];
     HOUSE_PEAK_HOURS = 4;
     GEN_HEADROOM = 1.25;
@@ -40625,7 +40799,7 @@ function validatePlan(data) {
   if (data.power != null && (typeof data.power !== "object" || Array.isArray(data.power))) {
     errors.push("Power settings must be an object.");
   } else if (data.power) {
-    for (const key of ["dailyKwh", "peakSunHours", "autonomyDays", "losses", "panelW", "panelArea", "availableArea", "dod", "evKw", "evHours"]) {
+    for (const key of ["dailyKwh", "peakSunHours", "lowSunHours", "autonomyDays", "losses", "panelW", "panelArea", "availableArea", "dod", "evKw", "evHours"]) {
       if (data.power[key] != null && !Number.isFinite(Number(data.power[key]))) {
         errors.push(`Power ${key} is not a finite number.`);
       }
@@ -40633,6 +40807,13 @@ function validatePlan(data) {
     if (data.power.source != null && data.power.source !== "typed" && data.power.source !== "appliances") {
       errors.push("Power source must be typed or appliances.");
     }
+    if (data.power.sunBasis != null && data.power.sunBasis !== "low" && data.power.sunBasis !== "annual") {
+      errors.push("Power sun basis must be lowest-sun month or annual average.");
+    }
+    if (data.power.hourlyKw != null && !Array.isArray(data.power.hourlyKw)) errors.push("Hourly load must be a list.");
+    (Array.isArray(data.power.hourlyKw) ? data.power.hourlyKw : []).forEach((v, i) => {
+      if (!Number.isFinite(Number(v))) errors.push(`Hour ${i} load is not a finite number.`);
+    });
     if (data.power.appliances != null && !Array.isArray(data.power.appliances)) errors.push("Appliances must be a list.");
     (Array.isArray(data.power.appliances) ? data.power.appliances : []).forEach((a, i) => {
       if (!a || typeof a !== "object") {
@@ -40641,6 +40822,12 @@ function validatePlan(data) {
       }
       if (a.watts != null && !Number.isFinite(Number(a.watts))) errors.push(`Appliance ${i + 1} has watts that are not a finite number.`);
       if (a.hours != null && !Number.isFinite(Number(a.hours))) errors.push(`Appliance ${i + 1} has hours that are not a finite number.`);
+      if (a.start != null && a.start !== "") {
+        const start = Number(a.start);
+        if (!Number.isFinite(start) || start < 0 || start > 23) {
+          errors.push(`Appliance ${i + 1} start hour must be from 0 to 23.`);
+        }
+      }
     });
   }
   if (data.materials != null && (typeof data.materials !== "object" || Array.isArray(data.materials))) {
@@ -41906,26 +42093,62 @@ function paletteHtml() {
   ].join("");
 }
 function applianceRowHtml(a = {}) {
+  const start = a.start == null || a.start === "" ? "" : a.start;
   return `<div class="solar-app">
     <input data-k="name" maxlength="32" autocomplete="off" aria-label="Appliance" value="${escapeHtml(a.name || "")}" />
     <input data-k="watts" inputmode="decimal" autocomplete="off" aria-label="Watts" value="${escapeHtml(a.watts ?? "")}" />
     <input data-k="hours" inputmode="decimal" autocomplete="off" aria-label="Hours per day" value="${escapeHtml(a.hours ?? "")}" />
+    <input data-k="start" inputmode="numeric" autocomplete="off" aria-label="Start hour" value="${escapeHtml(start)}" />
     <button type="button" data-act="remove-app" aria-label="Remove appliance">×</button>
   </div>`;
 }
 function solarInput(name, label, value, span) {
   return `<label class="${span ? "span2" : ""}">${label}<input name="${name}" inputmode="decimal" autocomplete="off" value="${escapeHtml(value)}" /></label>`;
 }
+function places(n, max) {
+  const x = Number(n);
+  if (!Number.isFinite(x) || Math.abs(x - Math.round(x)) < 1e-9) return 0;
+  return max;
+}
+function hourBars(result) {
+  const profile = Array.isArray(result.profile) ? result.profile : [];
+  if (!profile.length) return "";
+  const max = Math.max(1e-3, ...profile);
+  const bars = profile.map((kw, h) => {
+    const px2 = Math.max(2, Math.round(Number(kw) / max * 36));
+    const peak = h === result.peakHour ? " is-peak" : "";
+    return `<span class="solar-bar${peak}" style="height:${px2}px" title="${formatHour(h)} ${formatNum(kw)} kW"></span>`;
+  }).join("");
+  const label = result.peakHour == null ? "24-hour load" : `24-hour load, peak ${formatHour(result.peakHour)}`;
+  return `<div class="solar-bars" role="img" aria-label="${escapeHtml(label)}">${bars}</div>`;
+}
+function hourlyInputs(hours) {
+  const list = Array.isArray(hours) ? hours : [];
+  let html = "";
+  for (let h = 0; h < 24; h++) {
+    const kw = Number(list[h]) || 0;
+    const value = kw > 0 ? formatNum(kw, 2) : "";
+    const label = String(h).padStart(2, "0");
+    html += `<label>${label}<input name="h${h}" inputmode="decimal" autocomplete="off" aria-label="${label}:00 kilowatts" value="${escapeHtml(value)}" /></label>`;
+  }
+  return `<div class="solar-hours">${html}</div>`;
+}
 function solarResultHtml(result) {
   const nominal = result.nominalKwh == null ? "-" : `${formatNum(result.nominalKwh)} kWh nominal`;
+  const basis = result.sunBasis === "low" ? "Lowest-sun month" : "Annual average";
   const roof = result.roofFit == null ? "" : `<p>Roof fits ${result.roofFit} panels after a ${Math.round(SOLAR_SETBACK * 1e3)} mm edge setback.</p>`;
   const short = result.roofCapped ? `<p>The roof caps the array at ${result.panelCount} of ${result.neededCount == null ? "-" : result.neededCount} panels.</p>` : result.shortfall ? `<p>Available area fits ${result.panelCount} of ${result.neededCount == null ? "-" : result.neededCount} panels.</p>` : "";
   const ev = result.evKwh > 0 ? ` including ${formatNum(result.evKwh)} kWh for the EV` : "";
-  return `<strong>${result.panelCount} panels · ${formatNum(result.arrayKw)} kW</strong>
+  const quote = result.preset === "belli" ? `<p>Quote reference, not a purchase: ${BELLI_QUOTE.yearlyKwh} kWh/year, ${BELLI_QUOTE.panels} × ${BELLI_QUOTE.panelW} W (${formatNum(BELLI_QUOTE.arrayKw, 1)} kW), tilt ${BELLI_QUOTE.tilt}°, azimuth ${BELLI_QUOTE.azimuth}°. Inverter ${formatNum(BELLI_QUOTE.inverterKw, 3)} kW. Battery ${formatNum(BELLI_QUOTE.batteryUsable)} usable / ${formatNum(BELLI_QUOTE.batteryNominal)} kWh.</p>` : "";
+  return `<strong>${basis} · ${formatNum(result.peakSunHours, 1)} peak sun hours</strong>
+    <p>Required ${formatNum(result.requiredKw)} kW · ${result.panelCount} panels · ${formatNum(result.arrayKw)} kW</p>
     <p>${formatNum(result.expectedDailyKwh)} kWh/day · ${formatNum(result.expectedYearlyKwh, 0)} kWh/year</p>
     <p>Battery ${formatNum(result.usableKwh)} kWh usable · ${nominal} · DoD ${formatNum(result.dod * 100, 0)}%</p>
+    <p>${escapeHtml(peakSummary(result))}</p>
     <p>Inverter ${formatNum(result.inverterKw)} kW · generator ${formatNum(result.generatorKva)} kVA</p>
+    ${hourBars(result)}
     <p>Daily load ${formatNum(result.dailyKwh)} kWh${ev}</p>
+    ${quote}
     ${roof}
     ${short}
     <p class="solar-note">${escapeHtml(POWER_NOTE)}</p>`;
@@ -41933,31 +42156,45 @@ function solarResultHtml(result) {
 function solarFormHtml(power, resultHtml) {
   const p = power || {};
   const typed = p.source !== "appliances";
+  const low = p.sunBasis === "low";
   const rows = (p.appliances || []).map((a) => applianceRowHtml(a)).join("");
-  return `<form class="pop-form" id="solar-form" autocomplete="off">
+  return `<form class="pop-form" id="solar-form" autocomplete="off" data-preset="${p.preset === "belli" ? "belli" : ""}">
     <p class="pop-title">Solar and backup</p>
     <div class="chips">
       <button type="button" class="chip${typed ? " active" : ""}" data-source="typed">Typed kWh</button>
       <button type="button" class="chip${typed ? "" : " active"}" data-source="appliances">Appliances</button>
     </div>
+    <div class="chips">
+      <button type="button" class="chip${low ? " active" : ""}" data-sun="low">Lowest-sun month</button>
+      <button type="button" class="chip${low ? "" : " active"}" data-sun="annual">Annual average</button>
+    </div>
+    <div class="chips">
+      <button type="button" class="chip" data-act="preset-tiny">Tiny home</button>
+      <button type="button" class="chip" data-act="preset-belli">Belli Park quote (planning ref)</button>
+    </div>
+    <p class="solar-note">Tiny home is the appliance list. The Belli Park quote is an expired planning reference for 20 kWh/day. Not an approved purchase.</p>
     <div id="solar-typed" class="solar-grid"${typed ? "" : " hidden"}>
       ${solarInput("dailyKwh", "Daily use kWh", formatNum(p.dailyKwh, p.dailyKwh % 1 ? 2 : 0), true)}
     </div>
     <div id="solar-apps"${typed ? " hidden" : ""}>
-      <div class="solar-app solar-head"><span>Name</span><span>Watts</span><span>Hours</span><span></span></div>
+      <div class="solar-app solar-head"><span>Name</span><span>Watts</span><span>Hours</span><span>Start</span><span></span></div>
       <div id="solar-app-list">${rows}</div>
       <button type="button" data-act="add-app">Add appliance</button>
     </div>
     <div class="solar-grid">
-      ${solarInput("peakSunHours", "Peak sun hours", formatNum(p.peakSunHours ?? SUNSHINE_COAST_PSH, 1))}
-      ${solarInput("autonomyDays", "Autonomy days", formatNum(p.autonomyDays, 0))}
+      ${solarInput("lowSunHours", "Lowest month h", formatNum(p.lowSunHours ?? LOW_MONTH_PSH, 1))}
+      ${solarInput("peakSunHours", "Annual hours", formatNum(p.peakSunHours ?? SUNSHINE_COAST_PSH, 1))}
+      ${solarInput("autonomyDays", "Autonomy days", formatNum(p.autonomyDays, places(p.autonomyDays, 4)))}
       ${solarInput("lossesPct", "Losses %", formatNum((p.losses ?? 0.2) * 100, 0))}
       ${solarInput("panelW", "Panel W", formatNum(p.panelW, 0))}
       ${solarInput("panelArea", "Panel m²", formatNum(p.panelArea, 2))}
       ${solarInput("availableArea", "Available m²", formatNum(p.availableArea, 2))}
-      ${solarInput("dodPct", "Discharge %", formatNum((p.dod ?? 0.8) * 100, 0), true)}
+      ${solarInput("dodPct", "Discharge %", formatNum((p.dod ?? 0.8) * 100, places((p.dod ?? 0.8) * 100, 2)), true)}
     </div>
-    <p class="solar-note">Peak sun hours default to ${formatNum(SUNSHINE_COAST_PSH, 1)} for the Sunshine Coast, about 26.5°S. Discharge % is the battery depth of discharge.</p>
+    <p class="solar-note">Lowest month defaults to ${formatNum(LOW_MONTH_PSH, 1)} h for June at Belli Park. Annual hours default to ${formatNum(SUNSHINE_COAST_PSH, 1)}. The highlighted basis sizes the array. Discharge % is the battery depth of discharge.</p>
+    <p class="pop-title">Hourly load</p>
+    ${hourlyInputs(p.hourlyKw)}
+    <p class="solar-note">Kilowatts for hours 00–23. Bars add these to any appliance that has a start hour. The inverter also covers the largest appliance and, when it is included, the EV charger.</p>
     <label class="keep"><input type="checkbox" name="includeEv"${p.includeEv ? " checked" : ""} /> Include an EV charger</label>
     <div class="solar-grid">
       ${solarInput("evKw", "Charger kW", formatNum(p.evKw, 1))}
@@ -43270,25 +43507,38 @@ function mount(root) {
     const n = Number(String(raw).trim().replace(/,/g, "."));
     return Number.isFinite(n) ? n : fallback;
   }
+  function readHour(form, hour) {
+    const raw = form.elements[`h${hour}`]?.value;
+    if (raw == null || String(raw).trim() === "") return 0;
+    const n = Number(String(raw).trim().replace(/,/g, "."));
+    return Number.isFinite(n) ? Math.max(0, n) : 0;
+  }
   function readSolar(form, prev) {
     const source = form.querySelector("[data-source].active")?.dataset.source === "appliances" ? "appliances" : "typed";
+    const sunBasis = form.querySelector("[data-sun].active")?.dataset.sun === "low" ? "low" : "annual";
     const appliances = [...form.querySelectorAll("#solar-app-list .solar-app")].map((row) => {
       const name = row.querySelector("[data-k=name]")?.value.trim() || "";
       const wattsRaw = row.querySelector("[data-k=watts]")?.value.trim() || "";
       const hoursRaw = row.querySelector("[data-k=hours]")?.value.trim() || "";
-      return { name, wattsRaw, hoursRaw };
-    }).filter((a) => a.name || a.wattsRaw || a.hoursRaw).map((a) => ({
+      const startRaw = row.querySelector("[data-k=start]")?.value.trim() || "";
+      return { name, wattsRaw, hoursRaw, startRaw };
+    }).filter((a) => a.name || a.wattsRaw || a.hoursRaw || a.startRaw).map((a) => ({
       name: a.name,
       watts: Number(a.wattsRaw.replace(/,/g, ".")) || 0,
-      hours: Number(a.hoursRaw.replace(/,/g, ".")) || 0
+      hours: Number(a.hoursRaw.replace(/,/g, ".")) || 0,
+      start: a.startRaw === "" ? null : Number(a.startRaw.replace(/,/g, "."))
     }));
     return clonePower({
       ...prev,
       configured: true,
       source,
+      sunBasis,
       dailyKwh: Math.max(0, readNum(form, "dailyKwh", 0)),
       appliances,
       peakSunHours: Math.max(0, readNum(form, "peakSunHours", prev.peakSunHours)),
+      lowSunHours: Math.max(0, readNum(form, "lowSunHours", prev.lowSunHours)),
+      hourlyKw: Array.from({ length: 24 }, (_, hour) => readHour(form, hour)),
+      preset: form.dataset.preset === "belli" ? "belli" : "",
       autonomyDays: Math.max(0, readNum(form, "autonomyDays", prev.autonomyDays)),
       losses: clamp(readNum(form, "lossesPct", prev.losses * 100), 0, 100) / 100,
       panelW: Math.max(0, readNum(form, "panelW", prev.panelW)),
@@ -43340,7 +43590,22 @@ function mount(root) {
         apply();
       });
     });
+    form.querySelectorAll("[data-sun]").forEach((b) => {
+      b.addEventListener("click", () => {
+        form.querySelectorAll("[data-sun]").forEach((x) => x.classList.toggle("active", x === b));
+        apply();
+      });
+    });
     form.addEventListener("click", (e) => {
+      const preset = e.target.closest("[data-act=preset-belli], [data-act=preset-tiny]");
+      if (preset) {
+        e.preventDefault();
+        state.power = preset.dataset.act === "preset-belli" ? belliParkQuotePower(state.power) : tinyHomePower(state.power);
+        persist.persist();
+        updateStatus();
+        solarPopover(anchor);
+        return;
+      }
       if (e.target.closest("[data-act=add-app]")) {
         e.preventDefault();
         form.querySelector("#solar-app-list").insertAdjacentHTML("beforeend", applianceRowHtml());
