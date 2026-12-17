@@ -1155,6 +1155,7 @@ export function mount(root) {
       eave: readNum(form, "eaveMm", prev.eave * 1000) / 1000,
       gable: readNum(form, "gableMm", prev.gable * 1000) / 1000,
       rainfall: readNum(form, "rainfall", prev.rainfall),
+      fillWalls: !!form.elements.fillWalls?.checked,
     });
   }
 

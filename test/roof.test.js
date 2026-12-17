@@ -4,7 +4,7 @@ import test from "node:test";
 import { WALL_HEIGHT } from "../js/constants.js";
 import { layoutSheet, toDxf, toPdf, toSvg } from "../js/export-sheet.js";
 import { materialsSheetLines, takeoff } from "../js/materials.js";
-import { solarResultHtml } from "../js/panels.js";
+import { roofFormHtml, roofResultHtml, solarResultHtml } from "../js/panels.js";
 import { POWER_NOTE, powerSheetLines, sizePower } from "../js/power.js";
 import {
   BATTEN_SPACING,
@@ -357,4 +357,93 @@ test("schema 4 gains a default roof and schema 5 round-trips", () => {
   assert.throws(() => importPlanData({ ...saved, version: 8 }), /schema 8/);
   assert.throws(() => importPlanData({ ...saved, roof: { pitch: "steep" } }), /finite/);
   assert.throws(() => importPlanData({ ...saved, roof: { shape: "hip" } }), /skillion or a gable/);
+});
+
+function roundMm(n) {
+  return Math.round(n * 1000) / 1000;
+}
+
+// High-side rectangle is cross × span × tan. The two side triangles together
+// are span × span × tan. A gable is the two end triangles, 0.5 × span² × tan.
+function fillArea(shape, span, cross, pitch) {
+  const tan = Math.tan((pitch * Math.PI) / 180);
+  if (shape === "gable") return roundMm(0.5 * span * span * tan);
+  return roundMm(cross * span * tan + span * span * tan);
+}
+
+test("skillion fill walls close both sides and a gable closes both ends", () => {
+  const walls = room().walls;
+  const ns = fillArea("skillion", 3.2, 4.2, 15);
+  const ew = fillArea("skillion", 4.2, 3.2, 15);
+  assert.ok(ns > 0);
+  assert.ok(ew > ns);
+  for (const high of ["south", "north"]) {
+    const model = roofModel(walls, { ...defaultRoof(), high });
+    assert.equal(model.fillWalls, true);
+    assert.equal(model.slopeAxis, "z");
+    near(model.fillWallArea, ns);
+  }
+  for (const high of ["east", "west"]) {
+    const model = roofModel(walls, { ...defaultRoof(), high });
+    assert.equal(model.fillWalls, true);
+    assert.equal(model.slopeAxis, "x");
+    near(model.fillWallArea, ew);
+  }
+  const gable = roofModel(walls, { ...defaultRoof(), shape: "gable" });
+  near(gable.fillWallArea, fillArea("gable", 3.2, 4.2, 15));
+  const tall = [
+    { id: "s", a: [0, 0], b: [3, 0] },
+    { id: "e", a: [3, 0], b: [3, 6] },
+    { id: "n", a: [3, 6], b: [0, 6] },
+    { id: "w", a: [0, 6], b: [0, 0] },
+  ];
+  near(roofModel(tall, { ...defaultRoof(), shape: "gable" }).fillWallArea, fillArea("gable", 3.2, 6.2, 15));
+
+  assert.equal(roofModel(walls, { ...defaultRoof(), fillWalls: false }).fillWalls, false);
+  assert.equal(roofModel(walls, { ...defaultRoof(), fillWalls: false }).fillWallArea, 0);
+  assert.equal(roofModel(walls, { ...defaultRoof(), shape: "gable", fillWalls: false }).fillWallArea, 0);
+  assert.equal(defaultRoof().fillWalls, true);
+  assert.equal(roofModel(walls, {}).fillWalls, true);
+  near(roofModel(walls, {}).fillWallArea, ns);
+  assert.equal(roofModel(walls, { fillWalls: 0 }).fillWalls, true);
+  assert.equal(roofModel(walls, { fillWalls: null }).fillWalls, true);
+  assert.equal(roofModel(walls, { ...defaultRoof(), pitch: 0 }).fillWallArea, 0);
+});
+
+test("the roof panel toggles fill walls and an omitted flag stays on schema 7", () => {
+  const on = roofFormHtml(defaultRoof(), "");
+  assert.match(on, /Fill walls/);
+  assert.match(on, /name="fillWalls" checked/);
+  const off = roofFormHtml({ ...defaultRoof(), fillWalls: false }, "");
+  assert.match(off, /name="fillWalls"/);
+  assert.equal(off.includes('name="fillWalls" checked'), false);
+  const shown = roofResultHtml(roofModel(room().walls, defaultRoof()), null, []);
+  assert.match(shown, /Fill walls/);
+  assert.match(roofResultHtml(roofModel(room().walls, { fillWalls: false }), null, []), /Fill walls 0\.00/);
+
+  const v7 = {
+    app: "neeky-home-designer",
+    version: 7,
+    walls: room().walls,
+    openings: [],
+    roof: { shape: "skillion", pitch: 15, eave: 0.3, gable: 0.2, high: "west", rainfall: 1600 },
+  };
+  const opened = importPlanData(v7);
+  assert.equal(opened.roof.fillWalls, true);
+  assert.equal(opened.roof.high, "west");
+  const saved = serializePlan({ ...opened, rooms: [] });
+  assert.equal(saved.version, 7);
+  assert.equal(saved.roof.fillWalls, true);
+  saved.roof.fillWalls = false;
+  const back = importPlanData(saved);
+  assert.equal(back.roof.fillWalls, false);
+  assert.equal(serializePlan({ ...back, rooms: [] }).version, 7);
+  assert.equal(serializePlan({ ...back, rooms: [] }).roof.fillWalls, false);
+
+  const file = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+  assert.equal(file.version, 2);
+  assert.equal(file.roof, undefined);
+  const belli = importPlanData(file);
+  assert.equal(belli.roof.fillWalls, true);
+  assert.equal(serializePlan({ ...belli, rooms: [] }).version, 7);
 });

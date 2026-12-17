@@ -9,6 +9,7 @@ import {
   takeoff,
 } from "../js/materials.js";
 import { POWER_NOTE } from "../js/power.js";
+import { defaultRoof } from "../js/roof.js";
 import { importPlanData, serializePlan } from "../js/schema.js";
 
 // 4 m × 3 m centreline rectangle. Door 0.90 × 2.10 centred on the south wall.
@@ -33,7 +34,7 @@ function cut(list, kind, length) {
 }
 
 test("a rectangular room with one door and one window has known stud, plate and sheet counts", () => {
-  const r = takeoff(room(), { wastage: 0 });
+  const r = takeoff({ ...room(), roof: { fillWalls: false } }, { wastage: 0 });
   // 4 m walls: ceil(4 / 0.6) + 1 = 8 studs. 3 m walls: 6.
   // The door and the window each add two jack studs. Grid studs in the opening stay.
   assert.equal(r.studs, 32);
@@ -78,8 +79,8 @@ test("a rectangular room with one door and one window has known stud, plate and 
 });
 
 test("ten percent wastage is the default and rounds orders up", () => {
-  const plain = takeoff(room());
-  const named = takeoff(room(), { wastage: 0.1 });
+  const plain = takeoff({ ...room(), roof: { fillWalls: false } });
+  const named = takeoff({ ...room(), roof: { fillWalls: false } }, { wastage: 0.1 });
   assert.equal(plain.wastage, 0.1);
   assert.equal(named.wastage, 0.1);
   assert.equal(named.studs, 32);
@@ -107,6 +108,7 @@ test("ten percent wastage is the default and rounds orders up", () => {
 
 test("an internal wall is lined on both faces and is not clad", () => {
   const plan = room();
+  plan.roof = { fillWalls: false };
   plan.walls.push({ id: "mid", a: [2, 0], b: [2, 3] });
   const r = takeoff(plan, { wastage: 0 });
   // External grid 8+6+8+6 plus two jacks, and the 3 m partition (6 studs, no opening).
@@ -146,7 +148,7 @@ test("an empty plan orders nothing", () => {
 });
 
 test("the sheet lists the order and the planning note", () => {
-  const plan = { ...room(), materials: { wastage: 0.1 }, title: "Sample" };
+  const plan = { ...room(), materials: { wastage: 0.1 }, roof: { fillWalls: false }, title: "Sample" };
   const lines = materialsSheetLines(plan);
   assert.equal(lines[0], "Materials");
   assert.ok(lines.some((line) => line.includes("Studs 36")));
@@ -185,4 +187,43 @@ test("schema 3 gains a wastage setting and round-trips", () => {
     () => importPlanData({ app: "neeky-home-designer", version: 8, walls: [] }),
     /schema 8/,
   );
+});
+
+test("upper fill walls are added once to lining and cladding", () => {
+  const tan = Math.tan((15 * Math.PI) / 180);
+  const span = 3.2;
+  const cross = 4.2;
+  const fill = Math.round((cross * span * tan + span * span * tan) * 1000) / 1000;
+  const wall = 34.47;
+  const on = takeoff(room(), { wastage: 0 });
+  assert.equal(on.roof.fillWalls, true);
+  assert.ok(Math.abs(on.roof.fillWallArea - fill) < 1e-6);
+  assert.ok(Math.abs(on.liningArea - (wall + fill)) < 1e-6);
+  assert.ok(Math.abs(on.claddingArea - (wall + fill)) < 1e-6);
+  assert.ok(on.liningSheets > 12);
+
+  const off = takeoff({ ...room(), roof: { fillWalls: false } }, { wastage: 0 });
+  assert.equal(off.roof.fillWallArea, 0);
+  assert.ok(Math.abs(off.liningArea - wall) < 1e-6);
+  assert.ok(Math.abs(off.claddingArea - wall) < 1e-6);
+  assert.equal(off.liningSheets, 12);
+
+  const gableFill = Math.round(0.5 * span * span * tan * 1000) / 1000;
+  const gable = takeoff({ ...room(), roof: { ...defaultRoof(), shape: "gable" } }, { wastage: 0 });
+  assert.ok(Math.abs(gable.roof.fillWallArea - gableFill) < 1e-6);
+  assert.ok(Math.abs(gable.claddingArea - (wall + gableFill)) < 1e-6);
+  assert.ok(Math.abs(gable.liningArea - (wall + gableFill)) < 1e-6);
+
+  const parted = room();
+  parted.walls.push({ id: "mid", a: [2, 0], b: [2, 3] });
+  const both = takeoff(parted, { wastage: 0 });
+  assert.ok(Math.abs(both.liningArea - (wall + 3 * 2.7 * 2 + fill)) < 1e-6);
+  assert.ok(Math.abs(both.claddingArea - (wall + fill)) < 1e-6);
+
+  const wasted = takeoff(room());
+  assert.ok(Math.abs(wasted.claddingOrder - (wall + fill) * 1.1) < 1e-6);
+  const lines = materialsSheetLines({ ...room(), roof: defaultRoof(), materials: { wastage: 0 } });
+  assert.ok(lines.some((line) => line.startsWith("Fill walls")));
+  const svg = toSvg(layoutSheet({ ...room(), roof: defaultRoof() }, { scale: 50, date: "2026-11-10" }));
+  assert.match(svg, /Fill walls/);
 });

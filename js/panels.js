@@ -363,6 +363,7 @@ function roofOrderParagraphs(roof) {
   const shape = roof.shape === "gable" ? "Gable" : "Skillion";
   const pitch = formatNum(roof.pitch, roof.pitch % 1 ? 1 : 0);
   const planes = roof.planes.map((plane) => `<p>Plane ${formatNum(plane.area)} m² ${escapeHtml(plane.face)}</p>`).join("");
+  const fill = `<p>Fill walls ${formatNum(roof.fillWallArea || 0)} m² in lining and cladding</p>`;
   const flash =
     roof.ridgeLength > 0
       ? `<p>Ridge flashing ${formatNum(roof.ridgeLength)} m</p>`
@@ -375,6 +376,7 @@ function roofOrderParagraphs(roof) {
     <p>Rafters ${roof.raftersOrder} × ${formatNum(roof.rafterLength)} m</p>
     <p>Battens ${roof.battensOrder} × ${formatNum(roof.battenLength)} m</p>
     <p>Sheets ${roof.sheetsOrder} × ${formatNum(roof.sheetLength)} m</p>
+    ${fill}
     ${flash}
     ${gutters}
     <p>Downpipes ${roof.downpipes}</p>
@@ -393,6 +395,7 @@ export function roofResultHtml(model, fitCount, warnings) {
   const planes = model.planes
     .map((plane) => `<p>${formatNum(plane.area)} m² faces ${escapeHtml(plane.face)}</p>`)
     .join("");
+  const fill = `<p>Fill walls ${formatNum(model.fillWallArea)} m²</p>`;
   const gutters = model.gutters
     .map((gutter) => `<p>Gutter ${escapeHtml(gutter.face)} ${formatNum(gutter.length)} m</p>`)
     .join("");
@@ -402,6 +405,7 @@ export function roofResultHtml(model, fitCount, warnings) {
       : `<p>Solar roof fit ${fitCount} panels, ${Math.round(SOLAR_SETBACK * 1000)} mm from each edge.</p>`;
   return `${flagged}<strong>${shape} · ${pitch}°</strong>
     ${planes}
+    ${fill}
     <p>Flat catchment ${formatNum(model.catchment)} m²</p>
     ${gutters}
     <p>Downpipes ${model.downpipes}</p>
@@ -437,6 +441,7 @@ export function roofFormHtml(roof, resultHtml) {
       <p class="solar-note">High side. The plane faces the opposite way.</p>
       <div class="chips">${highs}</div>
     </div>
+    <label class="keep"><input type="checkbox" name="fillWalls"${r.fillWalls === false ? "" : " checked"} /> Fill walls</label>
     <div id="roof-result" class="solar-result">${resultHtml || ""}</div>
   </form>`;
 }
