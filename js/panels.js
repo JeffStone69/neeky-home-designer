@@ -470,7 +470,7 @@ export function sunFormHtml(sun, resultHtml) {
       ${solarInput("lon", "Longitude", formatNum(s.lon, 4))}
       ${solarInput("tz", "UTC offset", offset, true)}
     </div>
-    <p class="solar-note">Default is 20 Langfeldt Rd, Belli Park QLD 4562. Latitude and longitude are degrees. The time is the clock at the UTC offset. Brisbane is +10.</p>
+    <p class="solar-note">Default is Belli Park QLD. Latitude and longitude are degrees. The time is the clock at the UTC offset. Brisbane is +10.</p>
     <div id="sun-result" class="solar-result">${resultHtml || ""}</div>
   </form>`;
 }

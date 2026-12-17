@@ -46,7 +46,7 @@ Later plumbing, elevations, and site layers should be new keys on the plan, with
 
 `electrical`: `{fittings, cables}`. A missing electrical layer migrates to empty lists. Fittings are `{kind, x, z}` with `kind` of `point` (power point), `light`, `switch`, or `board` (switchboard). Cables are straight segments `{a:[x,z], b:[x,z]}`, chained on the plan like walls and kept out of the wall graph. Cable length is the sum of those segments. Counts and length are planning figures and are not increased by materials wastage.
 
-`sun`: `{date, time, lat, lon, tz}`. `date` is `YYYY-MM-DD`. `time` is `HH:MM` on the clock at `tz` hours from UTC. `lat` and `lon` are degrees. A missing sun migrates to 21 June 2026 at 15:00 at 20 Langfeldt Rd, Belli Park (latitude -26.4811, longitude 152.8710, UTC+10). Azimuth is degrees clockwise from north. The plan shadow is the outside walls and roof dropped onto flat ground.
+`sun`: `{date, time, lat, lon, tz}`. `date` is `YYYY-MM-DD`. `time` is `HH:MM` on the clock at `tz` hours from UTC. `lat` and `lon` are degrees. A missing sun migrates to 21 June 2026 at 15:00 at Belli Park QLD (latitude -26.4811, longitude 152.8710, UTC+10). Azimuth is degrees clockwise from north. The plan shadow is the outside walls and roof dropped onto flat ground.
 
 `power` stays on schema 7. Optional sizing fields default when they are missing, so an older file keeps annual sizing: `sunBasis` is `annual` (use `peakSunHours`, default 4.8) or `low` (use `lowSunHours`, default 3.0 for June at Belli Park). `hourlyKw` is 24 kilowatt values for hours 0–23. An appliance may include `start` (an hour from 0 to 23). `preset` is `belli` for the expired Belli Park quote reference, or empty. A newer `version` is still rejected.
 
