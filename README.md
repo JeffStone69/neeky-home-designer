@@ -64,7 +64,7 @@ The plan SVG and PDF include the estimate. It is a planning figure only. A licen
 
 ## Sun
 
-**Sun** sets a date, a clock time, and a latitude and longitude. The default is 15:00 on 21 June 2026 at 20 Langfeldt Rd, Belli Park (latitude -26.4811, longitude 152.8710, UTC+10). The plan draws the shadow of the walls and roof on flat ground, and a sun mark by the north arrow. The 3D view lights the house from that sun, so the same moment casts a shadow there too. The plan SVG and PDF include the shadow and the same planning note as Solar, Materials, and Roof.
+**Sun** sets a date, a clock time, and a latitude and longitude. The default is 15:00 on 21 June 2026 at Belli Park QLD (latitude -26.4811, longitude 152.8710, UTC+10). The plan draws the shadow of the walls and roof on flat ground, and a sun mark by the north arrow. The 3D view lights the house from that sun, so the same moment casts a shadow there too. The plan SVG and PDF include the shadow and the same planning note as Solar, Materials, and Roof.
 
 ## Electrical
 
