@@ -18,6 +18,11 @@
 // are cut out of lining and cladding. Wastage is applied before rounding up
 // to a whole stud, plate piece, or sheet. Roof rafters, battens, and roofing
 // sheets from js/roof.js use the same wastage.
+//
+// Fill walls are the plate-to-roof area on the outside box. They sit above
+// the wall-height rectangle and above the openings, so they are added once:
+// one cladding face, and one lining face on the inside of that same wall.
+// That is also the insulated cavity. An internal wall does not gain a share.
 
 import { WALL_HEIGHT } from "./constants.js";
 import { electricalOrderLines } from "./electrical.js";
@@ -208,6 +213,8 @@ function roofSection(plan, wastage) {
       sheetsOrder: orderCount(model.sheetCount, wastage),
       ridgeLength: model.ridgeLength,
       flashingLength: model.flashingLength,
+      fillWalls: model.fillWalls,
+      fillWallArea: model.fillWallArea,
     },
     cuts: [
       ...memberCuts("rafter", model.rafterLength, model.rafterCount, wastage),
@@ -283,6 +290,9 @@ export function takeoff(plan, opts = {}) {
 
   const floorArea = walls.length ? grossFloorArea(walls) : 0;
   const roofed = roofSection(plan, wastage);
+  const fill = roofed.section?.fillWallArea || 0;
+  liningArea += fill;
+  claddingArea += fill;
   cuts.push(...roofed.cuts);
   return {
     wastage,

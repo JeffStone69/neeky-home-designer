@@ -177,33 +177,58 @@ export function buildHouse(plan, selectedRoomId = null) {
     if (!model) return;
     const yOf = (x, z) => model.height(x, z);
     for (const quad of model.quads) addPoly(quad.map(([x, z]) => [x, yOf(x, z), z]), roofMat, "roof");
+    if (!model.fillWalls) return;
     const { box } = model;
     const base = WALL_HEIGHT;
     if (model.shape === "skillion") {
       if (model.high === "south" || model.high === "north") {
-        const z = model.high === "south" ? box.minZ : box.maxZ;
+        const zHigh = model.high === "south" ? box.minZ : box.maxZ;
+        const zLow = model.high === "south" ? box.maxZ : box.minZ;
         addPoly(
           [
-            [box.minX, base, z],
-            [box.maxX, base, z],
-            [box.maxX, yOf(box.maxX, z), z],
-            [box.minX, yOf(box.minX, z), z],
+            [box.minX, base, zHigh],
+            [box.maxX, base, zHigh],
+            [box.maxX, yOf(box.maxX, zHigh), zHigh],
+            [box.minX, yOf(box.minX, zHigh), zHigh],
           ],
           wallMat,
           "roof",
         );
+        for (const x of [box.minX, box.maxX]) {
+          addPoly(
+            [
+              [x, base, zHigh],
+              [x, yOf(x, zHigh), zHigh],
+              [x, base, zLow],
+            ],
+            wallMat,
+            "roof",
+          );
+        }
       } else {
-        const x = model.high === "west" ? box.minX : box.maxX;
+        const xHigh = model.high === "west" ? box.minX : box.maxX;
+        const xLow = model.high === "west" ? box.maxX : box.minX;
         addPoly(
           [
-            [x, base, box.minZ],
-            [x, base, box.maxZ],
-            [x, yOf(x, box.maxZ), box.maxZ],
-            [x, yOf(x, box.minZ), box.minZ],
+            [xHigh, base, box.minZ],
+            [xHigh, base, box.maxZ],
+            [xHigh, yOf(xHigh, box.maxZ), box.maxZ],
+            [xHigh, yOf(xHigh, box.minZ), box.minZ],
           ],
           wallMat,
           "roof",
         );
+        for (const z of [box.minZ, box.maxZ]) {
+          addPoly(
+            [
+              [xHigh, base, z],
+              [xHigh, yOf(xHigh, z), z],
+              [xLow, base, z],
+            ],
+            wallMat,
+            "roof",
+          );
+        }
       }
     } else if (model.slopeAxis === "z") {
       const midZ = (box.minZ + box.maxZ) / 2;

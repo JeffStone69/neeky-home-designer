@@ -34673,7 +34673,8 @@ function defaultRoof() {
     eave: DEFAULT_EAVE,
     gable: DEFAULT_GABLE,
     high: "south",
-    rainfall: DEFAULT_RAINFALL
+    rainfall: DEFAULT_RAINFALL,
+    fillWalls: true
   };
 }
 function normalizeRoof(raw) {
@@ -34685,7 +34686,8 @@ function normalizeRoof(raw) {
     eave: clamp3(finite2(raw.eave, d.eave), 0, 2),
     gable: clamp3(finite2(raw.gable, d.gable), 0, 2),
     high: ROOF_HIGHS.includes(raw.high) ? raw.high : d.high,
-    rainfall: clamp3(finite2(raw.rainfall, d.rainfall), 0, 1e4)
+    rainfall: clamp3(finite2(raw.rainfall, d.rainfall), 0, 1e4),
+    fillWalls: raw.fillWalls === false ? false : true
   };
 }
 function cloneRoof(raw) {
@@ -34728,6 +34730,8 @@ function roofModel(walls, roof) {
   const pitchRad = spec.pitch * Math.PI / 180;
   const cos = Math.cos(pitchRad) || 1;
   const tan = Math.tan(pitchRad);
+  const fillRaw = spec.fillWalls === false || !(tan > 0) ? 0 : spec.shape === "gable" ? 0.5 * span * span * tan : cross * span * tan + span * span * tan;
+  const fillWallArea = roundMm(fillRaw);
   const slope = roundMm(run / cos);
   const area2 = roundMm(slope * along2);
   const eavePad = slopeAxis === "z" ? spec.eave : spec.gable;
@@ -34815,6 +34819,8 @@ function roofModel(walls, roof) {
     pitch: spec.pitch,
     high: spec.high,
     rainfall: spec.rainfall,
+    fillWalls: spec.fillWalls !== false,
+    fillWallArea,
     runoff: RUNOFF,
     box,
     slopeAxis,
@@ -34869,6 +34875,7 @@ function roofOrderLines(roof) {
     "Roof",
     `${shape} ${pitch} deg`,
     ...roof.planes.map((plane) => `Plane ${formatNum(plane.area)} m2 ${plane.face}`),
+    `Fill walls ${formatNum(roof.fillWallArea || 0)} m2 in lining and cladding`,
     `Rafters ${roof.raftersOrder} x ${formatNum(roof.rafterLength)} m`,
     `Battens ${roof.battensOrder} x ${formatNum(roof.battenLength)} m`,
     `Sheets ${roof.sheetsOrder} x ${formatNum(roof.sheetLength)} m`
@@ -35056,7 +35063,9 @@ function roofSection(plan, wastage) {
       sheets: model.sheetCount,
       sheetsOrder: orderCount(model.sheetCount, wastage),
       ridgeLength: model.ridgeLength,
-      flashingLength: model.flashingLength
+      flashingLength: model.flashingLength,
+      fillWalls: model.fillWalls,
+      fillWallArea: model.fillWallArea
     },
     cuts: [
       ...memberCuts("rafter", model.rafterLength, model.rafterCount, wastage),
@@ -35127,6 +35136,9 @@ function takeoff(plan, opts = {}) {
   cuts.push(...plateCuts);
   const floorArea = walls.length ? grossFloorArea(walls) : 0;
   const roofed = roofSection(plan, wastage);
+  const fill2 = roofed.section?.fillWallArea || 0;
+  liningArea += fill2;
+  claddingArea += fill2;
   cuts.push(...roofed.cuts);
   return {
     wastage,
@@ -35556,33 +35568,58 @@ function buildHouse(plan, selectedRoomId = null) {
     if (!model) return;
     const yOf = (x, z) => model.height(x, z);
     for (const quad of model.quads) addPoly(quad.map(([x, z]) => [x, yOf(x, z), z]), roofMat, "roof");
+    if (!model.fillWalls) return;
     const { box } = model;
     const base = WALL_HEIGHT;
     if (model.shape === "skillion") {
       if (model.high === "south" || model.high === "north") {
-        const z = model.high === "south" ? box.minZ : box.maxZ;
+        const zHigh = model.high === "south" ? box.minZ : box.maxZ;
+        const zLow = model.high === "south" ? box.maxZ : box.minZ;
         addPoly(
           [
-            [box.minX, base, z],
-            [box.maxX, base, z],
-            [box.maxX, yOf(box.maxX, z), z],
-            [box.minX, yOf(box.minX, z), z]
+            [box.minX, base, zHigh],
+            [box.maxX, base, zHigh],
+            [box.maxX, yOf(box.maxX, zHigh), zHigh],
+            [box.minX, yOf(box.minX, zHigh), zHigh]
           ],
           wallMat,
           "roof"
         );
+        for (const x of [box.minX, box.maxX]) {
+          addPoly(
+            [
+              [x, base, zHigh],
+              [x, yOf(x, zHigh), zHigh],
+              [x, base, zLow]
+            ],
+            wallMat,
+            "roof"
+          );
+        }
       } else {
-        const x = model.high === "west" ? box.minX : box.maxX;
+        const xHigh = model.high === "west" ? box.minX : box.maxX;
+        const xLow = model.high === "west" ? box.maxX : box.minX;
         addPoly(
           [
-            [x, base, box.minZ],
-            [x, base, box.maxZ],
-            [x, yOf(x, box.maxZ), box.maxZ],
-            [x, yOf(x, box.minZ), box.minZ]
+            [xHigh, base, box.minZ],
+            [xHigh, base, box.maxZ],
+            [xHigh, yOf(xHigh, box.maxZ), box.maxZ],
+            [xHigh, yOf(xHigh, box.minZ), box.minZ]
           ],
           wallMat,
           "roof"
         );
+        for (const z of [box.minZ, box.maxZ]) {
+          addPoly(
+            [
+              [xHigh, base, z],
+              [xHigh, yOf(xHigh, z), z],
+              [xLow, base, z]
+            ],
+            wallMat,
+            "roof"
+          );
+        }
       }
     } else if (model.slopeAxis === "z") {
       const midZ = (box.minZ + box.maxZ) / 2;
@@ -42268,6 +42305,7 @@ function roofOrderParagraphs(roof) {
   const shape = roof.shape === "gable" ? "Gable" : "Skillion";
   const pitch = formatNum(roof.pitch, roof.pitch % 1 ? 1 : 0);
   const planes = roof.planes.map((plane) => `<p>Plane ${formatNum(plane.area)} m² ${escapeHtml(plane.face)}</p>`).join("");
+  const fill2 = `<p>Fill walls ${formatNum(roof.fillWallArea || 0)} m² in lining and cladding</p>`;
   const flash = roof.ridgeLength > 0 ? `<p>Ridge flashing ${formatNum(roof.ridgeLength)} m</p>` : `<p>Apron flashing ${formatNum(roof.flashingLength)} m</p>`;
   const gutters = roof.gutters.map((gutter) => `<p>Gutter ${escapeHtml(gutter.face)} ${formatNum(gutter.length)} m</p>`).join("");
   return `<p>Roof ${shape} ${pitch}°</p>
@@ -42275,6 +42313,7 @@ function roofOrderParagraphs(roof) {
     <p>Rafters ${roof.raftersOrder} × ${formatNum(roof.rafterLength)} m</p>
     <p>Battens ${roof.battensOrder} × ${formatNum(roof.battenLength)} m</p>
     <p>Sheets ${roof.sheetsOrder} × ${formatNum(roof.sheetLength)} m</p>
+    ${fill2}
     ${flash}
     ${gutters}
     <p>Downpipes ${roof.downpipes}</p>
@@ -42290,10 +42329,12 @@ function roofResultHtml(model, fitCount, warnings) {
   const shape = model.shape === "gable" ? "Gable" : "Skillion";
   const pitch = formatNum(model.pitch, model.pitch % 1 ? 1 : 0);
   const planes = model.planes.map((plane) => `<p>${formatNum(plane.area)} m² faces ${escapeHtml(plane.face)}</p>`).join("");
+  const fill2 = `<p>Fill walls ${formatNum(model.fillWallArea)} m²</p>`;
   const gutters = model.gutters.map((gutter) => `<p>Gutter ${escapeHtml(gutter.face)} ${formatNum(gutter.length)} m</p>`).join("");
   const fit = fitCount == null ? "" : `<p>Solar roof fit ${fitCount} panels, ${Math.round(SOLAR_SETBACK * 1e3)} mm from each edge.</p>`;
   return `${flagged}<strong>${shape} · ${pitch}°</strong>
     ${planes}
+    ${fill2}
     <p>Flat catchment ${formatNum(model.catchment)} m²</p>
     ${gutters}
     <p>Downpipes ${model.downpipes}</p>
@@ -42325,6 +42366,7 @@ function roofFormHtml(roof, resultHtml) {
       <p class="solar-note">High side. The plane faces the opposite way.</p>
       <div class="chips">${highs}</div>
     </div>
+    <label class="keep"><input type="checkbox" name="fillWalls"${r.fillWalls === false ? "" : " checked"} /> Fill walls</label>
     <div id="roof-result" class="solar-result">${resultHtml || ""}</div>
   </form>`;
 }
@@ -43681,7 +43723,8 @@ function mount(root) {
       pitch: readNum(form, "pitch", prev.pitch),
       eave: readNum(form, "eaveMm", prev.eave * 1e3) / 1e3,
       gable: readNum(form, "gableMm", prev.gable * 1e3) / 1e3,
-      rainfall: readNum(form, "rainfall", prev.rainfall)
+      rainfall: readNum(form, "rainfall", prev.rainfall),
+      fillWalls: !!form.elements.fillWalls?.checked
     });
   }
   function roofPopover(anchor) {

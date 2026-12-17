@@ -433,3 +433,40 @@ test("the framing view toggles on the plan and in 3D without saving", async ({ p
   await expect(page.locator("#status")).not.toContainText("framing");
   expect(errors, errors.join("\n")).toEqual([]);
 });
+
+test("Belli Park fill walls are counted and can be turned off", async ({ page }) => {
+  const errors = watch(page);
+  await openPlan(page, "/");
+  await page.click('[data-view="plan"]');
+  await page.click("#roof-btn");
+  const result = page.locator("#roof-result");
+  await expect(page.locator('#roof-form input[name="fillWalls"]')).toBeChecked();
+  await expect(result).toContainText(/Fill walls\s+[1-9]/);
+  await page.locator('#roof-form input[name="fillWalls"]').uncheck();
+  await expect(result).toContainText(/Fill walls\s+0/);
+
+  await page.click("#file-btn");
+  const offPromise = page.waitForEvent("download");
+  await page.locator('[data-f="glb"]').click();
+  const offGlb = fs.readFileSync(await (await offPromise).path());
+  const offRoofs = (gltfJson(offGlb).nodes || []).filter((node) => node.name === "roof").length;
+
+  await page.click("#roof-btn");
+  await page.locator('#roof-form input[name="fillWalls"]').check();
+  await expect(page.locator("#roof-result")).toContainText(/Fill walls\s+[1-9]/);
+  await page.click("#materials-btn");
+  await expect(page.locator("#materials-result")).toContainText(/Fill walls\s+[1-9]/);
+  await page.click("#file-btn");
+  const onPromise = page.waitForEvent("download");
+  await page.locator('[data-f="glb"]').click();
+  const onGlb = fs.readFileSync(await (await onPromise).path());
+  const onRoofs = (gltfJson(onGlb).nodes || []).filter((node) => node.name === "roof").length;
+  expect(onRoofs).toBeGreaterThan(offRoofs);
+
+  await page.click("#file-btn");
+  const svgPromise = page.waitForEvent("download");
+  await page.locator('[data-f="svg"][data-scale="50"]').click();
+  const svg = fs.readFileSync(await (await svgPromise).path(), "utf8");
+  expect(svg).toContain("Fill walls");
+  expect(errors, errors.join("\n")).toEqual([]);
+});

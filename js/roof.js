@@ -21,6 +21,10 @@
 // are one per 10 m of each eave, rounded up, at least one. Rain litres are
 // the flat catchment, including overhangs, times annual rainfall times 0.90.
 //
+// fillWalls closes the plate-to-roof gap on the wall box, not the overhang.
+// A skillion fills the high-side rectangle and both side triangles. A gable
+// fills both end triangles. False leaves that area at 0.
+//
 // Solar modules are packed on each plane after a 200 mm setback from every
 // edge. A 2 m² module is 1.134 m by 1.762 m, and other areas scale both
 // sides. Panels do not cross the ridge. South-facing planes still count.
@@ -70,6 +74,7 @@ export function defaultRoof() {
     gable: DEFAULT_GABLE,
     high: "south",
     rainfall: DEFAULT_RAINFALL,
+    fillWalls: true,
   };
 }
 
@@ -83,6 +88,7 @@ export function normalizeRoof(raw) {
     gable: clamp(finite(raw.gable, d.gable), 0, 2),
     high: ROOF_HIGHS.includes(raw.high) ? raw.high : d.high,
     rainfall: clamp(finite(raw.rainfall, d.rainfall), 0, 10000),
+    fillWalls: raw.fillWalls === false ? false : true,
   };
 }
 
@@ -130,6 +136,12 @@ export function roofModel(walls, roof) {
   const pitchRad = (spec.pitch * Math.PI) / 180;
   const cos = Math.cos(pitchRad) || 1;
   const tan = Math.tan(pitchRad);
+  const fillRaw = spec.fillWalls === false || !(tan > 0)
+    ? 0
+    : spec.shape === "gable"
+      ? 0.5 * span * span * tan
+      : cross * span * tan + span * span * tan;
+  const fillWallArea = roundMm(fillRaw);
   const slope = roundMm(run / cos);
   const area = roundMm(slope * along);
   const eavePad = slopeAxis === "z" ? spec.eave : spec.gable;
@@ -217,6 +229,8 @@ export function roofModel(walls, roof) {
     pitch: spec.pitch,
     high: spec.high,
     rainfall: spec.rainfall,
+    fillWalls: spec.fillWalls !== false,
+    fillWallArea,
     runoff: RUNOFF,
     box,
     slopeAxis,
@@ -274,6 +288,7 @@ export function roofOrderLines(roof) {
     "Roof",
     `${shape} ${pitch} deg`,
     ...roof.planes.map((plane) => `Plane ${formatNum(plane.area)} m2 ${plane.face}`),
+    `Fill walls ${formatNum(roof.fillWallArea || 0)} m2 in lining and cladding`,
     `Rafters ${roof.raftersOrder} x ${formatNum(roof.rafterLength)} m`,
     `Battens ${roof.battensOrder} x ${formatNum(roof.battenLength)} m`,
     `Sheets ${roof.sheetsOrder} x ${formatNum(roof.sheetLength)} m`,
