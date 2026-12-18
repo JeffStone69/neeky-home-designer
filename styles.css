@@ -1083,6 +1083,165 @@
   }
 }
 
+.setup-wizard {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 28px 16px;
+  overflow: auto;
+  background: rgb(28 25 23 / 0.28);
+}
+
+.setup-wizard[hidden] {
+  display: none;
+}
+
+.setup-card {
+  width: min(760px, 100%);
+  margin: auto;
+  padding: 18px 18px 16px;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+.setup-card h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.wizard-lede {
+  margin: 6px 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.wizard-label {
+  margin: 12px 0 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--subtle);
+}
+
+.wizard-grade,
+.wizard-clear {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.wizard-grade input[type="range"] {
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.wizard-grade output,
+.wizard-clear span {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.wizard-clear input {
+  grid-column: 1 / 2;
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  background: var(--linen);
+  color: var(--ink);
+  font: 500 14px var(--mono);
+  padding: 8px 10px;
+}
+
+.wizard-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.wizard-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--linen);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.wizard-card strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.wizard-card span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.wizard-card:hover {
+  background: #ddd6c7;
+}
+
+.wizard-card.active {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.wizard-card.active span {
+  color: var(--accent-fg);
+}
+
+.wizard-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.wizard-actions button {
+  min-height: 36px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--linen);
+  color: var(--ink);
+  font: 600 13px var(--font);
+  cursor: pointer;
+}
+
+.wizard-actions button:hover {
+  background: #ddd6c7;
+}
+
+.wizard-actions button[type="submit"] {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+@media (max-width: 640px) {
+  .wizard-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tool {
     transition: none;

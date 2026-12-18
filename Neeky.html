@@ -1128,6 +1128,165 @@
   }
 }
 
+.setup-wizard {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 28px 16px;
+  overflow: auto;
+  background: rgb(28 25 23 / 0.28);
+}
+
+.setup-wizard[hidden] {
+  display: none;
+}
+
+.setup-card {
+  width: min(760px, 100%);
+  margin: auto;
+  padding: 18px 18px 16px;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+.setup-card h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.wizard-lede {
+  margin: 6px 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.wizard-label {
+  margin: 12px 0 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--subtle);
+}
+
+.wizard-grade,
+.wizard-clear {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.wizard-grade input[type="range"] {
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.wizard-grade output,
+.wizard-clear span {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.wizard-clear input {
+  grid-column: 1 / 2;
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  background: var(--linen);
+  color: var(--ink);
+  font: 500 14px var(--mono);
+  padding: 8px 10px;
+}
+
+.wizard-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.wizard-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--linen);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.wizard-card strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.wizard-card span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.wizard-card:hover {
+  background: #ddd6c7;
+}
+
+.wizard-card.active {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.wizard-card.active span {
+  color: var(--accent-fg);
+}
+
+.wizard-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.wizard-actions button {
+  min-height: 36px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--linen);
+  color: var(--ink);
+  font: 600 13px var(--font);
+  cursor: pointer;
+}
+
+.wizard-actions button:hover {
+  background: #ddd6c7;
+}
+
+.wizard-actions button[type="submit"] {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+@media (max-width: 640px) {
+  .wizard-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tool {
     transition: none;
@@ -1517,24 +1676,24 @@ function computeRooms(walls) {
 }
 function assignLabels(rooms, labels) {
   const used = /* @__PURE__ */ new Set();
-  for (const room of rooms) {
+  for (const room2 of rooms) {
     let best = null;
     let bestD = Infinity;
     for (let i = 0; i < labels.length; i++) {
       if (used.has(i)) continue;
-      if (pointInPoly(labels[i].at, room.points)) {
+      if (pointInPoly(labels[i].at, room2.points)) {
         best = i;
         bestD = 0;
         break;
       }
-      const d = dist(labels[i].at, room.centroid);
+      const d = dist(labels[i].at, room2.centroid);
       if (d < bestD) {
         bestD = d;
         best = i;
       }
     }
     if (best != null && bestD < 4) {
-      room.name = labels[best].name;
+      room2.name = labels[best].name;
       used.add(best);
     }
   }
@@ -1629,10 +1788,10 @@ function bounds(walls) {
   }
   return { minX, minZ, maxX, maxZ, w: maxX - minX, h: maxZ - minZ };
 }
-function insetArea(room) {
-  const a = room.area;
-  const peri = room.points.reduce((s, p, i) => {
-    const q = room.points[(i + 1) % room.points.length];
+function insetArea(room2) {
+  const a = room2.area;
+  const peri = room2.points.reduce((s, p, i) => {
+    const q = room2.points[(i + 1) % room2.points.length];
     return s + dist(p, q);
   }, 0);
   return Math.max(0.1, a - peri * WALL_THICK / 2);
@@ -1775,13 +1934,13 @@ function dimensionBox(walls, mode = "centreline", thick = WALL_THICK) {
   const maxZ = b.maxZ + delta;
   return { minX, minZ, maxX, maxZ, w: maxX - minX, h: maxZ - minZ, mode };
 }
-function internalArea(room, thick = WALL_THICK) {
-  const inset = offsetPolygon(room.points, -thick / 2);
+function internalArea(room2, thick = WALL_THICK) {
+  const inset = offsetPolygon(room2.points, -thick / 2);
   if (inset) {
     const a = Math.abs(shoelace(inset));
     if (Number.isFinite(a) && a > 0) return a;
   }
-  return insetArea(room);
+  return insetArea(room2);
 }
 function grossFloorArea(walls, thick = WALL_THICK) {
   const ring = outerRing(walls);
@@ -2472,30 +2631,30 @@ function bbox(points) {
   }
   return { minX, minZ, maxX, maxZ };
 }
-function plantPos(room) {
-  const b = bbox(room.points);
+function plantPos(room2) {
+  const b = bbox(room2.points);
   const inset = Math.min(0.7, Math.max(0.32, Math.min(b.maxX - b.minX, b.maxZ - b.minZ) * 0.22));
   const candidates = [
     [b.minX + inset, b.minZ + inset],
     [b.maxX - inset, b.minZ + inset],
     [b.minX + inset, b.maxZ - inset],
     [b.maxX - inset, b.maxZ - inset],
-    [room.centroid[0] - 0.85, room.centroid[1] - 0.6],
-    [room.centroid[0] + 0.7, room.centroid[1] - 0.55],
-    [...room.centroid]
+    [room2.centroid[0] - 0.85, room2.centroid[1] - 0.6],
+    [room2.centroid[0] + 0.7, room2.centroid[1] - 0.55],
+    [...room2.centroid]
   ];
   for (const p of candidates) {
-    if (pointInPoly(p, room.points) && dist(p, room.centroid) > 0.4) return p;
+    if (pointInPoly(p, room2.points) && dist(p, room2.centroid) > 0.4) return p;
   }
-  return [...room.centroid];
+  return [...room2.centroid];
 }
 function ensurePlants(state) {
   if (!state.rooms?.length) return;
-  for (const room of state.rooms) {
-    const has = state.furniture.some((f) => f.type === "plant" && pointInPoly([f.x, f.z], room.points));
+  for (const room2 of state.rooms) {
+    const has = state.furniture.some((f) => f.type === "plant" && pointInPoly([f.x, f.z], room2.points));
     if (has) continue;
-    const p = plantPos(room);
-    const size = insetArea(room) < 4 ? 0.32 : 0.45;
+    const p = plantPos(room2);
+    const size = insetArea(room2) < 4 ? 0.32 : 0.45;
     state.furniture.push({
       id: uid("f"),
       type: "plant",
@@ -2641,22 +2800,22 @@ function moveFurniture(f, world, state) {
 function roomByName(rooms, pred) {
   return rooms.find(pred);
 }
-function seedInRoom(state, type, room, rot = 0) {
-  if (!room) return null;
+function seedInRoom(state, type, room2, rot = 0) {
+  if (!room2) return null;
   const spec = FURN[type];
   if (!spec) return null;
-  const b = bbox(room.points);
+  const b = bbox(room2.points);
   const insetX = Math.min(spec.w / 2 + 0.45, Math.max(0.4, (b.maxX - b.minX) * 0.28));
   const insetZ = Math.min(spec.d / 2 + 0.45, Math.max(0.4, (b.maxZ - b.minZ) * 0.28));
   const tries = [
-    [room.centroid[0], b.minZ + insetZ, 0],
-    [room.centroid[0], b.maxZ - insetZ, Math.PI],
-    [b.minX + insetX, room.centroid[1], Math.PI / 2],
-    [b.maxX - insetX, room.centroid[1], -Math.PI / 2],
-    [...room.centroid, rot]
+    [room2.centroid[0], b.minZ + insetZ, 0],
+    [room2.centroid[0], b.maxZ - insetZ, Math.PI],
+    [b.minX + insetX, room2.centroid[1], Math.PI / 2],
+    [b.maxX - insetX, room2.centroid[1], -Math.PI / 2],
+    [...room2.centroid, rot]
   ];
   for (const [x, z, r] of tries) {
-    if (!pointInPoly([x, z], room.points)) continue;
+    if (!pointInPoly([x, z], room2.points)) continue;
     const item = {
       id: uid("f"),
       type,
@@ -2675,8 +2834,8 @@ function seedInRoom(state, type, room, rot = 0) {
   state.furniture.push({
     id: uid("f"),
     type,
-    x: room.centroid[0],
-    z: room.centroid[1],
+    x: room2.centroid[0],
+    z: room2.centroid[1],
     rot,
     w: spec.w,
     d: spec.d,
@@ -2693,14 +2852,14 @@ function seedTank(state) {
     const ib = prefer.indexOf(b.name);
     return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib);
   });
-  for (const room of rooms) {
-    const b = bbox(room.points);
+  for (const room2 of rooms) {
+    const b = bbox(room2.points);
     const tries = [
       [b.minX + 0.35, (b.minZ + b.maxZ) / 2],
       [b.maxX - 0.35, (b.minZ + b.maxZ) / 2],
       [(b.minX + b.maxX) / 2, b.maxZ - 0.35],
       [(b.minX + b.maxX) / 2, b.minZ + 0.35],
-      [...room.centroid]
+      [...room2.centroid]
     ];
     for (const p of tries) {
       const s = snapTank(p, state);
@@ -2744,8 +2903,8 @@ function placeDefaultFurniture(state, include = {}) {
   }
   if (include.bed) {
     const beds = state.rooms.filter((r) => /^Bedroom/.test(r.name));
-    for (const room of beds.length ? beds : state.rooms.filter((r) => r.name === "Living")) {
-      seedInRoom(state, "bed", room, 0);
+    for (const room2 of beds.length ? beds : state.rooms.filter((r) => r.name === "Living")) {
+      seedInRoom(state, "bed", room2, 0);
     }
   }
   if (include.tank) seedTank(state);
@@ -35149,6 +35308,30 @@ function roofSection(plan, wastage) {
     ]
   };
 }
+function footingSchedule(plan) {
+  const foundation = plan?.site?.foundation;
+  if (foundation === "slab") return { foundation, count: 0, metres: 0, lines: [] };
+  const groups = /* @__PURE__ */ new Map();
+  let metres = 0;
+  let count = 0;
+  for (const stump of plan?.stumps || []) {
+    const raw = Number(stump?.height);
+    if (!(raw > 0)) continue;
+    const height = Math.round(raw * 100) / 100;
+    groups.set(height, (groups.get(height) || 0) + 1);
+    metres += height;
+    count += 1;
+  }
+  if (!count) return null;
+  const lines = [...groups.entries()].map(([height, n]) => ({ height, count: n })).sort((a, b) => a.height - b.height);
+  return { foundation: foundation || "stumps", count, metres, lines };
+}
+function footingName(foundation) {
+  if (foundation === "piers") return "Piers";
+  if (foundation === "skids") return "Skids";
+  if (foundation === "slab") return "Slab";
+  return "Stumps";
+}
 function wastageOf(plan, opts) {
   if (opts && opts.wastage != null) return normalizeWastage(opts.wastage);
   if (plan?.materials && plan.materials.wastage != null) return normalizeWastage(plan.materials.wastage);
@@ -35232,8 +35415,19 @@ function takeoff(plan, opts = {}) {
     floorSheets: sheetCount(floorArea, wastage),
     cuts,
     roof: roofed.section,
-    electrical: electricalOrderLines(plan)
+    electrical: electricalOrderLines(plan),
+    footings: footingSchedule(plan)
   };
+}
+function footingSheetLines(footings) {
+  if (!footings) return [];
+  if (footings.foundation === "slab") return ["Slab"];
+  const name = footingName(footings.foundation);
+  return [
+    `${name} ${footings.count}`,
+    ...footings.lines.map((line) => `${line.count} x ${formatNum(line.height)} m ${name.toLowerCase()}`),
+    `${name} height ${formatNum(footings.metres)} m`
+  ];
 }
 function cutLabel(cut) {
   const names = { stud: "stud", plate: "plate", rafter: "rafter", batten: "batten" };
@@ -35253,6 +35447,7 @@ function materialsSheetLines(plan) {
     `Cladding ${formatNum(r.claddingOrder)} m2`,
     `Floor ${formatNum(r.floorArea)} m2`,
     `Floor sheets ${r.floorSheets}`,
+    ...footingSheetLines(r.footings),
     "Cut list",
     ...r.cuts.map(cutLabel),
     ...roofOrderLines(r.roof)
@@ -35725,10 +35920,10 @@ function buildHouse(plan, selectedRoomId = null) {
     house.add(mesh);
     for (const op of openings) decorateOpening(wall, op, ang, len);
   }
-  function floorMesh(room, selected) {
-    if (room.points.length < 3) return;
+  function floorMesh(room2, selected) {
+    if (room2.points.length < 3) return;
     const shape = new Shape();
-    room.points.forEach((p, i) => {
+    room2.points.forEach((p, i) => {
       if (i === 0) shape.moveTo(p[0], p[1]);
       else shape.lineTo(p[0], p[1]);
     });
@@ -35739,7 +35934,7 @@ function buildHouse(plan, selectedRoomId = null) {
     mesh.name = "floor";
     mesh.position.y = 0.01;
     mesh.receiveShadow = true;
-    mesh.userData.roomId = room.id;
+    mesh.userData.roomId = room2.id;
     house.add(mesh);
   }
   function addRoof(modelPlan) {
@@ -36270,6 +36465,145 @@ var init_sun = __esm({
     DEG = 180 / Math.PI;
     MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+  }
+});
+
+// js/site.js
+function roundMm5(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function defaultSite() {
+  return {
+    grade: 0,
+    fall: "south",
+    clearance: DEFAULT_CLEARANCE,
+    access: "south",
+    foundation: "stumps"
+  };
+}
+function normalizeSite(raw) {
+  const d = defaultSite();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return d;
+  let grade = Number(raw.grade);
+  if (!Number.isFinite(grade)) grade = d.grade;
+  grade = Math.min(SITE_GRADE_MAX, Math.max(0, grade));
+  grade = Math.round(grade * 10) / 10;
+  let clearance = Number(raw.clearance);
+  if (!Number.isFinite(clearance)) clearance = d.clearance;
+  clearance = Math.min(3, Math.max(0, clearance));
+  clearance = roundMm5(clearance);
+  return {
+    grade,
+    fall: SITE_FALLS.includes(raw.fall) ? raw.fall : d.fall,
+    clearance,
+    access: SITE_FALLS.includes(raw.access) ? raw.access : d.access,
+    foundation: SITE_FOUNDATIONS.includes(raw.foundation) ? raw.foundation : d.foundation
+  };
+}
+function cloneSite(raw) {
+  if (raw == null) return null;
+  return normalizeSite(raw);
+}
+function uphillSide(fall) {
+  return UPHILL[fall] || UPHILL.south;
+}
+function hasSlope(site) {
+  if (!site || typeof site !== "object") return false;
+  const grade = Number(site.grade);
+  return Number.isFinite(grade) && grade > 0;
+}
+function stumpHeightAt(x, z, site, samples) {
+  const s = normalizeSite(site);
+  const slope = Math.tan(s.grade * Math.PI / 180);
+  if (!(slope > 0)) return roundMm5(s.clearance);
+  const [fx, fz] = FALL_VECTOR[s.fall] || FALL_VECTOR.south;
+  const ux = -fx;
+  const uz = -fz;
+  const pts = samples?.length ? samples : [[x, z]];
+  let extreme = -Infinity;
+  for (const p of pts) extreme = Math.max(extreme, p[0] * ux + p[1] * uz);
+  const drop = Math.max(0, extreme - (x * ux + z * uz)) * slope;
+  return roundMm5(s.clearance + drop);
+}
+function stampStumpHeights(stumps, site) {
+  const list = stumps || [];
+  if (!site || !list.length) return list.map((s) => ({ ...s }));
+  const samples = list.map((s) => [Number(s.x), Number(s.z)]);
+  return list.map((s) => ({
+    ...s,
+    height: stumpHeightAt(Number(s.x), Number(s.z), site, samples)
+  }));
+}
+function groundSamples(plan) {
+  const pts = [];
+  for (const s of plan?.stumps || []) {
+    const x = Number(s.x);
+    const z = Number(s.z);
+    if (Number.isFinite(x) && Number.isFinite(z)) pts.push([x, z]);
+  }
+  if (pts.length) return pts;
+  const box = bounds(plan?.walls || []);
+  if (!box) return [[0, 0]];
+  return [
+    [box.minX, box.minZ],
+    [box.maxX, box.minZ],
+    [box.maxX, box.maxZ],
+    [box.minX, box.maxZ]
+  ];
+}
+function groundHeight(x, z, plan) {
+  return -stumpHeightAt(x, z, plan?.site, groundSamples(plan));
+}
+function slopeGridY(x, z, plan) {
+  if (!hasSlope(plan?.site)) return 1e-3;
+  return groundHeight(x, z, plan) + 0.02;
+}
+function skidPosts(box, clearance) {
+  const alongX = box.w >= box.h;
+  const size = 0.2;
+  const spacing = 2.4;
+  const out = [];
+  const push = (x, z) => out.push({ id: uid("stump"), x, z, size, height: clearance });
+  if (alongX) {
+    for (const z of [roundMm5(box.minZ), roundMm5(box.maxZ)]) {
+      for (const x of gridAxis(box.minX, box.maxX, spacing)) push(x, z);
+    }
+  } else {
+    for (const x of [roundMm5(box.minX), roundMm5(box.maxX)]) {
+      for (const z of gridAxis(box.minZ, box.maxZ, spacing)) push(x, z);
+    }
+  }
+  return out;
+}
+function postsForFoundation(box, site) {
+  const s = normalizeSite(site);
+  if (!box || s.foundation === "slab") return [];
+  if (s.foundation === "piers") return stumpGrid(box, { spacing: 3, size: 0.3, height: s.clearance });
+  if (s.foundation === "skids") return skidPosts(box, s.clearance);
+  return stumpGrid(box, { height: s.clearance });
+}
+var SITE_FALLS, SITE_FOUNDATIONS, SITE_GRADE_MAX, DEFAULT_CLEARANCE, FALL_VECTOR, UPHILL;
+var init_site = __esm({
+  "js/site.js"() {
+    init_constants();
+    init_elements();
+    init_geom();
+    SITE_FALLS = ["north", "south", "east", "west"];
+    SITE_FOUNDATIONS = ["stumps", "piers", "slab", "skids"];
+    SITE_GRADE_MAX = 25;
+    DEFAULT_CLEARANCE = STUMP_HEIGHT;
+    FALL_VECTOR = {
+      north: [0, 1],
+      south: [0, -1],
+      east: [1, 0],
+      west: [-1, 0]
+    };
+    UPHILL = {
+      north: "south",
+      south: "north",
+      east: "west",
+      west: "east"
+    };
   }
 });
 
@@ -37126,16 +37460,15 @@ function createView3D(canvas) {
   sun.shadow.camera.bottom = -20;
   scene.add(sun);
   scene.add(sun.target);
-  const ground = new Mesh(
-    new CircleGeometry(40, 48),
-    new MeshLambertMaterial({ color: COLORS.ground })
-  );
+  const groundMat = new MeshLambertMaterial({ color: COLORS.ground, side: DoubleSide });
+  const ground = new Mesh(new CircleGeometry(40, 48), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.02;
   ground.receiveShadow = true;
   scene.add(ground);
   const house = new Group();
   scene.add(house);
+  let slopeGround = null;
   const raycaster = new Raycaster();
   const pointer = new Vector2();
   let onRoomClick = null;
@@ -37163,10 +37496,12 @@ function createView3D(canvas) {
       });
     }
   }
-  function addGrid(b) {
+  function addGrid(plan) {
+    const b = planBox(plan);
     if (!b) return;
+    const sloped = hasSlope(plan.site);
     const pts = [];
-    const pad = 4;
+    const pad = sloped ? 6 : 4;
     const x0 = Math.floor(b.minX - pad);
     const x1 = Math.ceil(b.maxX + pad);
     const z0 = Math.floor(b.minZ - pad);
@@ -37183,7 +37518,9 @@ function createView3D(canvas) {
     const min = [];
     for (const g of pts) {
       const arr = g.major ? maj : min;
-      arr.push(g.a[0], 1e-3, g.a[1], g.b[0], 1e-3, g.b[1]);
+      const y0 = slopeGridY(g.a[0], g.a[1], plan);
+      const y1 = slopeGridY(g.b[0], g.b[1], plan);
+      arr.push(g.a[0], y0, g.a[1], g.b[0], y1, g.b[1]);
     }
     const mk = (arr, color, opacity) => {
       const geo = new BufferGeometry();
@@ -37192,10 +37529,45 @@ function createView3D(canvas) {
         geo,
         new LineBasicMaterial({ color, transparent: true, opacity })
       );
+      line.name = "floor-grid";
       house.add(line);
     };
-    mk(min, 1841431, 0.05);
-    mk(maj, 1841431, 0.12);
+    mk(min, 1841431, sloped ? 0.2 : 0.05);
+    mk(maj, 1841431, sloped ? 0.45 : 0.12);
+  }
+  function syncGround(plan) {
+    if (slopeGround) {
+      scene.remove(slopeGround);
+      slopeGround.geometry.dispose();
+      slopeGround = null;
+    }
+    if (!hasSlope(plan.site)) {
+      ground.visible = true;
+      ground.position.y = -stumpDrop(plan) - 0.02;
+      return;
+    }
+    ground.visible = false;
+    const b = planBox(plan) || { minX: -8, maxX: 8, minZ: -8, maxZ: 8 };
+    const pad = Math.max(8, (b.w + b.h) * 0.6);
+    const x0 = b.minX - pad;
+    const x1 = b.maxX + pad;
+    const z0 = b.minZ - pad;
+    const z1 = b.maxZ + pad;
+    const y = (x, z) => groundHeight(x, z, plan);
+    const geo = new BufferGeometry();
+    geo.setAttribute(
+      "position",
+      new Float32BufferAttribute(
+        [x0, y(x0, z0), z0, x1, y(x1, z0), z0, x1, y(x1, z1), z1, x0, y(x0, z1), z1],
+        3
+      )
+    );
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    geo.computeVertexNormals();
+    slopeGround = new Mesh(geo, groundMat);
+    slopeGround.name = "ground";
+    slopeGround.receiveShadow = true;
+    scene.add(slopeGround);
   }
   function planBox(plan) {
     const roofPts = roofModel(plan.walls, plan.roof)?.outline || [];
@@ -37239,8 +37611,8 @@ function createView3D(canvas) {
   }
   function rebuild(plan) {
     clearHouse();
-    ground.position.y = -stumpDrop(plan) - 0.02;
-    addGrid(planBox(plan));
+    syncGround(plan);
+    addGrid(plan);
     const built = buildHouse(plan, selectedRoomId);
     while (built.children.length) house.add(built.children[0]);
     placeSun(plan);
@@ -37255,8 +37627,23 @@ function createView3D(canvas) {
     const cx = (b.minX + b.maxX) / 2;
     const cz = (b.minZ + b.maxZ) / 2;
     const span = Math.max(b.w, b.h, 8);
-    camera.position.set(cx + span * 0.85, span * 0.75, cz + span * 0.95);
-    controls.target.set(cx, 0.4, cz);
+    let camX = cx + span * 0.85;
+    let camY = span * 0.75;
+    let camZ = cz + span * 0.95;
+    let lookY = 0.4;
+    if (hasSlope(plan?.site)) {
+      camY = span * 0.42;
+      lookY = 0.15;
+      if (plan.site.fall === "east" || plan.site.fall === "west") {
+        camX = cx + span * 0.2;
+        camZ = cz + span * 1.45;
+      } else {
+        camX = cx + span * 1.45;
+        camZ = cz + span * 0.2;
+      }
+    }
+    camera.position.set(camX, camY, camZ);
+    controls.target.set(cx, lookY, cz);
     controls.update();
   }
   function topView(plan) {
@@ -37375,6 +37762,8 @@ function createView3D(canvas) {
       cancelAnimationFrame(raf);
       ro.disconnect();
       controls.dispose();
+      if (slopeGround) slopeGround.geometry.dispose();
+      groundMat.dispose();
       renderer.dispose();
     }
   };
@@ -37389,6 +37778,7 @@ var init_view3d = __esm({
     init_geom();
     init_house3d();
     init_roof();
+    init_site();
     init_sun();
     CLICK_PX = 5;
   }
@@ -37506,8 +37896,8 @@ function pickHit(state, world, screen, view) {
   for (const d of state.decks || []) {
     if (pointInDeck(world, d)) return { kind: "deck", id: d.id };
   }
-  const room = state.rooms.find((r) => pointInPoly(world, r.points));
-  if (room) return { kind: "room", id: room.id };
+  const room2 = state.rooms.find((r) => pointInPoly(world, r.points));
+  if (room2) return { kind: "room", id: room2.id };
   return null;
 }
 
@@ -37940,13 +38330,13 @@ function createCommands(state, api) {
         f.d = s.d;
       } else if (act === "dup") duplicateFurn(f);
       else if (act === "center") {
-        const room = state.rooms.find((r) => pointInPoly([f.x, f.z], r.points));
-        if (!room) {
+        const room2 = state.rooms.find((r) => pointInPoly([f.x, f.z], r.points));
+        if (!room2) {
           api.flash("Not inside a room");
           return false;
         }
-        f.x = room.centroid[0];
-        f.z = room.centroid[1];
+        f.x = room2.centroid[0];
+        f.z = room2.centroid[1];
       } else if (act === "reset") {
         const spec = FURN[f.type];
         if (!spec) return false;
@@ -38012,14 +38402,14 @@ function createCommands(state, api) {
       } else return false;
     });
   }
-  function runRoom(room, act) {
+  function runRoom(room2, act) {
     if (act === "rename") {
       state.focusField = "name";
       api.markInspectorDirty();
       api.render();
       return;
     }
-    const plants = state.furniture.filter((f) => f.type === "plant" && pointInPoly([f.x, f.z], room.points));
+    const plants = state.furniture.filter((f) => f.type === "plant" && pointInPoly([f.x, f.z], room2.points));
     if (!plants.length) {
       api.flash("No plants in this room");
       return;
@@ -40503,9 +40893,9 @@ function planEntities(state) {
       line("OPENINGS", hinge, prev);
     }
   }
-  for (const room of state.rooms || []) {
-    text("ROOMS", room.centroid, room.name, 0.22);
-    text("ROOMS", [room.centroid[0], room.centroid[1] - 0.28], fmtArea(internalArea(room)), 0.16);
+  for (const room2 of state.rooms || []) {
+    text("ROOMS", room2.centroid, room2.name, 0.22);
+    text("ROOMS", [room2.centroid[0], room2.centroid[1] - 0.28], fmtArea(internalArea(room2)), 0.16);
   }
   const mode = state.dimMode || "centreline";
   const box = dimensionBox(state.walls, mode);
@@ -40893,6 +41283,7 @@ init_materials();
 init_power();
 init_electrical();
 init_roof();
+init_site();
 init_sun();
 var PlanError = class extends Error {
   constructor(message) {
@@ -41151,6 +41542,31 @@ function validatePlan(data) {
       }
     }
   }
+  if (data.site != null && (typeof data.site !== "object" || Array.isArray(data.site))) {
+    errors.push("Site must be an object.");
+  } else if (data.site) {
+    if (data.site.grade != null) {
+      const grade = Number(data.site.grade);
+      if (!Number.isFinite(grade) || grade < 0 || grade > SITE_GRADE_MAX) {
+        errors.push(`Site grade must be from 0 to ${SITE_GRADE_MAX} degrees.`);
+      }
+    }
+    if (data.site.fall != null && !SITE_FALLS.includes(data.site.fall)) {
+      errors.push("Site fall must be north, south, east, or west.");
+    }
+    if (data.site.access != null && !SITE_FALLS.includes(data.site.access)) {
+      errors.push("Site access must be north, south, east, or west.");
+    }
+    if (data.site.foundation != null && !SITE_FOUNDATIONS.includes(data.site.foundation)) {
+      errors.push("Site foundation must be stumps, piers, a slab, or skids.");
+    }
+    if (data.site.clearance != null) {
+      const clearance = Number(data.site.clearance);
+      if (!Number.isFinite(clearance) || clearance < 0 || clearance > 3) {
+        errors.push("Site clearance must be from 0 to 3 m.");
+      }
+    }
+  }
   if (data.equipment != null && !Array.isArray(data.equipment)) errors.push("Equipment must be a list.");
   (Array.isArray(data.equipment) ? data.equipment : []).forEach((e, i) => {
     if (!e || typeof e !== "object") {
@@ -41235,6 +41651,7 @@ function serializePlan(state) {
     materials: cloneMaterials(state.materials),
     roof: cloneRoof(state.roof),
     sun: cloneSun(state.sun),
+    ...state.site ? { site: cloneSite(state.site) } : {},
     electrical: {
       fittings: (state.fittings || []).map((f) => ({
         kind: FITTING_KINDS.includes(f.kind) ? f.kind : "point",
@@ -41357,6 +41774,7 @@ function deserializePlan(data) {
     materials: cloneMaterials(data.materials),
     roof: cloneRoof(data.roof),
     sun: cloneSun(data.sun),
+    site: data.site ? cloneSite(data.site) : null,
     fittings,
     cables,
     equipment
@@ -41846,10 +42264,10 @@ function createPlan2D(canvas, getState, actions) {
     if (s.draft?.type === "array") drawEquip(s.draft, cam, true);
     for (const step of s.steps || []) drawSteps(step, cam, false);
     if (s.draft?.type === "steps") drawSteps(s.draft, cam, true);
-    for (const room of s.rooms) {
-      if (room.points.length < 3) continue;
-      polyScreen(room.points, cam);
-      const sel = s.selection?.kind === "room" && s.selection.id === room.id;
+    for (const room2 of s.rooms) {
+      if (room2.points.length < 3) continue;
+      polyScreen(room2.points, cam);
+      const sel = s.selection?.kind === "room" && s.selection.id === room2.id;
       ctx.fillStyle = sel ? "rgba(47,93,80,0.18)" : "rgba(28,25,23,0.045)";
       ctx.fill();
     }
@@ -41938,15 +42356,15 @@ function createPlan2D(canvas, getState, actions) {
         ctx.fillText(fmt(d), mid.x, mid.y - 8);
       }
     }
-    for (const room of s.rooms) {
-      const c = toScreen(room.centroid, cam);
-      const area2 = internalArea(room);
+    for (const room2 of s.rooms) {
+      const c = toScreen(room2.centroid, cam);
+      const area2 = internalArea(room2);
       if (area2 * cam.zoom < 28) continue;
       let minX = Infinity;
       let maxX = -Infinity;
       let minY = Infinity;
       let maxY = -Infinity;
-      for (const p of room.points) {
+      for (const p of room2.points) {
         const q = toScreen(p, cam);
         minX = Math.min(minX, q.x);
         maxX = Math.max(maxX, q.x);
@@ -41958,10 +42376,10 @@ function createPlan2D(canvas, getState, actions) {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.font = "500 13px IBM Plex Sans, sans-serif";
-      const nameW = ctx.measureText(room.name).width;
+      const nameW = ctx.measureText(room2.name).width;
       if (nameW < boxW - 8 && boxH > 28) {
         ctx.fillStyle = COLORS.ink;
-        ctx.fillText(room.name, c.x, c.y - 7);
+        ctx.fillText(room2.name, c.x, c.y - 7);
       }
       ctx.font = "400 11px IBM Plex Mono, ui-monospace, monospace";
       const areaText = fmtArea(area2);
@@ -42241,7 +42659,784 @@ init_geom();
 init_materials();
 init_power();
 init_roof();
+init_site();
 init_sun();
+
+// plans/belli-park-6x9-plan.json
+var belli_park_6x9_plan_default = {
+  app: "neeky-home-designer",
+  version: 2,
+  title: "Belli Park",
+  unit: "m",
+  dimMode: "outside",
+  wallHeight: 2.7,
+  wallThickness: 0.2,
+  pins: [],
+  walls: [
+    {
+      a: [
+        0,
+        0
+      ],
+      b: [
+        3,
+        0
+      ]
+    },
+    {
+      a: [
+        3,
+        0
+      ],
+      b: [
+        5,
+        0
+      ]
+    },
+    {
+      a: [
+        5,
+        0
+      ],
+      b: [
+        9,
+        0
+      ]
+    },
+    {
+      a: [
+        0,
+        3
+      ],
+      b: [
+        3,
+        3
+      ]
+    },
+    {
+      a: [
+        3,
+        3
+      ],
+      b: [
+        5,
+        3
+      ]
+    },
+    {
+      a: [
+        5,
+        3
+      ],
+      b: [
+        9,
+        3
+      ]
+    },
+    {
+      a: [
+        0,
+        6
+      ],
+      b: [
+        9,
+        6
+      ]
+    },
+    {
+      a: [
+        0,
+        0
+      ],
+      b: [
+        0,
+        3
+      ]
+    },
+    {
+      a: [
+        0,
+        3
+      ],
+      b: [
+        0,
+        6
+      ]
+    },
+    {
+      a: [
+        3,
+        0
+      ],
+      b: [
+        3,
+        3
+      ]
+    },
+    {
+      a: [
+        5,
+        0
+      ],
+      b: [
+        5,
+        3
+      ]
+    },
+    {
+      a: [
+        9,
+        0
+      ],
+      b: [
+        9,
+        3
+      ]
+    },
+    {
+      a: [
+        9,
+        3
+      ],
+      b: [
+        9,
+        6
+      ]
+    }
+  ],
+  openings: [
+    {
+      type: "door",
+      wallIndex: 6,
+      t: 0.3888888888888889,
+      width: 2.4,
+      height: 2.1,
+      sill: 0
+    },
+    {
+      type: "window",
+      wallIndex: 6,
+      t: 0.8055555555555556,
+      width: 1.8,
+      height: 1,
+      sill: 1.1
+    },
+    {
+      type: "window",
+      wallIndex: 8,
+      t: 0.5,
+      width: 1.2,
+      height: 1.2,
+      sill: 0.9
+    },
+    {
+      type: "window",
+      wallIndex: 12,
+      t: 0.5,
+      width: 1.2,
+      height: 1.2,
+      sill: 0.9
+    },
+    {
+      type: "door",
+      wallIndex: 3,
+      t: 0.7999999999999999,
+      width: 0.82,
+      height: 2.1,
+      sill: 0
+    },
+    {
+      type: "door",
+      wallIndex: 4,
+      t: 0.5,
+      width: 0.82,
+      height: 2.1,
+      sill: 0
+    },
+    {
+      type: "door",
+      wallIndex: 5,
+      t: 0.1499999999999999,
+      width: 0.82,
+      height: 2.1,
+      sill: 0
+    },
+    {
+      type: "window",
+      wallIndex: 7,
+      t: 0.5,
+      width: 1.2,
+      height: 1.2,
+      sill: 0.9
+    },
+    {
+      type: "window",
+      wallIndex: 0,
+      t: 0.5,
+      width: 1.2,
+      height: 1.2,
+      sill: 0.9
+    },
+    {
+      type: "window",
+      wallIndex: 1,
+      t: 0.5,
+      width: 0.6,
+      height: 0.6,
+      sill: 1.5
+    },
+    {
+      type: "window",
+      wallIndex: 11,
+      t: 0.5,
+      width: 1.2,
+      height: 1.2,
+      sill: 0.9
+    },
+    {
+      type: "window",
+      wallIndex: 2,
+      t: 0.5,
+      width: 1.2,
+      height: 1.2,
+      sill: 0.9
+    }
+  ],
+  rooms: [
+    {
+      name: "Bath + Laundry",
+      labelAt: [
+        4,
+        1.5
+      ]
+    },
+    {
+      name: "Bedroom 2",
+      labelAt: [
+        1.5,
+        1.5
+      ]
+    },
+    {
+      name: "Bedroom 1",
+      labelAt: [
+        7,
+        1.5
+      ]
+    },
+    {
+      name: "Living + Kitchen",
+      labelAt: [
+        4.333333333333333,
+        4
+      ]
+    }
+  ],
+  furniture: [
+    {
+      type: "bed",
+      x: 8.1,
+      z: 1.5,
+      rot: 1.5707963267948966,
+      w: 2,
+      d: 1.6,
+      hidden: false,
+      auto: false,
+      name: "Queen bed",
+      locked: false
+    },
+    {
+      type: "bed",
+      x: 0.7,
+      z: 1.5,
+      rot: 1.5707963267948966,
+      w: 2,
+      d: 1.1,
+      hidden: false,
+      auto: false,
+      name: "Single bed",
+      locked: false
+    },
+    {
+      type: "sofa",
+      x: 1,
+      z: 4.6,
+      rot: 1.5707963267948966,
+      w: 2.2,
+      d: 0.9,
+      hidden: false,
+      auto: false,
+      name: "",
+      locked: false
+    },
+    {
+      type: "table",
+      x: 4.5,
+      z: 4.4,
+      rot: 0,
+      w: 1.4,
+      d: 0.8,
+      hidden: false,
+      auto: false,
+      name: "",
+      locked: false
+    },
+    {
+      type: "bench",
+      x: 7.25,
+      z: 5.55,
+      rot: 0,
+      w: 3,
+      d: 0.6,
+      hidden: false,
+      auto: false,
+      name: "Kitchen bench",
+      locked: false
+    },
+    {
+      type: "robe",
+      x: 5.45,
+      z: 1.5,
+      rot: 1.5707963267948966,
+      w: 1.8,
+      d: 0.6,
+      hidden: false,
+      auto: false,
+      name: "Robe",
+      locked: false
+    },
+    {
+      type: "wc",
+      x: 4.35,
+      z: 0.7,
+      rot: 0,
+      w: 0.4,
+      d: 0.7,
+      hidden: false,
+      auto: false,
+      name: "WC",
+      locked: false
+    }
+  ],
+  decks: [
+    {
+      kind: "deck",
+      name: "North deck",
+      x: -0.1,
+      z: 6.1,
+      w: 9.2,
+      d: 2
+    }
+  ],
+  steps: [
+    {
+      x: 4.5,
+      z: 8.1,
+      rot: 1.5707963267948966,
+      width: 1.2,
+      count: 3,
+      rise: 0.15,
+      going: 0.28
+    }
+  ],
+  stumps: [
+    {
+      x: 0,
+      z: 0,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 1.5,
+      z: 0,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 3,
+      z: 0,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 4.5,
+      z: 0,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 6,
+      z: 0,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 7.5,
+      z: 0,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 9,
+      z: 0,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 0,
+      z: 1.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 1.5,
+      z: 1.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 3,
+      z: 1.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 4.5,
+      z: 1.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 6,
+      z: 1.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 7.5,
+      z: 1.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 9,
+      z: 1.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 0,
+      z: 3,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 1.5,
+      z: 3,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 3,
+      z: 3,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 4.5,
+      z: 3,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 6,
+      z: 3,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 7.5,
+      z: 3,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 9,
+      z: 3,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 0,
+      z: 4.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 1.5,
+      z: 4.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 3,
+      z: 4.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 4.5,
+      z: 4.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 6,
+      z: 4.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 7.5,
+      z: 4.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 9,
+      z: 4.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 0,
+      z: 6,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 1.5,
+      z: 6,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 3,
+      z: 6,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 4.5,
+      z: 6,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 6,
+      z: 6,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 7.5,
+      z: 6,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 9,
+      z: 6,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 0,
+      z: 8.1,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 1.5,
+      z: 8.1,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 3,
+      z: 8.1,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 4.5,
+      z: 8.1,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 6,
+      z: 8.1,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 7.5,
+      z: 8.1,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 9,
+      z: 8.1,
+      size: 0.15,
+      height: 0.45
+    }
+  ]
+};
+
+// js/templates.js
+init_constants();
+init_geom();
+init_roof();
+init_site();
+var BAY = 2.4;
+function room(name, x, z, w, h) {
+  return { name, x, z, w, h };
+}
+function sideWalls(walls, box, side) {
+  if (!box) return [];
+  const eps = 0.02;
+  const out = [];
+  for (const w of walls || []) {
+    const horizontal = Math.abs(w.a[1] - w.b[1]) < eps;
+    const vertical = Math.abs(w.a[0] - w.b[0]) < eps;
+    let on = false;
+    if (side === "south" && horizontal) on = Math.abs(w.a[1] - box.minZ) < eps;
+    if (side === "north" && horizontal) on = Math.abs(w.a[1] - box.maxZ) < eps;
+    if (side === "west" && vertical) on = Math.abs(w.a[0] - box.minX) < eps;
+    if (side === "east" && vertical) on = Math.abs(w.a[0] - box.maxX) < eps;
+    if (on) out.push(w);
+  }
+  return out;
+}
+function hasAccessDoor(plan, side) {
+  const box = bounds(plan?.walls || []);
+  const ids = new Set(sideWalls(plan?.walls, box, side).map((w) => w.id));
+  return (plan?.openings || []).some((o) => o.type === "door" && ids.has(o.wallId));
+}
+function ensureAccessDoor(plan, side) {
+  if (hasAccessDoor(plan, side)) return;
+  const box = bounds(plan.walls || []);
+  let best = null;
+  let bestLen = 0;
+  for (const w of sideWalls(plan.walls, box, side)) {
+    const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    if (len > bestLen) {
+      best = w;
+      bestLen = len;
+    }
+  }
+  if (!best || bestLen < DOOR_W + 0.2) return;
+  plan.openings.push({
+    id: uid("d"),
+    type: "door",
+    wallId: best.id,
+    t: 0.5,
+    width: DOOR_W,
+    height: DOOR_H,
+    sill: 0
+  });
+}
+function skillion(plan, high = "north") {
+  plan.roof = cloneRoof({ shape: "skillion", high });
+  return plan;
+}
+function baselinePlan() {
+  return importPlanData(structuredClone(belli_park_6x9_plan_default));
+}
+function mccarrsPlan() {
+  const plan = roomsToPlan(
+    [
+      room("Living", 0, 0, 6, 6),
+      room("Bedroom", 6, 2.5, 4, 3.5),
+      room("Bath", 6, 0, 4, 2.5)
+    ],
+    [["Living", "Bedroom"]]
+  );
+  plan.title = "McCarrs Creek";
+  plan.decks = [
+    { id: uid("deck"), kind: "deck", name: "Cantilever deck", x: 0, z: 4.8, w: 10, d: 2.4 }
+  ];
+  return skillion(plan, "north");
+}
+function castelloPlan() {
+  const plan = roomsToPlan(
+    [
+      room("Lower living", 0, 0, 6, 5),
+      room("Hall", 6, 0, 1.5, 5),
+      room("Upper bedroom", 7.5, 2, 4.5, 3),
+      room("Upper bath", 7.5, 0, 4.5, 2)
+    ],
+    [["Lower living", "Hall"]]
+  );
+  plan.title = "Castello";
+  plan.steps = [
+    {
+      id: uid("steps"),
+      x: 6.75,
+      z: -0.15,
+      rot: Math.PI / 2,
+      width: 1.2,
+      count: 4,
+      rise: 0.15,
+      going: 0.28
+    }
+  ];
+  return plan;
+}
+function fabshackPlan() {
+  const depth = 50 / (BAY * 4);
+  const names = ["Living", "Kitchen", "Bedroom", "Bath"];
+  const plan = roomsToPlan(
+    names.map((name, i) => room(name, i * BAY, 0, BAY, depth)),
+    [
+      ["Living", "Kitchen"],
+      ["Kitchen", "Bedroom"],
+      ["Bedroom", "Bath"]
+    ]
+  );
+  plan.title = "Fabshack";
+  return skillion(plan, "north");
+}
+var TEMPLATES = {
+  baseline: { id: "baseline", name: "Baseline", detail: "Belli Park, 9 m × 6 m", build: baselinePlan },
+  mccarrs: { id: "mccarrs", name: "McCarrs Creek", detail: "60 m² skillion, cantilevered deck", build: mccarrsPlan },
+  castello: { id: "castello", name: "Castello", detail: "60 m² split-level, raked to the fall", build: castelloPlan },
+  fabshack: { id: "fabshack", name: "Fabshack", detail: "50 m², four 2.4 m bays", build: fabshackPlan }
+};
+var TEMPLATE_ORDER = ["baseline", "mccarrs", "castello", "fabshack"];
+function applyWizard(input) {
+  const key = TEMPLATES[input?.template] ? input.template : "baseline";
+  const plan = TEMPLATES[key].build();
+  const site = normalizeSite({
+    grade: input?.grade,
+    fall: input?.fall,
+    clearance: input?.clearance,
+    access: input?.access,
+    foundation: input?.foundation
+  });
+  plan.site = site;
+  if (key === "castello") plan.roof = cloneRoof({ shape: "skillion", high: uphillSide(site.fall) });
+  ensureAccessDoor(plan, site.access);
+  if (!(key === "baseline" && site.foundation === "stumps")) {
+    plan.stumps = postsForFoundation(bounds(plan.walls || []), site);
+  }
+  plan.stumps = stampStumpHeights(plan.stumps || [], site);
+  return plan;
+}
+
+// js/panels.js
 var ICONS = {
   select: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4 l14 8 -8 2 -2 8 z"/></svg>`,
   wall: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 18 V6 h4 v12 H4zm6 0 V10 h4 v8 h-4zm6 0 V8 h4 v10 h-4z"/></svg>`,
@@ -42338,6 +43533,7 @@ function shellHtml() {
     <div id="inspector" class="inspector" hidden></div>
     <div id="ctx-menu" class="ctx-menu" hidden role="menu"></div>
     <div id="popover" class="popover" hidden></div>
+    <div id="setup-wizard" class="setup-wizard" role="dialog" aria-modal="true" aria-labelledby="setup-title" hidden></div>
     <input id="file-in" type="file" accept="application/json,.json" hidden />
   </div>`;
 }
@@ -42504,6 +43700,13 @@ function solarFormHtml(power, resultHtml) {
 function warningsBlock(warnings) {
   return (warnings || []).map((w) => `<p class="fit-warn">${escapeHtml(w.text)}</p>`).join("");
 }
+function footingParagraphs(footings) {
+  if (!footings) return "";
+  if (footings.foundation === "slab") return "<p>Slab</p>";
+  const name = footingName(footings.foundation);
+  const rows = footings.lines.map((line) => `<p>${line.count} × ${formatNum(line.height)} m ${name.toLowerCase()}</p>`).join("");
+  return `<p>${name} ${footings.count}</p>${rows}<p>${name} height ${formatNum(footings.metres)} m</p>`;
+}
 function materialsResultHtml(result, warnings) {
   const cuts = (result.cuts || []).map((cut) => `<p>${escapeHtml(cutLabel(cut))}</p>`).join("");
   const cutBlock = cuts ? `<p>Cut list</p>${cuts}` : "";
@@ -42512,6 +43715,7 @@ function materialsResultHtml(result, warnings) {
     <p>Lining ${formatNum(result.liningArea)} m² · ${result.liningSheets} sheets</p>
     <p>Cladding ${formatNum(result.claddingOrder)} m²</p>
     <p>Floor ${formatNum(result.floorArea)} m² · ${result.floorSheets} sheets</p>
+    ${footingParagraphs(result.footings)}
     ${cutBlock}
     ${result.roof ? roofOrderParagraphs(result.roof) : ""}
     <p class="solar-note">${escapeHtml(MATERIALS_NOTE)}</p>
@@ -42598,13 +43802,13 @@ function roofChip(attr, value, label, on) {
 }
 function roofFormHtml(roof, resultHtml) {
   const r = roof || defaultRoof();
-  const skillion = r.shape !== "gable";
+  const skillion2 = r.shape !== "gable";
   const highs = ["north", "south", "east", "west"].map((side) => roofChip("high", side, side[0].toUpperCase() + side.slice(1), r.high === side)).join("");
   return `<form class="pop-form" id="roof-form" autocomplete="off">
     <p class="pop-title">Roof</p>
     <div class="chips">
-      ${roofChip("shape", "skillion", "Skillion", skillion)}
-      ${roofChip("shape", "gable", "Gable", !skillion)}
+      ${roofChip("shape", "skillion", "Skillion", skillion2)}
+      ${roofChip("shape", "gable", "Gable", !skillion2)}
     </div>
     <div class="solar-grid">
       ${solarInput("pitch", "Pitch °", formatNum(r.pitch, r.pitch % 1 ? 1 : 0), true)}
@@ -42612,7 +43816,7 @@ function roofFormHtml(roof, resultHtml) {
       ${solarInput("gableMm", "Gable mm", String(Math.round(r.gable * 1e3)))}
       ${solarInput("rainfall", "Rain mm/year", formatNum(r.rainfall, 0), true)}
     </div>
-    <div id="roof-high"${skillion ? "" : " hidden"}>
+    <div id="roof-high"${skillion2 ? "" : " hidden"}>
       <p class="solar-note">High side. The plane faces the opposite way.</p>
       <div class="chips">${highs}</div>
     </div>
@@ -42647,6 +43851,49 @@ function sunFormHtml(sun, resultHtml) {
     </div>
     <p class="solar-note">Default is Belli Park QLD. Latitude and longitude are degrees. The time is the clock at the UTC offset. Brisbane is +10.</p>
     <div id="sun-result" class="solar-result">${resultHtml || ""}</div>
+  </form>`;
+}
+function wizardChip(group, id, label, on) {
+  return `<button type="button" class="chip${on ? " active" : ""}" data-${group}="${id}">${label}</button>`;
+}
+function wizardHtml(site) {
+  const s = normalizeSite(site);
+  const grade = Math.round(s.grade);
+  const side = (group, value) => ["north", "south", "east", "west"].map((id) => wizardChip(group, id, id[0].toUpperCase() + id.slice(1), value === id)).join("");
+  const foundations = [
+    ["stumps", "Stumps"],
+    ["piers", "Piers"],
+    ["slab", "Slab"],
+    ["skids", "Skids"]
+  ].map(([id, label]) => wizardChip("foundation", id, label, s.foundation === id)).join("");
+  const cards = TEMPLATE_ORDER.map((id) => {
+    const template = TEMPLATES[id];
+    const on = id === "baseline";
+    return `<button type="button" class="wizard-card${on ? " active" : ""}" data-template="${template.id}"><strong>${escapeHtml(template.name)}</strong><span>${escapeHtml(template.detail)}</span></button>`;
+  }).join("");
+  return `<form class="setup-card" id="setup-form" autocomplete="off">
+    <h2 id="setup-title">Setup Wizard</h2>
+    <p class="wizard-lede">Describe the site and pick a starting design. Start replaces the plan on screen. Skip leaves it.</p>
+    <label class="wizard-grade">Slope grade
+      <input name="grade" type="range" min="0" max="25" step="1" value="${grade}" />
+      <output id="setup-grade">${grade}°</output>
+    </label>
+    <p class="wizard-label">Fall direction</p>
+    <div class="chips">${side("fall", s.fall)}</div>
+    <label class="wizard-clear">Minimum clearance under the floor
+      <input name="clearance" inputmode="decimal" autocomplete="off" value="${escapeHtml(formatNum(s.clearance))}" />
+      <span>m</span>
+    </label>
+    <p class="wizard-label">Access side</p>
+    <div class="chips">${side("access", s.access)}</div>
+    <p class="wizard-label">Foundation</p>
+    <div class="chips">${foundations}</div>
+    <p class="wizard-label">Starting design</p>
+    <div class="wizard-cards">${cards}</div>
+    <div class="wizard-actions">
+      <button type="button" data-setup="skip">Skip</button>
+      <button type="submit" data-setup="start">Start</button>
+    </div>
   </form>`;
 }
 function materialsFormHtml(materials, resultHtml) {
@@ -42765,14 +44012,15 @@ function kickerFor(sel, obj) {
   const type = obj.type === "tank" ? "Blue-tongue" : FURN[obj.type]?.label || furnLabel(obj);
   return obj.locked ? `${type} · Locked` : type;
 }
-function roomAreaText(room) {
-  return fmtArea(internalArea(room));
+function roomAreaText(room2) {
+  return fmtArea(internalArea(room2));
 }
 
 // js/app.js
 init_materials();
 init_power();
 init_roof();
+init_site();
 init_sun();
 
 // js/store.js
@@ -42782,6 +44030,7 @@ init_furniture();
 init_materials();
 init_power();
 init_roof();
+init_site();
 init_sun();
 function createState() {
   return {
@@ -42800,6 +44049,7 @@ function createState() {
     materials: defaultMaterials(),
     roof: defaultRoof(),
     sun: defaultSun(),
+    site: null,
     title: "",
     dimMode: "centreline",
     tool: "wall",
@@ -42840,6 +44090,7 @@ function snapshot(state) {
     materials: cloneMaterials(state.materials),
     roof: cloneRoof(state.roof),
     sun: cloneSun(state.sun),
+    site: cloneSite(state.site),
     title: state.title || ""
   };
 }
@@ -42859,6 +44110,7 @@ function applySnapshot(state, s) {
   state.materials = cloneMaterials(s.materials);
   state.roof = cloneRoof(s.roof);
   state.sun = cloneSun(s.sun);
+  state.site = cloneSite(s.site);
   state.title = s.title || "";
 }
 function checkpoint(state) {
@@ -42958,6 +44210,7 @@ function mount(root) {
     state.pins = norm.pins;
     state.rooms = norm.rooms;
     state.labels = norm.labels;
+    if (state.site) state.stumps = stampStumpHeights(state.stumps, state.site);
     persist.release();
     persist.persist();
     render();
@@ -43034,6 +44287,7 @@ function mount(root) {
     state.materials = cloneMaterials(plan.materials);
     state.roof = cloneRoof(plan.roof);
     state.sun = cloneSun(plan.sun);
+    state.site = plan.site ? cloneSite(plan.site) : null;
     state.fittings = (plan.fittings || []).map((f) => ({ ...f }));
     state.cables = (plan.cables || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b] }));
     state.title = plan.title || "";
@@ -43054,6 +44308,47 @@ function mount(root) {
     requestAnimationFrame(() => {
       plan2d.fit();
       view3d?.fit(state);
+    });
+    hideWizard();
+  }
+  function hideWizard() {
+    const el = $("#setup-wizard");
+    if (el) el.hidden = true;
+  }
+  function openWizard() {
+    const el = $("#setup-wizard");
+    el.innerHTML = wizardHtml(state.site);
+    el.hidden = false;
+    const form = el.querySelector("#setup-form");
+    const grade = form.elements.grade;
+    const out = form.querySelector("#setup-grade");
+    grade.addEventListener("input", () => {
+      out.textContent = `${Math.round(Number(grade.value))}°`;
+    });
+    form.querySelectorAll("[data-fall], [data-access], [data-foundation], [data-template]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.fall ? "fall" : btn.dataset.access ? "access" : btn.dataset.foundation ? "foundation" : "template";
+        form.querySelectorAll(`[data-${key}]`).forEach((other) => other.classList.toggle("active", other === btn));
+      });
+    });
+    form.querySelector("[data-setup=skip]").addEventListener("click", () => {
+      hideWizard();
+      saveNow();
+    });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const clearance = Number(String(form.elements.clearance.value).trim().replace(/,/g, "."));
+      loadPlan(
+        applyWizard({
+          grade: Number(grade.value),
+          clearance,
+          fall: form.querySelector("[data-fall].active")?.dataset.fall,
+          access: form.querySelector("[data-access].active")?.dataset.access,
+          foundation: form.querySelector("[data-foundation].active")?.dataset.foundation,
+          template: form.querySelector("[data-template].active")?.dataset.template
+        }),
+        true
+      );
     });
   }
   const actions = {
@@ -43153,8 +44448,8 @@ function mount(root) {
         return;
       }
       if (state.tool === "room") {
-        const room = state.rooms.find((r) => pointInPoly(world, r.points));
-        if (room) namePopover(room, screen);
+        const room2 = state.rooms.find((r) => pointInPoly(world, r.points));
+        if (room2) namePopover(room2, screen);
         return;
       }
       if (state.tool === "delete") {
@@ -43652,11 +44947,11 @@ function mount(root) {
       pop.style.top = `${top}px`;
     });
   }
-  function namePopover(room) {
+  function namePopover(room2) {
     showPop(
       $('[data-tool="room"]'),
       `<form class="pop-form" id="name-form">
-      <label>Room name<input name="n" value="${escapeHtml(room.name)}" maxlength="32" /></label>
+      <label>Room name<input name="n" value="${escapeHtml(room2.name)}" maxlength="32" /></label>
       <div class="chips">${["Living", "Kitchen", "Dining", "Bedroom", "Bath", "Hall", "Laundry"].map((n) => `<button type="button" class="chip" data-n="${n}">${n}</button>`).join("")}</div>
       <button type="submit" class="primary">Label</button>
     </form>`
@@ -43667,7 +44962,7 @@ function mount(root) {
     pop.querySelectorAll("[data-n]").forEach(
       (b) => b.addEventListener("click", () => {
         checkpoint(state);
-        room.name = b.dataset.n;
+        room2.name = b.dataset.n;
         state.labels = labelsFromRooms(state.rooms);
         hidePop();
         commit();
@@ -43676,7 +44971,7 @@ function mount(root) {
     pop.querySelector("#name-form").addEventListener("submit", (e) => {
       e.preventDefault();
       checkpoint(state);
-      room.name = input.value.trim() || "Room";
+      room2.name = input.value.trim() || "Room";
       state.labels = labelsFromRooms(state.rooms);
       hidePop();
       commit();
@@ -44084,6 +45379,7 @@ function mount(root) {
       `<div class="pop-form">
         <p class="pop-title">Plan file</p>
         <button type="button" data-f="new">New</button>
+        <button type="button" data-f="wizard">Setup wizard</button>
         <button type="button" data-f="open">Open JSON</button>
         <button type="button" data-f="save">Save JSON</button>
         <button type="button" data-f="glb">Download .glb</button>
@@ -44101,6 +45397,10 @@ function mount(root) {
     pop.querySelector("[data-f=new]").onclick = () => {
       loadPlan({ walls: [], openings: [], labels: [], furniture: [], decks: [], steps: [], stumps: [] }, true);
       hidePop();
+    };
+    pop.querySelector("[data-f=wizard]").onclick = () => {
+      hidePop();
+      openWizard();
     };
     pop.querySelector("[data-f=open]").onclick = () => {
       $("#file-in").click();
@@ -44622,6 +45922,14 @@ function mount(root) {
     return !!el.closest("input, textarea, select, [contenteditable='true']");
   }
   function onKey(e) {
+    if (!$("#setup-wizard").hidden) {
+      if (e.type === "keydown" && e.key === "Escape") {
+        e.preventDefault();
+        hideWizard();
+        saveNow();
+      }
+      return;
+    }
     const typing = isTypingTarget(e.target);
     const popOpen = !pop.hidden;
     if (typing || popOpen && e.key !== "Escape") {
@@ -44738,6 +46046,7 @@ function mount(root) {
   if (startupError) keepUnreadableAutosave(rawSaved);
   if (saved?.walls?.length) loadPlan(saved, false);
   else loadPlan(familyPlan(), false, { hold: !!startupError });
+  if (!saved?.walls?.length && !startupError) openWizard();
   if (startupError) {
     showError(
       `Could not open the plan saved in this browser (${startupError}). That copy is kept under ${STORAGE_BACKUP_KEY} and will not be replaced until you edit or open another file.`,

@@ -46,7 +46,13 @@ The status strip switches dimensions between **outside** faces, **inside** faces
 
 ## Generate
 
-**Generate** is local and deterministic. Type a brief (`2 bedroom apartment, 75 m², open living kitchen`) or pick Studio / Two-bed / Family. Tick **Plants, Sofa, Bed, Table, Blue-tongue** to place those pieces. First visit loads the Family 160 m² plan.
+## Setup
+
+The first visit, when this browser has no saved plan, opens the Setup Wizard. It asks for the slope (0° to 25°), which way the ground falls, the minimum clearance under the floor (0.45 m), the access side, and the foundation (stumps, piers, a slab, or skids). Then it starts from the Belli Park 9 m × 6 m plan, a 60 m² McCarrs Creek skillion with a cantilevered deck, a 60 m² Castello split-level, or a 50 m² Fabshack of four 2.4 m bays. **Skip** leaves the Family plan. **Plan file → Setup wizard** runs it again. The floor stays level. Stump heights follow the slope, and the 3D view draws the ground and the floor grid on that same plane.
+
+## Generate
+
+**Generate** is local and deterministic. Type a brief (`2 bedroom apartment, 75 m², open living kitchen`) or pick Studio / Two-bed / Family. Tick **Plants, Sofa, Bed, Table, Blue-tongue** to place those pieces. Skip on the first visit loads the Family 160 m² plan.
 
 ## Solar
 
@@ -56,7 +62,7 @@ The plan SVG and PDF include the estimate. It is a planning figure only. A licen
 
 ## Materials
 
-**Materials** counts studs, plates, wall lining, external cladding, and floor sheets from the walls, openings, and gross floor area already on the plan. Studs are at 600 mm centres with two extra studs at each door and window. Lining and floor sheets are 2400 × 1200. When the roof fills the walls, the upper plate-to-roof area is added once to lining and once to cladding. The same list adds roof rafters, battens, roofing sheets, and ridge or apron flashing, using the one wastage setting, which starts at 10%. There is no price. A framing or cut-list member longer than the longest stock length, 6 m, is flagged, and the cut list still joins it. The same planning note is on the panel and on the plan SVG and PDF. The warnings are on that panel and on the sheet. They are not saved.
+**Materials** counts studs, plates, wall lining, external cladding, and floor sheets from the walls, openings, and gross floor area already on the plan. Stump, pier, and skid heights are listed as well, including when a slope makes them differ. A slab is noted instead of posts. Those post counts are not increased by the wastage setting. Studs are at 600 mm centres with two extra studs at each door and window. Lining and floor sheets are 2400 × 1200. When the roof fills the walls, the upper plate-to-roof area is added once to lining and once to cladding. The same list adds roof rafters, battens, roofing sheets, and ridge or apron flashing, using the one wastage setting, which starts at 10%. There is no price. A framing or cut-list member longer than the longest stock length, 6 m, is flagged, and the cut list still joins it. The same planning note is on the panel and on the plan SVG and PDF. The warnings are on that panel and on the sheet. They are not saved.
 
 ## Roof
 

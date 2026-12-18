@@ -51,6 +51,7 @@ import {
   viewHint,
   sunFormHtml,
   sunResultHtml,
+  wizardHtml,
 } from "./panels.js";
 import { cloneMaterials, takeoff } from "./materials.js";
 import { fitWarnings } from "./warnings.js";
@@ -66,8 +67,10 @@ import {
   tinyHomePower,
 } from "./power.js";
 import { cloneRoof, roofFitCount, roofModel } from "./roof.js";
+import { cloneSite, stampStumpHeights } from "./site.js";
 import { cloneSun, sunPosition } from "./sun.js";
 import { serializePlan } from "./schema.js";
+import { applyWizard } from "./templates.js";
 import { applySnapshot, checkpoint, createPersist, createState, keepUnreadableAutosave, readAutosave, snapshot } from "./store.js";
 
 const DIM_ORDER = ["centreline", "inside", "outside"];
@@ -105,6 +108,7 @@ export function mount(root) {
     state.pins = norm.pins;
     state.rooms = norm.rooms;
     state.labels = norm.labels;
+    if (state.site) state.stumps = stampStumpHeights(state.stumps, state.site);
     persist.release();
     persist.persist();
     render();
@@ -189,6 +193,7 @@ export function mount(root) {
     state.materials = cloneMaterials(plan.materials);
     state.roof = cloneRoof(plan.roof);
     state.sun = cloneSun(plan.sun);
+    state.site = plan.site ? cloneSite(plan.site) : null;
     state.fittings = (plan.fittings || []).map((f) => ({ ...f }));
     state.cables = (plan.cables || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b] }));
     state.title = plan.title || "";
@@ -209,6 +214,49 @@ export function mount(root) {
     requestAnimationFrame(() => {
       plan2d.fit();
       view3d?.fit(state);
+    });
+    hideWizard();
+  }
+
+  function hideWizard() {
+    const el = $("#setup-wizard");
+    if (el) el.hidden = true;
+  }
+
+  function openWizard() {
+    const el = $("#setup-wizard");
+    el.innerHTML = wizardHtml(state.site);
+    el.hidden = false;
+    const form = el.querySelector("#setup-form");
+    const grade = form.elements.grade;
+    const out = form.querySelector("#setup-grade");
+    grade.addEventListener("input", () => {
+      out.textContent = `${Math.round(Number(grade.value))}°`;
+    });
+    form.querySelectorAll("[data-fall], [data-access], [data-foundation], [data-template]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.fall ? "fall" : btn.dataset.access ? "access" : btn.dataset.foundation ? "foundation" : "template";
+        form.querySelectorAll(`[data-${key}]`).forEach((other) => other.classList.toggle("active", other === btn));
+      });
+    });
+    form.querySelector("[data-setup=skip]").addEventListener("click", () => {
+      hideWizard();
+      saveNow();
+    });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const clearance = Number(String(form.elements.clearance.value).trim().replace(/,/g, "."));
+      loadPlan(
+        applyWizard({
+          grade: Number(grade.value),
+          clearance,
+          fall: form.querySelector("[data-fall].active")?.dataset.fall,
+          access: form.querySelector("[data-access].active")?.dataset.access,
+          foundation: form.querySelector("[data-foundation].active")?.dataset.foundation,
+          template: form.querySelector("[data-template].active")?.dataset.template,
+        }),
+        true,
+      );
     });
   }
 
@@ -1274,6 +1322,7 @@ export function mount(root) {
       `<div class="pop-form">
         <p class="pop-title">Plan file</p>
         <button type="button" data-f="new">New</button>
+        <button type="button" data-f="wizard">Setup wizard</button>
         <button type="button" data-f="open">Open JSON</button>
         <button type="button" data-f="save">Save JSON</button>
         <button type="button" data-f="glb">Download .glb</button>
@@ -1291,6 +1340,10 @@ export function mount(root) {
     pop.querySelector("[data-f=new]").onclick = () => {
       loadPlan({ walls: [], openings: [], labels: [], furniture: [], decks: [], steps: [], stumps: [] }, true);
       hidePop();
+    };
+    pop.querySelector("[data-f=wizard]").onclick = () => {
+      hidePop();
+      openWizard();
     };
     pop.querySelector("[data-f=open]").onclick = () => {
       $("#file-in").click();
@@ -1835,6 +1888,14 @@ export function mount(root) {
   }
 
   function onKey(e) {
+    if (!$("#setup-wizard").hidden) {
+      if (e.type === "keydown" && e.key === "Escape") {
+        e.preventDefault();
+        hideWizard();
+        saveNow();
+      }
+      return;
+    }
     const typing = isTypingTarget(e.target);
     const popOpen = !pop.hidden;
     if (typing || (popOpen && e.key !== "Escape")) {
@@ -1953,6 +2014,7 @@ export function mount(root) {
   if (startupError) keepUnreadableAutosave(rawSaved);
   if (saved?.walls?.length) loadPlan(saved, false);
   else loadPlan(familyPlan(), false, { hold: !!startupError });
+  if (!saved?.walls?.length && !startupError) openWizard();
   if (startupError) {
     showError(
       `Could not open the plan saved in this browser (${startupError}). That copy is kept under ${STORAGE_BACKUP_KEY} and will not be replaced until you edit or open another file.`,

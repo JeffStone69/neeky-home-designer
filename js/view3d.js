@@ -5,6 +5,7 @@ import { elementPoints } from "./elements.js";
 import { sceneBounds } from "./geom.js";
 import { buildHouse, stumpDrop } from "./house3d.js";
 import { roofModel } from "./roof.js";
+import { groundHeight, hasSlope, slopeGridY } from "./site.js";
 import { sunPosition } from "./sun.js";
 
 export const CLICK_PX = 5;
@@ -69,10 +70,8 @@ export function createView3D(canvas) {
   scene.add(sun);
   scene.add(sun.target);
 
-  const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(40, 48),
-    new THREE.MeshLambertMaterial({ color: COLORS.ground }),
-  );
+  const groundMat = new THREE.MeshLambertMaterial({ color: COLORS.ground, side: THREE.DoubleSide });
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.02;
   ground.receiveShadow = true;
@@ -80,6 +79,7 @@ export function createView3D(canvas) {
 
   const house = new THREE.Group();
   scene.add(house);
+  let slopeGround = null;
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -111,10 +111,12 @@ export function createView3D(canvas) {
     }
   }
 
-  function addGrid(b) {
+  function addGrid(plan) {
+    const b = planBox(plan);
     if (!b) return;
+    const sloped = hasSlope(plan.site);
     const pts = [];
-    const pad = 4;
+    const pad = sloped ? 6 : 4;
     const x0 = Math.floor(b.minX - pad);
     const x1 = Math.ceil(b.maxX + pad);
     const z0 = Math.floor(b.minZ - pad);
@@ -131,7 +133,9 @@ export function createView3D(canvas) {
     const min = [];
     for (const g of pts) {
       const arr = g.major ? maj : min;
-      arr.push(g.a[0], 0.001, g.a[1], g.b[0], 0.001, g.b[1]);
+      const y0 = slopeGridY(g.a[0], g.a[1], plan);
+      const y1 = slopeGridY(g.b[0], g.b[1], plan);
+      arr.push(g.a[0], y0, g.a[1], g.b[0], y1, g.b[1]);
     }
     const mk = (arr, color, opacity) => {
       const geo = new THREE.BufferGeometry();
@@ -140,10 +144,46 @@ export function createView3D(canvas) {
         geo,
         new THREE.LineBasicMaterial({ color, transparent: true, opacity }),
       );
+      line.name = "floor-grid";
       house.add(line);
     };
-    mk(min, 0x1c1917, 0.05);
-    mk(maj, 0x1c1917, 0.12);
+    mk(min, 0x1c1917, sloped ? 0.2 : 0.05);
+    mk(maj, 0x1c1917, sloped ? 0.45 : 0.12);
+  }
+
+  function syncGround(plan) {
+    if (slopeGround) {
+      scene.remove(slopeGround);
+      slopeGround.geometry.dispose();
+      slopeGround = null;
+    }
+    if (!hasSlope(plan.site)) {
+      ground.visible = true;
+      ground.position.y = -stumpDrop(plan) - 0.02;
+      return;
+    }
+    ground.visible = false;
+    const b = planBox(plan) || { minX: -8, maxX: 8, minZ: -8, maxZ: 8 };
+    const pad = Math.max(8, (b.w + b.h) * 0.6);
+    const x0 = b.minX - pad;
+    const x1 = b.maxX + pad;
+    const z0 = b.minZ - pad;
+    const z1 = b.maxZ + pad;
+    const y = (x, z) => groundHeight(x, z, plan);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute(
+      "position",
+      new THREE.Float32BufferAttribute(
+        [x0, y(x0, z0), z0, x1, y(x1, z0), z0, x1, y(x1, z1), z1, x0, y(x0, z1), z1],
+        3,
+      ),
+    );
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    geo.computeVertexNormals();
+    slopeGround = new THREE.Mesh(geo, groundMat);
+    slopeGround.name = "ground";
+    slopeGround.receiveShadow = true;
+    scene.add(slopeGround);
   }
 
   function planBox(plan) {
@@ -190,8 +230,8 @@ export function createView3D(canvas) {
 
   function rebuild(plan) {
     clearHouse();
-    ground.position.y = -stumpDrop(plan) - 0.02;
-    addGrid(planBox(plan));
+    syncGround(plan);
+    addGrid(plan);
     const built = buildHouse(plan, selectedRoomId);
     while (built.children.length) house.add(built.children[0]);
     placeSun(plan);
@@ -207,8 +247,23 @@ export function createView3D(canvas) {
     const cx = (b.minX + b.maxX) / 2;
     const cz = (b.minZ + b.maxZ) / 2;
     const span = Math.max(b.w, b.h, 8);
-    camera.position.set(cx + span * 0.85, span * 0.75, cz + span * 0.95);
-    controls.target.set(cx, 0.4, cz);
+    let camX = cx + span * 0.85;
+    let camY = span * 0.75;
+    let camZ = cz + span * 0.95;
+    let lookY = 0.4;
+    if (hasSlope(plan?.site)) {
+      camY = span * 0.42;
+      lookY = 0.15;
+      if (plan.site.fall === "east" || plan.site.fall === "west") {
+        camX = cx + span * 0.2;
+        camZ = cz + span * 1.45;
+      } else {
+        camX = cx + span * 1.45;
+        camZ = cz + span * 0.2;
+      }
+    }
+    camera.position.set(camX, camY, camZ);
+    controls.target.set(cx, lookY, cz);
     controls.update();
   }
 
@@ -334,6 +389,8 @@ export function createView3D(canvas) {
       cancelAnimationFrame(raf);
       ro.disconnect();
       controls.dispose();
+      if (slopeGround) slopeGround.geometry.dispose();
+      groundMat.dispose();
       renderer.dispose();
     },
   };

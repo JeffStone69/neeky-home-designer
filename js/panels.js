@@ -2,7 +2,7 @@ import { APP_VERSION_LABEL } from "./constants.js";
 import { ELECTRICAL_NOTE, FITTING, electricalOrderLines } from "./electrical.js";
 import { FURN, furnLabel } from "./furniture.js";
 import { fmtArea, internalArea } from "./geom.js";
-import { MATERIALS_LIMIT, MATERIALS_NOTE, cutLabel } from "./materials.js";
+import { MATERIALS_LIMIT, MATERIALS_NOTE, cutLabel, footingName } from "./materials.js";
 import {
   BELLI_QUOTE,
   EQUIP,
@@ -14,6 +14,7 @@ import {
   peakSummary,
 } from "./power.js";
 import { ROOF_LIMIT, SOLAR_SETBACK, defaultRoof } from "./roof.js";
+import { normalizeSite } from "./site.js";
 import {
   compassName,
   formatOffset,
@@ -22,6 +23,7 @@ import {
   sunPosition,
   SUN_LIMIT,
 } from "./sun.js";
+import { TEMPLATE_ORDER, TEMPLATES } from "./templates.js";
 
 export const ICONS = {
   select: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4 l14 8 -8 2 -2 8 z"/></svg>`,
@@ -121,6 +123,7 @@ export function shellHtml() {
     <div id="inspector" class="inspector" hidden></div>
     <div id="ctx-menu" class="ctx-menu" hidden role="menu"></div>
     <div id="popover" class="popover" hidden></div>
+    <div id="setup-wizard" class="setup-wizard" role="dialog" aria-modal="true" aria-labelledby="setup-title" hidden></div>
     <input id="file-in" type="file" accept="application/json,.json" hidden />
   </div>`;
 }
@@ -318,6 +321,16 @@ function warningsBlock(warnings) {
   return (warnings || []).map((w) => `<p class="fit-warn">${escapeHtml(w.text)}</p>`).join("");
 }
 
+function footingParagraphs(footings) {
+  if (!footings) return "";
+  if (footings.foundation === "slab") return "<p>Slab</p>";
+  const name = footingName(footings.foundation);
+  const rows = footings.lines
+    .map((line) => `<p>${line.count} × ${formatNum(line.height)} m ${name.toLowerCase()}</p>`)
+    .join("");
+  return `<p>${name} ${footings.count}</p>${rows}<p>${name} height ${formatNum(footings.metres)} m</p>`;
+}
+
 export function materialsResultHtml(result, warnings) {
   const cuts = (result.cuts || []).map((cut) => `<p>${escapeHtml(cutLabel(cut))}</p>`).join("");
   const cutBlock = cuts ? `<p>Cut list</p>${cuts}` : "";
@@ -326,6 +339,7 @@ export function materialsResultHtml(result, warnings) {
     <p>Lining ${formatNum(result.liningArea)} m² · ${result.liningSheets} sheets</p>
     <p>Cladding ${formatNum(result.claddingOrder)} m²</p>
     <p>Floor ${formatNum(result.floorArea)} m² · ${result.floorSheets} sheets</p>
+    ${footingParagraphs(result.footings)}
     ${cutBlock}
     ${(result.roof ? roofOrderParagraphs(result.roof) : "")}
     <p class="solar-note">${escapeHtml(MATERIALS_NOTE)}</p>
@@ -490,6 +504,56 @@ export function sunFormHtml(sun, resultHtml) {
     </div>
     <p class="solar-note">Default is Belli Park QLD. Latitude and longitude are degrees. The time is the clock at the UTC offset. Brisbane is +10.</p>
     <div id="sun-result" class="solar-result">${resultHtml || ""}</div>
+  </form>`;
+}
+
+function wizardChip(group, id, label, on) {
+  return `<button type="button" class="chip${on ? " active" : ""}" data-${group}="${id}">${label}</button>`;
+}
+
+export function wizardHtml(site) {
+  const s = normalizeSite(site);
+  const grade = Math.round(s.grade);
+  const side = (group, value) =>
+    ["north", "south", "east", "west"]
+      .map((id) => wizardChip(group, id, id[0].toUpperCase() + id.slice(1), value === id))
+      .join("");
+  const foundations = [
+    ["stumps", "Stumps"],
+    ["piers", "Piers"],
+    ["slab", "Slab"],
+    ["skids", "Skids"],
+  ]
+    .map(([id, label]) => wizardChip("foundation", id, label, s.foundation === id))
+    .join("");
+  const cards = TEMPLATE_ORDER.map((id) => {
+    const template = TEMPLATES[id];
+    const on = id === "baseline";
+    return `<button type="button" class="wizard-card${on ? " active" : ""}" data-template="${template.id}"><strong>${escapeHtml(template.name)}</strong><span>${escapeHtml(template.detail)}</span></button>`;
+  }).join("");
+  return `<form class="setup-card" id="setup-form" autocomplete="off">
+    <h2 id="setup-title">Setup Wizard</h2>
+    <p class="wizard-lede">Describe the site and pick a starting design. Start replaces the plan on screen. Skip leaves it.</p>
+    <label class="wizard-grade">Slope grade
+      <input name="grade" type="range" min="0" max="25" step="1" value="${grade}" />
+      <output id="setup-grade">${grade}°</output>
+    </label>
+    <p class="wizard-label">Fall direction</p>
+    <div class="chips">${side("fall", s.fall)}</div>
+    <label class="wizard-clear">Minimum clearance under the floor
+      <input name="clearance" inputmode="decimal" autocomplete="off" value="${escapeHtml(formatNum(s.clearance))}" />
+      <span>m</span>
+    </label>
+    <p class="wizard-label">Access side</p>
+    <div class="chips">${side("access", s.access)}</div>
+    <p class="wizard-label">Foundation</p>
+    <div class="chips">${foundations}</div>
+    <p class="wizard-label">Starting design</p>
+    <div class="wizard-cards">${cards}</div>
+    <div class="wizard-actions">
+      <button type="button" data-setup="skip">Skip</button>
+      <button type="submit" data-setup="start">Start</button>
+    </div>
   </form>`;
 }
 
