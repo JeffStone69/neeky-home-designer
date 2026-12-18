@@ -40,13 +40,13 @@ Do not open `index.html` by double-click. The editable source uses JavaScript mo
 
 Plans autosave in this browser (`localStorage`, key `neeky-home-designer-v2`). A different browser, or the double-clicked file versus the local server, keeps a separate plan. If a saved plan cannot be read, the raw copy stays under `neeky-home-designer-v2-unreadable` and is not replaced until you edit or open another file.
 
-**Plan file → Save JSON** downloads `neeky-plan.json` (schema 7). **Open JSON** checks the file, migrates older plans, and repairs T-junctions before drawing. **Download .glb** saves the current 3D house as a glTF binary: the walls, floors, roof, and the other solids in that view. With the framing view on, the file is the studs, plates, and rafters instead. **Plan SVG** and **Plan PDF** are drawn at 1:50 or 1:100, on A3 when the plan fits and on a larger sheet at that same scale when it does not, with dimensions, a north arrow, and a title block. **DXF** is the same drawing in metres for CAD.
+**File → Save** downloads `neeky-plan.json` (schema 7). **File → Load** checks the file, migrates older plans, and repairs T-junctions before drawing. **File → Setup wizard** opens the startup wizard again. **Download .glb** saves the current 3D house as a glTF binary: the walls, floors, roof, and the other solids in that view. With the framing view on, the file is the studs, plates, and rafters instead. **Plan SVG** and **Plan PDF** are drawn at 1:50 or 1:100, on A3 when the plan fits and on a larger sheet at that same scale when it does not, with dimensions, a north arrow, and a title block. **DXF** is the same drawing in metres for CAD.
 
 The status strip switches dimensions between **outside** faces, **inside** faces, and wall **centrelines**, and always shows gross floor area (outside faces). North is up on the plan.
 
 ## Setup
 
-The first visit, when this browser has no saved plan, opens the Setup Wizard. It asks for the slope (0° to 25°), which way the ground falls, the minimum clearance under the floor (0.45 m), the access side, and the foundation (stumps, piers, a slab, or skids). Then it starts from the Belli Park 9 m × 6 m plan, a 60 m² McCarrs Creek skillion with a cantilevered deck, a 60 m² Castello split-level, or a 50 m² Fabshack of four 2.4 m bays. **Skip** leaves the Family plan. **Plan file → Setup wizard** runs it again. The floor stays level. Stump heights follow the slope, and the 3D view draws the ground and the floor grid on that same plane. The front and deck face downhill. The entry is on the uphill side, with only enough steps to meet the ground there.
+The first visit, when this browser has no saved plan, opens the Setup Wizard. It asks for the slope (0° to 25°), which way the ground falls, the minimum clearance under the floor (0.45 m), the access side, and the foundation (stumps, piers, a slab, or skids). Then it starts from the Belli Park 9 m × 6 m plan, a 60 m² McCarrs Creek skillion with a cantilevered deck, a 60 m² Castello split-level, or a 50 m² Fabshack of four 2.4 m bays. **Skip** leaves the Family plan. **File → Setup wizard** runs it again. The floor stays level. Stump heights follow the slope, and the 3D view draws the ground and the floor grid on that same plane. The front and deck face downhill. The entry is on the uphill side, with only enough steps to meet the ground there.
 
 ## Generate
 
@@ -78,7 +78,7 @@ The plan SVG and PDF include the estimate. It is a planning figure only. A licen
 
 Every room starts with a plant. Hide one from the status strip, or move it. **Furnish** places a sofa, bed, table, kitchen bench, robe, WC, extra plant, or a **Blue-tongue** tank.
 
-**Deck** drags an outdoor platform (the object menu can turn it into a veranda). **Steps** and **Stumps** are site layers, not walls. **Plan file → Stump grid under house** drops posts on a 1.5 m grid along the wall centrelines. A sample is `plans/belli-park-6x9-plan.json` (6 m × 9 m at Belli Park, with a 2 m north deck).
+**Deck** drags an outdoor platform (the object menu can turn it into a veranda). **Steps** and **Stumps** are site layers, not walls. **File → Stump grid under house** drops posts on a 1.5 m grid along the wall centrelines. A sample is `plans/belli-park-6x9-plan.json` (6 m × 9 m at Belli Park, with a 2 m north deck).
 
 The tank is 1.80 × 0.60 m. It snaps to a wall, shows a lizard on the plan, and will not sit in a doorway. Delete furniture the same way as a wall: Delete tool or Backspace.
 

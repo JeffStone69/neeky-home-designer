@@ -67,6 +67,82 @@
   flex-shrink: 0;
 }
 
+.menubar {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.menu-btn {
+  height: 40px;
+  min-width: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--linen);
+  font: 600 14px var(--font);
+  cursor: pointer;
+}
+
+.menu-btn:hover,
+.menu-btn[aria-expanded="true"] {
+  background: rgb(232 226 214 / 0.14);
+  color: #fff;
+}
+
+.file-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 220px;
+  max-width: min(280px, calc(100vw - 16px));
+  max-height: min(70dvh, 520px);
+  overflow: auto;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+.file-menu[hidden] {
+  display: none;
+}
+
+.file-menu button {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font: 500 13px var(--font);
+  cursor: pointer;
+}
+
+.file-menu button:hover,
+.file-menu button:focus-visible {
+  background: var(--linen);
+  outline: none;
+}
+
+.file-label {
+  margin: 8px 10px 2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--subtle);
+}
+
+.file-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
 .mark {
   position: relative;
   width: 28px;
@@ -709,6 +785,12 @@
   .tool {
     min-width: 44px;
     height: 44px;
+  }
+  .menu-btn {
+    height: 44px;
+  }
+  .file-menu button {
+    min-height: 44px;
   }
   .snap-btn {
     min-height: 32px;

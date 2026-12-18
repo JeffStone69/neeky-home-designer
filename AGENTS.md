@@ -66,7 +66,7 @@ v1.3 layers, all optional:
 
 `localStorage` key `neeky-home-designer-v2` is the storage slot, not the schema version. Keep the key so existing browsers still open. A value that fails validation is copied to `neeky-home-designer-v2-unreadable` and left in place until the user edits or opens a file. Do not write the Family preset over it on startup.
 
-A first launch with no saved plan opens the Setup Wizard. Skip leaves the Family plan and saves it. **Plan file → Setup wizard** opens it again. An unreadable autosave does not show the wizard and is not overwritten.
+A first launch with no saved plan opens the Setup Wizard. Skip leaves the Family plan and saves it. **File → Setup wizard** opens it again. An unreadable autosave does not show the wizard and is not overwritten.
 
 Sheet export keeps the scale the user picked (1:50 or 1:100). The page is A3 when the drawing fits, and larger at that same scale when it does not. Do not shrink the drawing and relabel the scale.
 
