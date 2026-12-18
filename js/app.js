@@ -23,6 +23,7 @@ import {
   snapPt,
   wallLen,
 } from "./geom.js";
+import { MATERIALS_CSV_NAME, MATERIALS_JSON_NAME, materialsBillCsv, materialsBillJson } from "./export-materials.js";
 import { houseGlb } from "./export-gltf.js";
 import { downloadBlob, downloadText, exportSheet, readPlanText } from "./io.js";
 import { createPlan2D } from "./plan2d.js";
@@ -1198,7 +1199,22 @@ export function mount(root) {
     form.addEventListener("submit", (e) => e.preventDefault());
     form.addEventListener("input", apply);
     form.addEventListener("change", apply);
+    form.querySelectorAll("[data-export]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        apply();
+        exportMaterials(btn.dataset.export === "csv" ? "csv" : "json");
+      });
+    });
     syncTools();
+  }
+
+  function exportMaterials(kind) {
+    const csv = kind === "csv";
+    downloadText(
+      csv ? MATERIALS_CSV_NAME : MATERIALS_JSON_NAME,
+      csv ? materialsBillCsv(state) : materialsBillJson(state),
+      csv ? "text/csv" : "application/json",
+    );
   }
 
   function electricalPopover(anchor) {
@@ -1389,6 +1405,14 @@ export function mount(root) {
   fileMenu.querySelector("[data-f=stumps]").onclick = () => {
     closeFileMenu();
     commands.edit(() => commands.fillStumps());
+  };
+  fileMenu.querySelector("[data-f=materials-json]").onclick = () => {
+    closeFileMenu();
+    exportMaterials("json");
+  };
+  fileMenu.querySelector("[data-f=materials-csv]").onclick = () => {
+    closeFileMenu();
+    exportMaterials("csv");
   };
 
   function fmtNum(n) {
