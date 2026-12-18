@@ -4,6 +4,7 @@ import test from "node:test";
 import { WALL_HEIGHT } from "../js/constants.js";
 import { houseGlb } from "../js/export-gltf.js";
 import { normalizePlan } from "../js/geom.js";
+import { roofModel } from "../js/roof.js";
 import { importPlanData, serializePlan } from "../js/schema.js";
 
 if (typeof globalThis.FileReader !== "function") {
@@ -149,7 +150,16 @@ test("the framing view exports studs, plates, and rafters", async () => {
       top = Math.max(top, ty + acc.max[1]);
     }
   }
-  assert.ok(Math.abs(top - WALL_HEIGHT) < 0.05);
+  const model = roofModel(plan.walls, plan.roof);
+  const { box } = model;
+  const roofHigh = Math.max(
+    model.height(box.minX, box.minZ),
+    model.height(box.maxX, box.minZ),
+    model.height(box.minX, box.maxZ),
+    model.height(box.maxX, box.maxZ),
+  );
+  assert.ok(roofHigh > WALL_HEIGHT + 0.2);
+  assert.ok(Math.abs(top - roofHigh) < 0.05, `stud top ${top} should meet the roof at ${roofHigh}`);
 });
 
 test("an empty plan exports a valid glTF with no house solids", async () => {

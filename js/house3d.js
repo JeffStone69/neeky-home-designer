@@ -326,7 +326,33 @@ export function buildHouse(plan, selectedRoomId = null) {
     }
   }
 
+  function addStick(x0, y0, z0, x1, y1, z1, thick, depth, material, name, minLen, drop) {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const dz = z1 - z0;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < minLen) return;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, thick, depth), material);
+    mesh.name = name;
+    const dir = new THREE.Vector3(dx / len, dy / len, dz / len);
+    const side = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0));
+    if (side.lengthSq() < 1e-8) side.set(0, 0, 1);
+    side.normalize();
+    const up = new THREE.Vector3().crossVectors(side, dir).normalize();
+    mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(dir, up, side));
+    const sink = drop || 0;
+    mesh.position.set((x0 + x1) / 2 - up.x * sink, (y0 + y1) / 2 - up.y * sink, (z0 + z1) / 2 - up.z * sink);
+    mesh.castShadow = true;
+    house.add(mesh);
+  }
+
   function addPlate(plate) {
+    if (plate.y0 != null || plate.y1 != null) {
+      const y0 = plate.y0 ?? WALL_HEIGHT;
+      const y1 = plate.y1 ?? y0;
+      addStick(plate.a[0], y0, plate.a[1], plate.b[0], y1, plate.b[1], 0.045, 0.09, timber, "plate", 0.02, 0.0225);
+      return;
+    }
     const dx = plate.b[0] - plate.a[0];
     const dz = plate.b[1] - plate.a[1];
     const len = Math.hypot(dx, dz);
@@ -341,37 +367,18 @@ export function buildHouse(plan, selectedRoomId = null) {
   }
 
   function addStud(stud) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.045, stud.height || WALL_HEIGHT, 0.09), studMat);
+    const height = stud.height || WALL_HEIGHT;
+    const y0 = stud.y0 ?? 0;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.045, height, 0.09), studMat);
     mesh.name = "stud";
-    mesh.position.set(stud.x, (stud.height || WALL_HEIGHT) / 2, stud.z);
+    mesh.position.set(stud.x, y0 + height / 2, stud.z);
     mesh.rotation.y = -stud.rot;
     mesh.castShadow = true;
     house.add(mesh);
   }
 
   function addRafter(rafter) {
-    const x0 = rafter.a[0];
-    const y0 = rafter.y0;
-    const z0 = rafter.a[1];
-    const x1 = rafter.b[0];
-    const y1 = rafter.y1;
-    const z1 = rafter.b[1];
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    const dz = z1 - z0;
-    const len = Math.hypot(dx, dy, dz);
-    if (len < 0.05) return;
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, 0.1, 0.05), rafterMat);
-    mesh.name = "rafter";
-    const dir = new THREE.Vector3(dx / len, dy / len, dz / len);
-    const side = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0));
-    if (side.lengthSq() < 1e-8) side.set(0, 0, 1);
-    side.normalize();
-    const up = new THREE.Vector3().crossVectors(side, dir).normalize();
-    mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(dir, up, side));
-    mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-    mesh.castShadow = true;
-    house.add(mesh);
+    addStick(rafter.a[0], rafter.y0, rafter.a[1], rafter.b[0], rafter.y1, rafter.b[1], 0.1, 0.05, rafterMat, "rafter", 0.05, 0);
   }
 
   function addFrame(framePlan) {
