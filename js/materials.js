@@ -23,6 +23,10 @@
 // the wall-height rectangle and above the openings, so they are added once:
 // one cladding face, and one lining face on the inside of that same wall.
 // That is also the insulated cavity. An internal wall does not gain a share.
+//
+// Stump, pier, and skid heights are the posts already on the plan. A slope
+// writes those heights before this list is built. They are counted exactly,
+// with no wastage. A slab is noted and has no posts.
 
 import { WALL_HEIGHT } from "./constants.js";
 import { electricalOrderLines } from "./electrical.js";
@@ -223,6 +227,34 @@ function roofSection(plan, wastage) {
   };
 }
 
+function footingSchedule(plan) {
+  const foundation = plan?.site?.foundation;
+  if (foundation === "slab") return { foundation, count: 0, metres: 0, lines: [] };
+  const groups = new Map();
+  let metres = 0;
+  let count = 0;
+  for (const stump of plan?.stumps || []) {
+    const raw = Number(stump?.height);
+    if (!(raw > 0)) continue;
+    const height = Math.round(raw * 100) / 100;
+    groups.set(height, (groups.get(height) || 0) + 1);
+    metres += height;
+    count += 1;
+  }
+  if (!count) return null;
+  const lines = [...groups.entries()]
+    .map(([height, n]) => ({ height, count: n }))
+    .sort((a, b) => a.height - b.height);
+  return { foundation: foundation || "stumps", count, metres, lines };
+}
+
+export function footingName(foundation) {
+  if (foundation === "piers") return "Piers";
+  if (foundation === "skids") return "Skids";
+  if (foundation === "slab") return "Slab";
+  return "Stumps";
+}
+
 function wastageOf(plan, opts) {
   if (opts && opts.wastage != null) return normalizeWastage(opts.wastage);
   if (plan?.materials && plan.materials.wastage != null) return normalizeWastage(plan.materials.wastage);
@@ -311,7 +343,19 @@ export function takeoff(plan, opts = {}) {
     cuts,
     roof: roofed.section,
     electrical: electricalOrderLines(plan),
+    footings: footingSchedule(plan),
   };
+}
+
+function footingSheetLines(footings) {
+  if (!footings) return [];
+  if (footings.foundation === "slab") return ["Slab"];
+  const name = footingName(footings.foundation);
+  return [
+    `${name} ${footings.count}`,
+    ...footings.lines.map((line) => `${line.count} x ${formatNum(line.height)} m ${name.toLowerCase()}`),
+    `${name} height ${formatNum(footings.metres)} m`,
+  ];
 }
 
 export function cutLabel(cut) {
@@ -333,6 +377,7 @@ export function materialsSheetLines(plan) {
     `Cladding ${formatNum(r.claddingOrder)} m2`,
     `Floor ${formatNum(r.floorArea)} m2`,
     `Floor sheets ${r.floorSheets}`,
+    ...footingSheetLines(r.footings),
     "Cut list",
     ...r.cuts.map(cutLabel),
     ...roofOrderLines(r.roof),

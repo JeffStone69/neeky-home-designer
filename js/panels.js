@@ -2,7 +2,7 @@ import { APP_VERSION_LABEL } from "./constants.js";
 import { ELECTRICAL_NOTE, FITTING, electricalOrderLines } from "./electrical.js";
 import { FURN, furnLabel } from "./furniture.js";
 import { fmtArea, internalArea } from "./geom.js";
-import { MATERIALS_LIMIT, MATERIALS_NOTE, cutLabel } from "./materials.js";
+import { MATERIALS_LIMIT, MATERIALS_NOTE, cutLabel, footingName } from "./materials.js";
 import {
   BELLI_QUOTE,
   EQUIP,
@@ -14,6 +14,7 @@ import {
   peakSummary,
 } from "./power.js";
 import { ROOF_LIMIT, SOLAR_SETBACK, defaultRoof } from "./roof.js";
+import { normalizeSite, uphillSide } from "./site.js";
 import {
   compassName,
   formatOffset,
@@ -22,6 +23,7 @@ import {
   sunPosition,
   SUN_LIMIT,
 } from "./sun.js";
+import { TEMPLATE_ORDER, TEMPLATES } from "./templates.js";
 
 export const ICONS = {
   select: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4 l14 8 -8 2 -2 8 z"/></svg>`,
@@ -41,7 +43,6 @@ export const ICONS = {
   electrical: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="7"/><path d="M9.2 9.4 v5.2 M14.8 9.4 v5.2"/></svg>`,
   undo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 8 H5 v3"/><path d="M6 10 c2-4 12-4 14 3"/></svg>`,
   redo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M16 8 h3 v3"/><path d="M18 10 c-2-4 -12-4 -14 3"/></svg>`,
-  file: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 4 h7 l5 5 v11 H7z"/><path d="M14 4 v5 h5"/></svg>`,
   furnish: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 13 h14 v6 H5z"/><path d="M7 13 V8 h10 v5"/><path d="M8 19 v2 M16 19 v2"/></svg>`,
   plant: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 20 h6 l-1.1-6 H10.1z"/><path d="M12 14 c0-6 4-8 4-8 s0 5-4 8"/><path d="M12 14 c0-6 -4-8 -4-8 s0 5 4 8"/><path d="M12 14 c-1.5-5 2-8 2-8"/></svg>`,
   sofa: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="11" width="16" height="6" rx="1.4"/><path d="M6 11 V8 h12 v3"/><path d="M7 17 v2 M17 17 v2"/></svg>`,
@@ -69,6 +70,9 @@ export function shellHtml() {
           <span class="tagline">...a plant in every corner</span>
         </div>
       </div>
+      <nav class="menubar" aria-label="Application">
+        <button type="button" class="menu-btn" id="file-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="file-menu">File</button>
+      </nav>
       <div class="cluster tools-cluster">
         <div class="group">
           ${toolBtn("select", "Select", ICONS.select)}
@@ -100,7 +104,6 @@ export function shellHtml() {
         <div class="group">
           <button type="button" class="tool" id="undo-btn" title="Undo">${ICONS.undo}</button>
           <button type="button" class="tool" id="redo-btn" title="Redo">${ICONS.redo}</button>
-          <button type="button" class="tool" id="file-btn" title="File">${ICONS.file}</button>
         </div>
       </div>
     </header>
@@ -120,7 +123,24 @@ export function shellHtml() {
     <div id="toast" class="toast" hidden></div>
     <div id="inspector" class="inspector" hidden></div>
     <div id="ctx-menu" class="ctx-menu" hidden role="menu"></div>
+    <div id="file-menu" class="file-menu" role="menu" aria-labelledby="file-btn" hidden>
+      <button type="button" role="menuitem" data-f="new">New</button>
+      <button type="button" role="menuitem" data-f="open">Load</button>
+      <button type="button" role="menuitem" data-f="save">Save</button>
+      <button type="button" role="menuitem" data-f="wizard">Setup wizard</button>
+      <div class="file-sep" role="separator"></div>
+      <button type="button" role="menuitem" data-f="glb">Download .glb</button>
+      <p class="file-label">Sheet</p>
+      <button type="button" role="menuitem" data-f="svg" data-scale="50">Plan SVG 1:50</button>
+      <button type="button" role="menuitem" data-f="svg" data-scale="100">Plan SVG 1:100</button>
+      <button type="button" role="menuitem" data-f="pdf" data-scale="50">Plan PDF 1:50</button>
+      <button type="button" role="menuitem" data-f="pdf" data-scale="100">Plan PDF 1:100</button>
+      <button type="button" role="menuitem" data-f="dxf">DXF</button>
+      <div class="file-sep" role="separator"></div>
+      <button type="button" role="menuitem" data-f="stumps">Stump grid under house</button>
+    </div>
     <div id="popover" class="popover" hidden></div>
+    <div id="setup-wizard" class="setup-wizard" role="dialog" aria-modal="true" aria-labelledby="setup-title" hidden></div>
     <input id="file-in" type="file" accept="application/json,.json" hidden />
   </div>`;
 }
@@ -318,6 +338,16 @@ function warningsBlock(warnings) {
   return (warnings || []).map((w) => `<p class="fit-warn">${escapeHtml(w.text)}</p>`).join("");
 }
 
+function footingParagraphs(footings) {
+  if (!footings) return "";
+  if (footings.foundation === "slab") return "<p>Slab</p>";
+  const name = footingName(footings.foundation);
+  const rows = footings.lines
+    .map((line) => `<p>${line.count} × ${formatNum(line.height)} m ${name.toLowerCase()}</p>`)
+    .join("");
+  return `<p>${name} ${footings.count}</p>${rows}<p>${name} height ${formatNum(footings.metres)} m</p>`;
+}
+
 export function materialsResultHtml(result, warnings) {
   const cuts = (result.cuts || []).map((cut) => `<p>${escapeHtml(cutLabel(cut))}</p>`).join("");
   const cutBlock = cuts ? `<p>Cut list</p>${cuts}` : "";
@@ -326,6 +356,7 @@ export function materialsResultHtml(result, warnings) {
     <p>Lining ${formatNum(result.liningArea)} m² · ${result.liningSheets} sheets</p>
     <p>Cladding ${formatNum(result.claddingOrder)} m²</p>
     <p>Floor ${formatNum(result.floorArea)} m² · ${result.floorSheets} sheets</p>
+    ${footingParagraphs(result.footings)}
     ${cutBlock}
     ${(result.roof ? roofOrderParagraphs(result.roof) : "")}
     <p class="solar-note">${escapeHtml(MATERIALS_NOTE)}</p>
@@ -490,6 +521,58 @@ export function sunFormHtml(sun, resultHtml) {
     </div>
     <p class="solar-note">Default is Belli Park QLD. Latitude and longitude are degrees. The time is the clock at the UTC offset. Brisbane is +10.</p>
     <div id="sun-result" class="solar-result">${resultHtml || ""}</div>
+  </form>`;
+}
+
+function wizardChip(group, id, label, on) {
+  return `<button type="button" class="chip${on ? " active" : ""}" data-${group}="${id}">${label}</button>`;
+}
+
+export function wizardHtml(site) {
+  const s = normalizeSite(site);
+  const entry = uphillSide(s.fall);
+  const grade = Math.round(s.grade);
+  const side = (group, value) =>
+    ["north", "south", "east", "west"]
+      .map((id) => wizardChip(group, id, id[0].toUpperCase() + id.slice(1), value === id))
+      .join("");
+  const foundations = [
+    ["stumps", "Stumps"],
+    ["piers", "Piers"],
+    ["slab", "Slab"],
+    ["skids", "Skids"],
+  ]
+    .map(([id, label]) => wizardChip("foundation", id, label, s.foundation === id))
+    .join("");
+  const cards = TEMPLATE_ORDER.map((id) => {
+    const template = TEMPLATES[id];
+    const on = id === "baseline";
+    return `<button type="button" class="wizard-card${on ? " active" : ""}" data-template="${template.id}"><strong>${escapeHtml(template.name)}</strong><span>${escapeHtml(template.detail)}</span></button>`;
+  }).join("");
+  return `<form class="setup-card" id="setup-form" autocomplete="off">
+    <h2 id="setup-title">Setup Wizard</h2>
+    <p class="wizard-lede">Describe the site and pick a starting design. Start replaces the plan on screen. Skip leaves it.</p>
+    <label class="wizard-grade">Slope grade
+      <input name="grade" type="range" min="0" max="25" step="1" value="${grade}" />
+      <output id="setup-grade">${grade}°</output>
+    </label>
+    <p class="wizard-label">Fall direction</p>
+    <div class="chips">${side("fall", s.fall)}</div>
+    <label class="wizard-clear">Minimum clearance under the floor
+      <input name="clearance" inputmode="decimal" autocomplete="off" value="${escapeHtml(formatNum(s.clearance))}" />
+      <span>m</span>
+    </label>
+    <p class="wizard-label">Entry (uphill)</p>
+    <div class="chips">${side("access", entry)}</div>
+    <p class="wizard-note">The front and deck face downhill. The entry is uphill, so the steps stay short.</p>
+    <p class="wizard-label">Foundation</p>
+    <div class="chips">${foundations}</div>
+    <p class="wizard-label">Starting design</p>
+    <div class="wizard-cards">${cards}</div>
+    <div class="wizard-actions">
+      <button type="button" data-setup="skip">Skip</button>
+      <button type="submit" data-setup="start">Start</button>
+    </div>
   </form>`;
 }
 

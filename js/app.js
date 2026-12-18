@@ -51,6 +51,7 @@ import {
   viewHint,
   sunFormHtml,
   sunResultHtml,
+  wizardHtml,
 } from "./panels.js";
 import { cloneMaterials, takeoff } from "./materials.js";
 import { fitWarnings } from "./warnings.js";
@@ -66,8 +67,10 @@ import {
   tinyHomePower,
 } from "./power.js";
 import { cloneRoof, roofFitCount, roofModel } from "./roof.js";
+import { cloneSite, stampStumpHeights, uphillSide } from "./site.js";
 import { cloneSun, sunPosition } from "./sun.js";
 import { serializePlan } from "./schema.js";
+import { applyWizard } from "./templates.js";
 import { applySnapshot, checkpoint, createPersist, createState, keepUnreadableAutosave, readAutosave, snapshot } from "./store.js";
 
 const DIM_ORDER = ["centreline", "inside", "outside"];
@@ -105,6 +108,7 @@ export function mount(root) {
     state.pins = norm.pins;
     state.rooms = norm.rooms;
     state.labels = norm.labels;
+    if (state.site) state.stumps = stampStumpHeights(state.stumps, state.site);
     persist.release();
     persist.persist();
     render();
@@ -189,6 +193,7 @@ export function mount(root) {
     state.materials = cloneMaterials(plan.materials);
     state.roof = cloneRoof(plan.roof);
     state.sun = cloneSun(plan.sun);
+    state.site = plan.site ? cloneSite(plan.site) : null;
     state.fittings = (plan.fittings || []).map((f) => ({ ...f }));
     state.cables = (plan.cables || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b] }));
     state.title = plan.title || "";
@@ -209,6 +214,57 @@ export function mount(root) {
     requestAnimationFrame(() => {
       plan2d.fit();
       view3d?.fit(state);
+    });
+    hideWizard();
+  }
+
+  function hideWizard() {
+    const el = $("#setup-wizard");
+    if (el) el.hidden = true;
+  }
+
+  function openWizard() {
+    const el = $("#setup-wizard");
+    el.innerHTML = wizardHtml(state.site);
+    el.hidden = false;
+    const form = el.querySelector("#setup-form");
+    const grade = form.elements.grade;
+    const out = form.querySelector("#setup-grade");
+    grade.addEventListener("input", () => {
+      out.textContent = `${Math.round(Number(grade.value))}°`;
+    });
+    form.querySelectorAll("[data-fall], [data-access], [data-foundation], [data-template]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.fall ? "fall" : btn.dataset.access ? "access" : btn.dataset.foundation ? "foundation" : "template";
+        form.querySelectorAll(`[data-${key}]`).forEach((other) => other.classList.toggle("active", other === btn));
+        const opposite = { north: "south", south: "north", east: "west", west: "east" };
+        if (key === "fall") {
+          const up = uphillSide(btn.dataset.fall);
+          form.querySelectorAll("[data-access]").forEach((other) => other.classList.toggle("active", other.dataset.access === up));
+        } else if (key === "access") {
+          const down = opposite[btn.dataset.access];
+          form.querySelectorAll("[data-fall]").forEach((other) => other.classList.toggle("active", other.dataset.fall === down));
+        }
+      });
+    });
+    form.querySelector("[data-setup=skip]").addEventListener("click", () => {
+      hideWizard();
+      saveNow();
+    });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const clearance = Number(String(form.elements.clearance.value).trim().replace(/,/g, "."));
+      loadPlan(
+        applyWizard({
+          grade: Number(grade.value),
+          clearance,
+          fall: form.querySelector("[data-fall].active")?.dataset.fall,
+          access: form.querySelector("[data-access].active")?.dataset.access,
+          foundation: form.querySelector("[data-foundation].active")?.dataset.foundation,
+          template: form.querySelector("[data-template].active")?.dataset.template,
+        }),
+        true,
+      );
     });
   }
 
@@ -798,6 +854,7 @@ export function mount(root) {
   }
 
   function showPop(anchor, html, width = 320) {
+    closeFileMenu();
     hideMenu();
     delete pop.dataset.userPos;
     pop.innerHTML = popoverChrome(html);
@@ -1268,60 +1325,71 @@ export function mount(root) {
     return clamp(n, 0, 100) / 100;
   }
 
-  function filePopover(anchor) {
-    showPop(
-      anchor,
-      `<div class="pop-form">
-        <p class="pop-title">Plan file</p>
-        <button type="button" data-f="new">New</button>
-        <button type="button" data-f="open">Open JSON</button>
-        <button type="button" data-f="save">Save JSON</button>
-        <button type="button" data-f="glb">Download .glb</button>
-        <p class="pop-title">Sheet</p>
-        <button type="button" data-f="svg" data-scale="50">Plan SVG 1:50</button>
-        <button type="button" data-f="svg" data-scale="100">Plan SVG 1:100</button>
-        <button type="button" data-f="pdf" data-scale="50">Plan PDF 1:50</button>
-        <button type="button" data-f="pdf" data-scale="100">Plan PDF 1:100</button>
-        <button type="button" data-f="dxf">DXF</button>
-        <p class="pop-title">Site</p>
-        <button type="button" data-f="stumps">Stump grid under house</button>
-      </div>`,
-      280,
-    );
-    pop.querySelector("[data-f=new]").onclick = () => {
-      loadPlan({ walls: [], openings: [], labels: [], furniture: [], decks: [], steps: [], stumps: [] }, true);
-      hidePop();
-    };
-    pop.querySelector("[data-f=open]").onclick = () => {
-      $("#file-in").click();
-      hidePop();
-    };
-    pop.querySelector("[data-f=save]").onclick = () => {
-      downloadText("neeky-plan.json", JSON.stringify(serializePlan(state), null, 2), "application/json");
-      hidePop();
-    };
-    pop.querySelector("[data-f=glb]").onclick = async () => {
-      try {
-        const bin = await houseGlb(state);
-        downloadBlob("neeky-house.glb", new Blob([bin], { type: "model/gltf-binary" }));
-        hidePop();
-      } catch {
-        showError("The 3D model could not be exported.");
-      }
-    };
-    pop.querySelectorAll("[data-f=svg], [data-f=pdf], [data-f=dxf]").forEach((btn) => {
-      btn.onclick = () => {
-        const kind = btn.dataset.f;
-        const file = exportSheet(state, kind === "dxf" ? "dxf" : kind, Number(btn.dataset.scale || 50));
-        downloadBlob(file.name, file.blob);
-        hidePop();
-      };
-    });
-    pop.querySelector("[data-f=stumps]").onclick = () => {
-      commands.edit(() => commands.fillStumps());
-      hidePop();
-    };
+  const fileMenu = $("#file-menu");
+  const fileBtn = $("#file-btn");
+
+  function closeFileMenu(restoreFocus = false) {
+    if (!fileMenu || fileMenu.hidden) return;
+    fileMenu.hidden = true;
+    fileBtn.setAttribute("aria-expanded", "false");
+    if (restoreFocus) fileBtn.focus();
   }
+
+  function openFileMenu() {
+    hidePop();
+    hideMenu();
+    fileMenu.hidden = false;
+    fileBtn.setAttribute("aria-expanded", "true");
+    const r = fileBtn.getBoundingClientRect();
+    const width = fileMenu.offsetWidth || 220;
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+    fileMenu.style.left = `${left}px`;
+    fileMenu.style.top = `${r.bottom + 6}px`;
+    fileMenu.querySelector("[role=menuitem]")?.focus();
+  }
+
+  function toggleFileMenu() {
+    if (fileMenu.hidden) openFileMenu();
+    else closeFileMenu();
+  }
+
+  fileMenu.querySelector("[data-f=new]").onclick = () => {
+    closeFileMenu();
+    loadPlan({ walls: [], openings: [], labels: [], furniture: [], decks: [], steps: [], stumps: [] }, true);
+  };
+  fileMenu.querySelector("[data-f=wizard]").onclick = () => {
+    closeFileMenu();
+    openWizard();
+  };
+  fileMenu.querySelector("[data-f=open]").onclick = () => {
+    closeFileMenu();
+    $("#file-in").click();
+  };
+  fileMenu.querySelector("[data-f=save]").onclick = () => {
+    closeFileMenu();
+    downloadText("neeky-plan.json", JSON.stringify(serializePlan(state), null, 2), "application/json");
+  };
+  fileMenu.querySelector("[data-f=glb]").onclick = async () => {
+    closeFileMenu();
+    try {
+      const bin = await houseGlb(state);
+      downloadBlob("neeky-house.glb", new Blob([bin], { type: "model/gltf-binary" }));
+    } catch {
+      showError("The 3D model could not be exported.");
+    }
+  };
+  fileMenu.querySelectorAll("[data-f=svg], [data-f=pdf], [data-f=dxf]").forEach((btn) => {
+    btn.onclick = () => {
+      closeFileMenu();
+      const kind = btn.dataset.f;
+      const file = exportSheet(state, kind === "dxf" ? "dxf" : kind, Number(btn.dataset.scale || 50));
+      downloadBlob(file.name, file.blob);
+    };
+  });
+  fileMenu.querySelector("[data-f=stumps]").onclick = () => {
+    closeFileMenu();
+    commands.edit(() => commands.fillStumps());
+  };
 
   function fmtNum(n) {
     if (!Number.isFinite(n)) return "";
@@ -1745,7 +1813,7 @@ export function mount(root) {
       for (const f of state.furniture) if (f.type === "plant") f.hidden = visible;
       commit();
     }
-    if (e.target.closest("#file-btn")) filePopover(e.target.closest("#file-btn"));
+    if (e.target.closest("#file-btn")) toggleFileMenu();
     if (e.target.closest("#undo-btn")) undo();
     if (e.target.closest("#redo-btn")) redo();
   });
@@ -1835,6 +1903,44 @@ export function mount(root) {
   }
 
   function onKey(e) {
+    if (fileMenu && !fileMenu.hidden) {
+      if (e.type !== "keydown") return;
+      const items = [...fileMenu.querySelectorAll("[role=menuitem]")];
+      const index = items.indexOf(document.activeElement);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeFileMenu(true);
+        return;
+      }
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        items[(index + 1) % items.length]?.focus();
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        items[(index <= 0 ? items.length - 1 : index - 1)]?.focus();
+        return;
+      }
+      if (e.key === "Home") {
+        e.preventDefault();
+        items[0]?.focus();
+        return;
+      }
+      if (e.key === "End") {
+        e.preventDefault();
+        items.at(-1)?.focus();
+        return;
+      }
+    }
+    if (!$("#setup-wizard").hidden) {
+      if (e.type === "keydown" && e.key === "Escape") {
+        e.preventDefault();
+        hideWizard();
+        saveNow();
+      }
+      return;
+    }
     const typing = isTypingTarget(e.target);
     const popOpen = !pop.hidden;
     if (typing || (popOpen && e.key !== "Escape")) {
@@ -1932,6 +2038,7 @@ export function mount(root) {
   }
 
   document.addEventListener("pointerdown", (e) => {
+    if (fileMenu && !fileMenu.hidden && !fileMenu.contains(e.target) && !e.target.closest("#file-btn")) closeFileMenu();
     if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #roof-btn, #sun-btn, #electrical-btn, #file-btn, [data-tool=room]")) hidePop();
     const menu = $("#ctx-menu");
     if (menu && !menu.hidden && !menu.contains(e.target) && !e.target.closest("#insp-more")) hideMenu();
@@ -1953,6 +2060,7 @@ export function mount(root) {
   if (startupError) keepUnreadableAutosave(rawSaved);
   if (saved?.walls?.length) loadPlan(saved, false);
   else loadPlan(familyPlan(), false, { hold: !!startupError });
+  if (!saved?.walls?.length && !startupError) openWizard();
   if (startupError) {
     showError(
       `Could not open the plan saved in this browser (${startupError}). That copy is kept under ${STORAGE_BACKUP_KEY} and will not be replaced until you edit or open another file.`,

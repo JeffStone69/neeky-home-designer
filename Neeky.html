@@ -112,6 +112,82 @@
   flex-shrink: 0;
 }
 
+.menubar {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.menu-btn {
+  height: 40px;
+  min-width: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--linen);
+  font: 600 14px var(--font);
+  cursor: pointer;
+}
+
+.menu-btn:hover,
+.menu-btn[aria-expanded="true"] {
+  background: rgb(232 226 214 / 0.14);
+  color: #fff;
+}
+
+.file-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 220px;
+  max-width: min(280px, calc(100vw - 16px));
+  max-height: min(70dvh, 520px);
+  overflow: auto;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+.file-menu[hidden] {
+  display: none;
+}
+
+.file-menu button {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font: 500 13px var(--font);
+  cursor: pointer;
+}
+
+.file-menu button:hover,
+.file-menu button:focus-visible {
+  background: var(--linen);
+  outline: none;
+}
+
+.file-label {
+  margin: 8px 10px 2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--subtle);
+}
+
+.file-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
 .mark {
   position: relative;
   width: 28px;
@@ -755,6 +831,12 @@
     min-width: 44px;
     height: 44px;
   }
+  .menu-btn {
+    height: 44px;
+  }
+  .file-menu button {
+    min-height: 44px;
+  }
   .snap-btn {
     min-height: 32px;
   }
@@ -1125,6 +1207,171 @@
 @media (max-width: 720px) {
   .insp-field input {
     font-size: 16px;
+  }
+}
+
+.setup-wizard {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 28px 16px;
+  overflow: auto;
+  background: rgb(28 25 23 / 0.28);
+}
+
+.setup-wizard[hidden] {
+  display: none;
+}
+
+.setup-card {
+  width: min(760px, 100%);
+  margin: auto;
+  padding: 18px 18px 16px;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+.setup-card h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.wizard-lede,
+.wizard-note {
+  margin: 6px 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.wizard-note {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+
+.wizard-label {
+  margin: 12px 0 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--subtle);
+}
+
+.wizard-grade,
+.wizard-clear {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.wizard-grade input[type="range"] {
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.wizard-grade output,
+.wizard-clear span {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.wizard-clear input {
+  grid-column: 1 / 2;
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  background: var(--linen);
+  color: var(--ink);
+  font: 500 14px var(--mono);
+  padding: 8px 10px;
+}
+
+.wizard-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.wizard-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--linen);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.wizard-card strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.wizard-card span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.wizard-card:hover {
+  background: #ddd6c7;
+}
+
+.wizard-card.active {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.wizard-card.active span {
+  color: var(--accent-fg);
+}
+
+.wizard-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.wizard-actions button {
+  min-height: 36px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--linen);
+  color: var(--ink);
+  font: 600 13px var(--font);
+  cursor: pointer;
+}
+
+.wizard-actions button:hover {
+  background: #ddd6c7;
+}
+
+.wizard-actions button[type="submit"] {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+@media (max-width: 640px) {
+  .wizard-cards {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -1517,24 +1764,24 @@ function computeRooms(walls) {
 }
 function assignLabels(rooms, labels) {
   const used = /* @__PURE__ */ new Set();
-  for (const room of rooms) {
+  for (const room2 of rooms) {
     let best = null;
     let bestD = Infinity;
     for (let i = 0; i < labels.length; i++) {
       if (used.has(i)) continue;
-      if (pointInPoly(labels[i].at, room.points)) {
+      if (pointInPoly(labels[i].at, room2.points)) {
         best = i;
         bestD = 0;
         break;
       }
-      const d = dist(labels[i].at, room.centroid);
+      const d = dist(labels[i].at, room2.centroid);
       if (d < bestD) {
         bestD = d;
         best = i;
       }
     }
     if (best != null && bestD < 4) {
-      room.name = labels[best].name;
+      room2.name = labels[best].name;
       used.add(best);
     }
   }
@@ -1629,10 +1876,10 @@ function bounds(walls) {
   }
   return { minX, minZ, maxX, maxZ, w: maxX - minX, h: maxZ - minZ };
 }
-function insetArea(room) {
-  const a = room.area;
-  const peri = room.points.reduce((s, p, i) => {
-    const q = room.points[(i + 1) % room.points.length];
+function insetArea(room2) {
+  const a = room2.area;
+  const peri = room2.points.reduce((s, p, i) => {
+    const q = room2.points[(i + 1) % room2.points.length];
     return s + dist(p, q);
   }, 0);
   return Math.max(0.1, a - peri * WALL_THICK / 2);
@@ -1775,13 +2022,13 @@ function dimensionBox(walls, mode = "centreline", thick = WALL_THICK) {
   const maxZ = b.maxZ + delta;
   return { minX, minZ, maxX, maxZ, w: maxX - minX, h: maxZ - minZ, mode };
 }
-function internalArea(room, thick = WALL_THICK) {
-  const inset = offsetPolygon(room.points, -thick / 2);
+function internalArea(room2, thick = WALL_THICK) {
+  const inset = offsetPolygon(room2.points, -thick / 2);
   if (inset) {
     const a = Math.abs(shoelace(inset));
     if (Number.isFinite(a) && a > 0) return a;
   }
-  return insetArea(room);
+  return insetArea(room2);
 }
 function grossFloorArea(walls, thick = WALL_THICK) {
   const ring = outerRing(walls);
@@ -2472,30 +2719,30 @@ function bbox(points) {
   }
   return { minX, minZ, maxX, maxZ };
 }
-function plantPos(room) {
-  const b = bbox(room.points);
+function plantPos(room2) {
+  const b = bbox(room2.points);
   const inset = Math.min(0.7, Math.max(0.32, Math.min(b.maxX - b.minX, b.maxZ - b.minZ) * 0.22));
   const candidates = [
     [b.minX + inset, b.minZ + inset],
     [b.maxX - inset, b.minZ + inset],
     [b.minX + inset, b.maxZ - inset],
     [b.maxX - inset, b.maxZ - inset],
-    [room.centroid[0] - 0.85, room.centroid[1] - 0.6],
-    [room.centroid[0] + 0.7, room.centroid[1] - 0.55],
-    [...room.centroid]
+    [room2.centroid[0] - 0.85, room2.centroid[1] - 0.6],
+    [room2.centroid[0] + 0.7, room2.centroid[1] - 0.55],
+    [...room2.centroid]
   ];
   for (const p of candidates) {
-    if (pointInPoly(p, room.points) && dist(p, room.centroid) > 0.4) return p;
+    if (pointInPoly(p, room2.points) && dist(p, room2.centroid) > 0.4) return p;
   }
-  return [...room.centroid];
+  return [...room2.centroid];
 }
 function ensurePlants(state) {
   if (!state.rooms?.length) return;
-  for (const room of state.rooms) {
-    const has = state.furniture.some((f) => f.type === "plant" && pointInPoly([f.x, f.z], room.points));
+  for (const room2 of state.rooms) {
+    const has = state.furniture.some((f) => f.type === "plant" && pointInPoly([f.x, f.z], room2.points));
     if (has) continue;
-    const p = plantPos(room);
-    const size = insetArea(room) < 4 ? 0.32 : 0.45;
+    const p = plantPos(room2);
+    const size = insetArea(room2) < 4 ? 0.32 : 0.45;
     state.furniture.push({
       id: uid("f"),
       type: "plant",
@@ -2641,22 +2888,22 @@ function moveFurniture(f, world, state) {
 function roomByName(rooms, pred) {
   return rooms.find(pred);
 }
-function seedInRoom(state, type, room, rot = 0) {
-  if (!room) return null;
+function seedInRoom(state, type, room2, rot = 0) {
+  if (!room2) return null;
   const spec = FURN[type];
   if (!spec) return null;
-  const b = bbox(room.points);
+  const b = bbox(room2.points);
   const insetX = Math.min(spec.w / 2 + 0.45, Math.max(0.4, (b.maxX - b.minX) * 0.28));
   const insetZ = Math.min(spec.d / 2 + 0.45, Math.max(0.4, (b.maxZ - b.minZ) * 0.28));
   const tries = [
-    [room.centroid[0], b.minZ + insetZ, 0],
-    [room.centroid[0], b.maxZ - insetZ, Math.PI],
-    [b.minX + insetX, room.centroid[1], Math.PI / 2],
-    [b.maxX - insetX, room.centroid[1], -Math.PI / 2],
-    [...room.centroid, rot]
+    [room2.centroid[0], b.minZ + insetZ, 0],
+    [room2.centroid[0], b.maxZ - insetZ, Math.PI],
+    [b.minX + insetX, room2.centroid[1], Math.PI / 2],
+    [b.maxX - insetX, room2.centroid[1], -Math.PI / 2],
+    [...room2.centroid, rot]
   ];
   for (const [x, z, r] of tries) {
-    if (!pointInPoly([x, z], room.points)) continue;
+    if (!pointInPoly([x, z], room2.points)) continue;
     const item = {
       id: uid("f"),
       type,
@@ -2675,8 +2922,8 @@ function seedInRoom(state, type, room, rot = 0) {
   state.furniture.push({
     id: uid("f"),
     type,
-    x: room.centroid[0],
-    z: room.centroid[1],
+    x: room2.centroid[0],
+    z: room2.centroid[1],
     rot,
     w: spec.w,
     d: spec.d,
@@ -2693,14 +2940,14 @@ function seedTank(state) {
     const ib = prefer.indexOf(b.name);
     return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib);
   });
-  for (const room of rooms) {
-    const b = bbox(room.points);
+  for (const room2 of rooms) {
+    const b = bbox(room2.points);
     const tries = [
       [b.minX + 0.35, (b.minZ + b.maxZ) / 2],
       [b.maxX - 0.35, (b.minZ + b.maxZ) / 2],
       [(b.minX + b.maxX) / 2, b.maxZ - 0.35],
       [(b.minX + b.maxX) / 2, b.minZ + 0.35],
-      [...room.centroid]
+      [...room2.centroid]
     ];
     for (const p of tries) {
       const s = snapTank(p, state);
@@ -2744,8 +2991,8 @@ function placeDefaultFurniture(state, include = {}) {
   }
   if (include.bed) {
     const beds = state.rooms.filter((r) => /^Bedroom/.test(r.name));
-    for (const room of beds.length ? beds : state.rooms.filter((r) => r.name === "Living")) {
-      seedInRoom(state, "bed", room, 0);
+    for (const room2 of beds.length ? beds : state.rooms.filter((r) => r.name === "Living")) {
+      seedInRoom(state, "bed", room2, 0);
     }
   }
   if (include.tank) seedTank(state);
@@ -35149,6 +35396,30 @@ function roofSection(plan, wastage) {
     ]
   };
 }
+function footingSchedule(plan) {
+  const foundation = plan?.site?.foundation;
+  if (foundation === "slab") return { foundation, count: 0, metres: 0, lines: [] };
+  const groups = /* @__PURE__ */ new Map();
+  let metres = 0;
+  let count = 0;
+  for (const stump of plan?.stumps || []) {
+    const raw = Number(stump?.height);
+    if (!(raw > 0)) continue;
+    const height = Math.round(raw * 100) / 100;
+    groups.set(height, (groups.get(height) || 0) + 1);
+    metres += height;
+    count += 1;
+  }
+  if (!count) return null;
+  const lines = [...groups.entries()].map(([height, n]) => ({ height, count: n })).sort((a, b) => a.height - b.height);
+  return { foundation: foundation || "stumps", count, metres, lines };
+}
+function footingName(foundation) {
+  if (foundation === "piers") return "Piers";
+  if (foundation === "skids") return "Skids";
+  if (foundation === "slab") return "Slab";
+  return "Stumps";
+}
 function wastageOf(plan, opts) {
   if (opts && opts.wastage != null) return normalizeWastage(opts.wastage);
   if (plan?.materials && plan.materials.wastage != null) return normalizeWastage(plan.materials.wastage);
@@ -35232,8 +35503,19 @@ function takeoff(plan, opts = {}) {
     floorSheets: sheetCount(floorArea, wastage),
     cuts,
     roof: roofed.section,
-    electrical: electricalOrderLines(plan)
+    electrical: electricalOrderLines(plan),
+    footings: footingSchedule(plan)
   };
+}
+function footingSheetLines(footings) {
+  if (!footings) return [];
+  if (footings.foundation === "slab") return ["Slab"];
+  const name = footingName(footings.foundation);
+  return [
+    `${name} ${footings.count}`,
+    ...footings.lines.map((line) => `${line.count} x ${formatNum(line.height)} m ${name.toLowerCase()}`),
+    `${name} height ${formatNum(footings.metres)} m`
+  ];
 }
 function cutLabel(cut) {
   const names = { stud: "stud", plate: "plate", rafter: "rafter", batten: "batten" };
@@ -35253,6 +35535,7 @@ function materialsSheetLines(plan) {
     `Cladding ${formatNum(r.claddingOrder)} m2`,
     `Floor ${formatNum(r.floorArea)} m2`,
     `Floor sheets ${r.floorSheets}`,
+    ...footingSheetLines(r.footings),
     "Cut list",
     ...r.cuts.map(cutLabel),
     ...roofOrderLines(r.roof)
@@ -35601,6 +35884,175 @@ var init_framing = __esm({
   }
 });
 
+// js/site.js
+function roundMm4(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function defaultSite() {
+  return {
+    grade: 0,
+    fall: "south",
+    clearance: DEFAULT_CLEARANCE,
+    access: "south",
+    foundation: "stumps"
+  };
+}
+function normalizeSite(raw) {
+  const d = defaultSite();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return d;
+  let grade = Number(raw.grade);
+  if (!Number.isFinite(grade)) grade = d.grade;
+  grade = Math.min(SITE_GRADE_MAX, Math.max(0, grade));
+  grade = Math.round(grade * 10) / 10;
+  let clearance = Number(raw.clearance);
+  if (!Number.isFinite(clearance)) clearance = d.clearance;
+  clearance = Math.min(3, Math.max(0, clearance));
+  clearance = roundMm4(clearance);
+  return {
+    grade,
+    fall: SITE_FALLS.includes(raw.fall) ? raw.fall : d.fall,
+    clearance,
+    access: SITE_FALLS.includes(raw.access) ? raw.access : d.access,
+    foundation: SITE_FOUNDATIONS.includes(raw.foundation) ? raw.foundation : d.foundation
+  };
+}
+function cloneSite(raw) {
+  if (raw == null) return null;
+  return normalizeSite(raw);
+}
+function uphillSide(fall) {
+  return UPHILL[fall] || UPHILL.south;
+}
+function hasSlope(site) {
+  if (!site || typeof site !== "object") return false;
+  const grade = Number(site.grade);
+  return Number.isFinite(grade) && grade > 0;
+}
+function stumpHeightAt(x, z, site, samples) {
+  const s = normalizeSite(site);
+  const slope = Math.tan(s.grade * Math.PI / 180);
+  if (!(slope > 0)) return roundMm4(s.clearance);
+  const [fx, fz] = FALL_VECTOR[s.fall] || FALL_VECTOR.south;
+  const ux = -fx;
+  const uz = -fz;
+  const pts = samples?.length ? samples : [[x, z]];
+  let extreme = -Infinity;
+  for (const p of pts) extreme = Math.max(extreme, p[0] * ux + p[1] * uz);
+  const drop = Math.max(0, extreme - (x * ux + z * uz)) * slope;
+  return roundMm4(s.clearance + drop);
+}
+function stampStumpHeights(stumps, site) {
+  const list = stumps || [];
+  if (!site || !list.length) return list.map((s) => ({ ...s }));
+  const samples = list.map((s) => [Number(s.x), Number(s.z)]);
+  return list.map((s) => ({
+    ...s,
+    height: stumpHeightAt(Number(s.x), Number(s.z), site, samples)
+  }));
+}
+function groundSamples(plan) {
+  const pts = [];
+  for (const s of plan?.stumps || []) {
+    const x = Number(s.x);
+    const z = Number(s.z);
+    if (Number.isFinite(x) && Number.isFinite(z)) pts.push([x, z]);
+  }
+  if (pts.length) return pts;
+  const box = bounds(plan?.walls || []);
+  if (!box) return [[0, 0]];
+  return [
+    [box.minX, box.minZ],
+    [box.maxX, box.minZ],
+    [box.maxX, box.maxZ],
+    [box.minX, box.maxZ]
+  ];
+}
+function groundHeight(x, z, plan) {
+  return -stumpHeightAt(x, z, plan?.site, groundSamples(plan));
+}
+function slopeGridY(x, z, plan) {
+  if (!hasSlope(plan?.site)) return 1e-3;
+  return groundHeight(x, z, plan) + 0.02;
+}
+function stepFlight(step, plan) {
+  const rise = Number(step?.rise) > 0 ? Number(step.rise) : STEP_RISE;
+  const going = Number(step?.going) > 0 ? Number(step.going) : STEP_GOING;
+  const raw = Number(step?.count);
+  const count = raw > 0 ? raw : STEP_COUNT;
+  if (!hasSlope(plan?.site)) return { rise, going, count };
+  const needed = treadsToGrade(step, plan);
+  const n = Math.min(MAX_TREADS, Math.max(Math.ceil(count - 1e-9), needed));
+  return { rise, going, count: n };
+}
+function treadsToGrade(step, plan) {
+  if (!hasSlope(plan?.site)) return 0;
+  const rise = Number(step?.rise) > 0 ? Number(step.rise) : STEP_RISE;
+  const going = Number(step?.going) > 0 ? Number(step.going) : STEP_GOING;
+  const x0 = Number.isFinite(Number(step?.x)) ? Number(step.x) : 0;
+  const z0 = Number.isFinite(Number(step?.z)) ? Number(step.z) : 0;
+  const ang = Number(step?.rot) || 0;
+  const runX = Math.cos(ang);
+  const runZ = Math.sin(ang);
+  if (-groundHeight(x0, z0, plan) <= 0.02) return 0;
+  for (let n = 1; n < MAX_TREADS; n++) {
+    const ground = groundHeight(x0 + runX * going * n, z0 + runZ * going * n, plan);
+    if (-rise * n <= ground + 0.02) return n;
+  }
+  return MAX_TREADS;
+}
+function skidPosts(box, clearance) {
+  const alongX = box.w >= box.h;
+  const size = 0.2;
+  const spacing = 2.4;
+  const out = [];
+  const push = (x, z) => out.push({ id: uid("stump"), x, z, size, height: clearance });
+  if (alongX) {
+    for (const z of [roundMm4(box.minZ), roundMm4(box.maxZ)]) {
+      for (const x of gridAxis(box.minX, box.maxX, spacing)) push(x, z);
+    }
+  } else {
+    for (const x of [roundMm4(box.minX), roundMm4(box.maxX)]) {
+      for (const z of gridAxis(box.minZ, box.maxZ, spacing)) push(x, z);
+    }
+  }
+  return out;
+}
+function postsForFoundation(box, site) {
+  const s = normalizeSite(site);
+  if (!box || s.foundation === "slab") return [];
+  if (s.foundation === "piers") return stumpGrid(box, { spacing: 3, size: 0.3, height: s.clearance });
+  if (s.foundation === "skids") return skidPosts(box, s.clearance);
+  return stumpGrid(box, { height: s.clearance });
+}
+var SITE_FALLS, SITE_FOUNDATIONS, SITE_GRADE_MAX, DEFAULT_CLEARANCE, FALL_VECTOR, UPHILL, STEP_RISE, STEP_GOING, STEP_COUNT, MAX_TREADS;
+var init_site = __esm({
+  "js/site.js"() {
+    init_constants();
+    init_elements();
+    init_geom();
+    SITE_FALLS = ["north", "south", "east", "west"];
+    SITE_FOUNDATIONS = ["stumps", "piers", "slab", "skids"];
+    SITE_GRADE_MAX = 25;
+    DEFAULT_CLEARANCE = STUMP_HEIGHT;
+    FALL_VECTOR = {
+      north: [0, 1],
+      south: [0, -1],
+      east: [1, 0],
+      west: [-1, 0]
+    };
+    UPHILL = {
+      north: "south",
+      south: "north",
+      east: "west",
+      west: "east"
+    };
+    STEP_RISE = 0.15;
+    STEP_GOING = 0.28;
+    STEP_COUNT = 3;
+    MAX_TREADS = 48;
+  }
+});
+
 // js/house3d.js
 function stumpDrop(plan) {
   const stumps = plan.stumps || [];
@@ -35725,10 +36177,10 @@ function buildHouse(plan, selectedRoomId = null) {
     house.add(mesh);
     for (const op of openings) decorateOpening(wall, op, ang, len);
   }
-  function floorMesh(room, selected) {
-    if (room.points.length < 3) return;
+  function floorMesh(room2, selected) {
+    if (room2.points.length < 3) return;
     const shape = new Shape();
-    room.points.forEach((p, i) => {
+    room2.points.forEach((p, i) => {
       if (i === 0) shape.moveTo(p[0], p[1]);
       else shape.lineTo(p[0], p[1]);
     });
@@ -35739,7 +36191,7 @@ function buildHouse(plan, selectedRoomId = null) {
     mesh.name = "floor";
     mesh.position.y = 0.01;
     mesh.receiveShadow = true;
-    mesh.userData.roomId = room.id;
+    mesh.userData.roomId = room2.id;
     house.add(mesh);
   }
   function addRoof(modelPlan) {
@@ -35862,9 +36314,10 @@ function buildHouse(plan, selectedRoomId = null) {
     g.position.set(step.x, 0, step.z);
     g.rotation.y = -(step.rot || 0);
     g.userData.stepId = step.id;
-    const rise = step.rise || 0.15;
-    const going = step.going || 0.28;
-    const count = step.count || 3;
+    const flight = stepFlight(step, plan);
+    const rise = flight.rise;
+    const going = flight.going;
+    const count = flight.count;
     const width = step.width || 1.2;
     for (let i = 0; i < count; i++) {
       const mesh = new Mesh(new BoxGeometry(Math.max(0.05, going - 0.01), Math.max(0.04, rise - 0.01), width), stepMat);
@@ -36035,6 +36488,7 @@ var init_house3d = __esm({
     init_framing();
     init_power();
     init_roof();
+    init_site();
     wallMat = new MeshLambertMaterial({ color: COLORS.wall3d, side: DoubleSide });
     wallSel = new MeshLambertMaterial({ color: COLORS.accent, side: DoubleSide });
     floorMat = new MeshLambertMaterial({ color: COLORS.floor });
@@ -37126,16 +37580,15 @@ function createView3D(canvas) {
   sun.shadow.camera.bottom = -20;
   scene.add(sun);
   scene.add(sun.target);
-  const ground = new Mesh(
-    new CircleGeometry(40, 48),
-    new MeshLambertMaterial({ color: COLORS.ground })
-  );
+  const groundMat = new MeshLambertMaterial({ color: COLORS.ground, side: DoubleSide });
+  const ground = new Mesh(new CircleGeometry(40, 48), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.02;
   ground.receiveShadow = true;
   scene.add(ground);
   const house = new Group();
   scene.add(house);
+  let slopeGround = null;
   const raycaster = new Raycaster();
   const pointer = new Vector2();
   let onRoomClick = null;
@@ -37163,10 +37616,12 @@ function createView3D(canvas) {
       });
     }
   }
-  function addGrid(b) {
+  function addGrid(plan) {
+    const b = planBox(plan);
     if (!b) return;
+    const sloped = hasSlope(plan.site);
     const pts = [];
-    const pad = 4;
+    const pad = sloped ? 6 : 4;
     const x0 = Math.floor(b.minX - pad);
     const x1 = Math.ceil(b.maxX + pad);
     const z0 = Math.floor(b.minZ - pad);
@@ -37183,7 +37638,9 @@ function createView3D(canvas) {
     const min = [];
     for (const g of pts) {
       const arr = g.major ? maj : min;
-      arr.push(g.a[0], 1e-3, g.a[1], g.b[0], 1e-3, g.b[1]);
+      const y0 = slopeGridY(g.a[0], g.a[1], plan);
+      const y1 = slopeGridY(g.b[0], g.b[1], plan);
+      arr.push(g.a[0], y0, g.a[1], g.b[0], y1, g.b[1]);
     }
     const mk = (arr, color, opacity) => {
       const geo = new BufferGeometry();
@@ -37192,10 +37649,45 @@ function createView3D(canvas) {
         geo,
         new LineBasicMaterial({ color, transparent: true, opacity })
       );
+      line.name = "floor-grid";
       house.add(line);
     };
-    mk(min, 1841431, 0.05);
-    mk(maj, 1841431, 0.12);
+    mk(min, 1841431, sloped ? 0.2 : 0.05);
+    mk(maj, 1841431, sloped ? 0.45 : 0.12);
+  }
+  function syncGround(plan) {
+    if (slopeGround) {
+      scene.remove(slopeGround);
+      slopeGround.geometry.dispose();
+      slopeGround = null;
+    }
+    if (!hasSlope(plan.site)) {
+      ground.visible = true;
+      ground.position.y = -stumpDrop(plan) - 0.02;
+      return;
+    }
+    ground.visible = false;
+    const b = planBox(plan) || { minX: -8, maxX: 8, minZ: -8, maxZ: 8 };
+    const pad = Math.max(8, (b.w + b.h) * 0.6);
+    const x0 = b.minX - pad;
+    const x1 = b.maxX + pad;
+    const z0 = b.minZ - pad;
+    const z1 = b.maxZ + pad;
+    const y = (x, z) => groundHeight(x, z, plan);
+    const geo = new BufferGeometry();
+    geo.setAttribute(
+      "position",
+      new Float32BufferAttribute(
+        [x0, y(x0, z0), z0, x1, y(x1, z0), z0, x1, y(x1, z1), z1, x0, y(x0, z1), z1],
+        3
+      )
+    );
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    geo.computeVertexNormals();
+    slopeGround = new Mesh(geo, groundMat);
+    slopeGround.name = "ground";
+    slopeGround.receiveShadow = true;
+    scene.add(slopeGround);
   }
   function planBox(plan) {
     const roofPts = roofModel(plan.walls, plan.roof)?.outline || [];
@@ -37239,8 +37731,8 @@ function createView3D(canvas) {
   }
   function rebuild(plan) {
     clearHouse();
-    ground.position.y = -stumpDrop(plan) - 0.02;
-    addGrid(planBox(plan));
+    syncGround(plan);
+    addGrid(plan);
     const built = buildHouse(plan, selectedRoomId);
     while (built.children.length) house.add(built.children[0]);
     placeSun(plan);
@@ -37255,8 +37747,30 @@ function createView3D(canvas) {
     const cx = (b.minX + b.maxX) / 2;
     const cz = (b.minZ + b.maxZ) / 2;
     const span = Math.max(b.w, b.h, 8);
-    camera.position.set(cx + span * 0.85, span * 0.75, cz + span * 0.95);
-    controls.target.set(cx, 0.4, cz);
+    let camX = cx + span * 0.85;
+    let camY = span * 0.75;
+    let camZ = cz + span * 0.95;
+    let lookY = 0.4;
+    if (hasSlope(plan?.site)) {
+      camY = span * 0.48;
+      lookY = 0.2;
+      const fall = plan.site.fall;
+      if (fall === "north") {
+        camX = cx + span * 0.95;
+        camZ = cz - span * 1.05;
+      } else if (fall === "east") {
+        camX = cx - span * 1.05;
+        camZ = cz - span * 0.95;
+      } else if (fall === "west") {
+        camX = cx + span * 1.05;
+        camZ = cz - span * 0.95;
+      } else {
+        camX = cx + span * 0.95;
+        camZ = cz + span * 1.05;
+      }
+    }
+    camera.position.set(camX, camY, camZ);
+    controls.target.set(cx, lookY, cz);
     controls.update();
   }
   function topView(plan) {
@@ -37375,6 +37889,8 @@ function createView3D(canvas) {
       cancelAnimationFrame(raf);
       ro.disconnect();
       controls.dispose();
+      if (slopeGround) slopeGround.geometry.dispose();
+      groundMat.dispose();
       renderer.dispose();
     }
   };
@@ -37389,6 +37905,7 @@ var init_view3d = __esm({
     init_geom();
     init_house3d();
     init_roof();
+    init_site();
     init_sun();
     CLICK_PX = 5;
   }
@@ -37506,8 +38023,8 @@ function pickHit(state, world, screen, view) {
   for (const d of state.decks || []) {
     if (pointInDeck(world, d)) return { kind: "deck", id: d.id };
   }
-  const room = state.rooms.find((r) => pointInPoly(world, r.points));
-  if (room) return { kind: "room", id: room.id };
+  const room2 = state.rooms.find((r) => pointInPoly(world, r.points));
+  if (room2) return { kind: "room", id: room2.id };
   return null;
 }
 
@@ -37940,13 +38457,13 @@ function createCommands(state, api) {
         f.d = s.d;
       } else if (act === "dup") duplicateFurn(f);
       else if (act === "center") {
-        const room = state.rooms.find((r) => pointInPoly([f.x, f.z], r.points));
-        if (!room) {
+        const room2 = state.rooms.find((r) => pointInPoly([f.x, f.z], r.points));
+        if (!room2) {
           api.flash("Not inside a room");
           return false;
         }
-        f.x = room.centroid[0];
-        f.z = room.centroid[1];
+        f.x = room2.centroid[0];
+        f.z = room2.centroid[1];
       } else if (act === "reset") {
         const spec = FURN[f.type];
         if (!spec) return false;
@@ -38012,14 +38529,14 @@ function createCommands(state, api) {
       } else return false;
     });
   }
-  function runRoom(room, act) {
+  function runRoom(room2, act) {
     if (act === "rename") {
       state.focusField = "name";
       api.markInspectorDirty();
       api.render();
       return;
     }
-    const plants = state.furniture.filter((f) => f.type === "plant" && pointInPoly([f.x, f.z], room.points));
+    const plants = state.furniture.filter((f) => f.type === "plant" && pointInPoly([f.x, f.z], room2.points));
     if (!plants.length) {
       api.flash("No plants in this room");
       return;
@@ -40338,12 +40855,12 @@ var PLURAL = {
   bearer: "bearers",
   stump: "stumps"
 };
-function roundMm4(n) {
+function roundMm5(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function add(groups, kind, length, count = 1) {
   if (!(count > 0) || !(length > STOCK_MAX + 1e-9)) return;
-  const sized = roundMm4(length);
+  const sized = roundMm5(length);
   const key = `${kind}|${sized.toFixed(3)}`;
   const group = groups.get(key) || { kind, length: sized, count: 0 };
   group.count += count;
@@ -40503,9 +41020,9 @@ function planEntities(state) {
       line("OPENINGS", hinge, prev);
     }
   }
-  for (const room of state.rooms || []) {
-    text("ROOMS", room.centroid, room.name, 0.22);
-    text("ROOMS", [room.centroid[0], room.centroid[1] - 0.28], fmtArea(internalArea(room)), 0.16);
+  for (const room2 of state.rooms || []) {
+    text("ROOMS", room2.centroid, room2.name, 0.22);
+    text("ROOMS", [room2.centroid[0], room2.centroid[1] - 0.28], fmtArea(internalArea(room2)), 0.16);
   }
   const mode = state.dimMode || "centreline";
   const box = dimensionBox(state.walls, mode);
@@ -40893,6 +41410,7 @@ init_materials();
 init_power();
 init_electrical();
 init_roof();
+init_site();
 init_sun();
 var PlanError = class extends Error {
   constructor(message) {
@@ -41151,6 +41669,31 @@ function validatePlan(data) {
       }
     }
   }
+  if (data.site != null && (typeof data.site !== "object" || Array.isArray(data.site))) {
+    errors.push("Site must be an object.");
+  } else if (data.site) {
+    if (data.site.grade != null) {
+      const grade = Number(data.site.grade);
+      if (!Number.isFinite(grade) || grade < 0 || grade > SITE_GRADE_MAX) {
+        errors.push(`Site grade must be from 0 to ${SITE_GRADE_MAX} degrees.`);
+      }
+    }
+    if (data.site.fall != null && !SITE_FALLS.includes(data.site.fall)) {
+      errors.push("Site fall must be north, south, east, or west.");
+    }
+    if (data.site.access != null && !SITE_FALLS.includes(data.site.access)) {
+      errors.push("Site access must be north, south, east, or west.");
+    }
+    if (data.site.foundation != null && !SITE_FOUNDATIONS.includes(data.site.foundation)) {
+      errors.push("Site foundation must be stumps, piers, a slab, or skids.");
+    }
+    if (data.site.clearance != null) {
+      const clearance = Number(data.site.clearance);
+      if (!Number.isFinite(clearance) || clearance < 0 || clearance > 3) {
+        errors.push("Site clearance must be from 0 to 3 m.");
+      }
+    }
+  }
   if (data.equipment != null && !Array.isArray(data.equipment)) errors.push("Equipment must be a list.");
   (Array.isArray(data.equipment) ? data.equipment : []).forEach((e, i) => {
     if (!e || typeof e !== "object") {
@@ -41235,6 +41778,7 @@ function serializePlan(state) {
     materials: cloneMaterials(state.materials),
     roof: cloneRoof(state.roof),
     sun: cloneSun(state.sun),
+    ...state.site ? { site: cloneSite(state.site) } : {},
     electrical: {
       fittings: (state.fittings || []).map((f) => ({
         kind: FITTING_KINDS.includes(f.kind) ? f.kind : "point",
@@ -41357,6 +41901,7 @@ function deserializePlan(data) {
     materials: cloneMaterials(data.materials),
     roof: cloneRoof(data.roof),
     sun: cloneSun(data.sun),
+    site: data.site ? cloneSite(data.site) : null,
     fittings,
     cables,
     equipment
@@ -41846,10 +42391,10 @@ function createPlan2D(canvas, getState, actions) {
     if (s.draft?.type === "array") drawEquip(s.draft, cam, true);
     for (const step of s.steps || []) drawSteps(step, cam, false);
     if (s.draft?.type === "steps") drawSteps(s.draft, cam, true);
-    for (const room of s.rooms) {
-      if (room.points.length < 3) continue;
-      polyScreen(room.points, cam);
-      const sel = s.selection?.kind === "room" && s.selection.id === room.id;
+    for (const room2 of s.rooms) {
+      if (room2.points.length < 3) continue;
+      polyScreen(room2.points, cam);
+      const sel = s.selection?.kind === "room" && s.selection.id === room2.id;
       ctx.fillStyle = sel ? "rgba(47,93,80,0.18)" : "rgba(28,25,23,0.045)";
       ctx.fill();
     }
@@ -41938,15 +42483,15 @@ function createPlan2D(canvas, getState, actions) {
         ctx.fillText(fmt(d), mid.x, mid.y - 8);
       }
     }
-    for (const room of s.rooms) {
-      const c = toScreen(room.centroid, cam);
-      const area2 = internalArea(room);
+    for (const room2 of s.rooms) {
+      const c = toScreen(room2.centroid, cam);
+      const area2 = internalArea(room2);
       if (area2 * cam.zoom < 28) continue;
       let minX = Infinity;
       let maxX = -Infinity;
       let minY = Infinity;
       let maxY = -Infinity;
-      for (const p of room.points) {
+      for (const p of room2.points) {
         const q = toScreen(p, cam);
         minX = Math.min(minX, q.x);
         maxX = Math.max(maxX, q.x);
@@ -41958,10 +42503,10 @@ function createPlan2D(canvas, getState, actions) {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.font = "500 13px IBM Plex Sans, sans-serif";
-      const nameW = ctx.measureText(room.name).width;
+      const nameW = ctx.measureText(room2.name).width;
       if (nameW < boxW - 8 && boxH > 28) {
         ctx.fillStyle = COLORS.ink;
-        ctx.fillText(room.name, c.x, c.y - 7);
+        ctx.fillText(room2.name, c.x, c.y - 7);
       }
       ctx.font = "400 11px IBM Plex Mono, ui-monospace, monospace";
       const areaText = fmtArea(area2);
@@ -42241,7 +42786,943 @@ init_geom();
 init_materials();
 init_power();
 init_roof();
+init_site();
 init_sun();
+
+// plans/belli-park-6x9-plan.json
+var belli_park_6x9_plan_default = {
+  app: "neeky-home-designer",
+  version: 2,
+  title: "Belli Park",
+  unit: "m",
+  dimMode: "outside",
+  wallHeight: 2.7,
+  wallThickness: 0.2,
+  pins: [],
+  walls: [
+    {
+      a: [
+        0,
+        0
+      ],
+      b: [
+        3,
+        0
+      ]
+    },
+    {
+      a: [
+        3,
+        0
+      ],
+      b: [
+        5,
+        0
+      ]
+    },
+    {
+      a: [
+        5,
+        0
+      ],
+      b: [
+        9,
+        0
+      ]
+    },
+    {
+      a: [
+        0,
+        3
+      ],
+      b: [
+        3,
+        3
+      ]
+    },
+    {
+      a: [
+        3,
+        3
+      ],
+      b: [
+        5,
+        3
+      ]
+    },
+    {
+      a: [
+        5,
+        3
+      ],
+      b: [
+        9,
+        3
+      ]
+    },
+    {
+      a: [
+        0,
+        6
+      ],
+      b: [
+        9,
+        6
+      ]
+    },
+    {
+      a: [
+        0,
+        0
+      ],
+      b: [
+        0,
+        3
+      ]
+    },
+    {
+      a: [
+        0,
+        3
+      ],
+      b: [
+        0,
+        6
+      ]
+    },
+    {
+      a: [
+        3,
+        0
+      ],
+      b: [
+        3,
+        3
+      ]
+    },
+    {
+      a: [
+        5,
+        0
+      ],
+      b: [
+        5,
+        3
+      ]
+    },
+    {
+      a: [
+        9,
+        0
+      ],
+      b: [
+        9,
+        3
+      ]
+    },
+    {
+      a: [
+        9,
+        3
+      ],
+      b: [
+        9,
+        6
+      ]
+    }
+  ],
+  openings: [
+    {
+      type: "door",
+      wallIndex: 6,
+      t: 0.3888888888888889,
+      width: 2.4,
+      height: 2.1,
+      sill: 0
+    },
+    {
+      type: "window",
+      wallIndex: 6,
+      t: 0.8055555555555556,
+      width: 1.8,
+      height: 1,
+      sill: 1.1
+    },
+    {
+      type: "window",
+      wallIndex: 8,
+      t: 0.5,
+      width: 1.2,
+      height: 1.2,
+      sill: 0.9
+    },
+    {
+      type: "window",
+      wallIndex: 12,
+      t: 0.5,
+      width: 1.2,
+      height: 1.2,
+      sill: 0.9
+    },
+    {
+      type: "door",
+      wallIndex: 3,
+      t: 0.7999999999999999,
+      width: 0.82,
+      height: 2.1,
+      sill: 0
+    },
+    {
+      type: "door",
+      wallIndex: 4,
+      t: 0.5,
+      width: 0.82,
+      height: 2.1,
+      sill: 0
+    },
+    {
+      type: "door",
+      wallIndex: 5,
+      t: 0.1499999999999999,
+      width: 0.82,
+      height: 2.1,
+      sill: 0
+    },
+    {
+      type: "window",
+      wallIndex: 7,
+      t: 0.5,
+      width: 1.2,
+      height: 1.2,
+      sill: 0.9
+    },
+    {
+      type: "window",
+      wallIndex: 0,
+      t: 0.5,
+      width: 1.2,
+      height: 1.2,
+      sill: 0.9
+    },
+    {
+      type: "window",
+      wallIndex: 1,
+      t: 0.5,
+      width: 0.6,
+      height: 0.6,
+      sill: 1.5
+    },
+    {
+      type: "window",
+      wallIndex: 11,
+      t: 0.5,
+      width: 1.2,
+      height: 1.2,
+      sill: 0.9
+    },
+    {
+      type: "window",
+      wallIndex: 2,
+      t: 0.5,
+      width: 1.2,
+      height: 1.2,
+      sill: 0.9
+    }
+  ],
+  rooms: [
+    {
+      name: "Bath + Laundry",
+      labelAt: [
+        4,
+        1.5
+      ]
+    },
+    {
+      name: "Bedroom 2",
+      labelAt: [
+        1.5,
+        1.5
+      ]
+    },
+    {
+      name: "Bedroom 1",
+      labelAt: [
+        7,
+        1.5
+      ]
+    },
+    {
+      name: "Living + Kitchen",
+      labelAt: [
+        4.333333333333333,
+        4
+      ]
+    }
+  ],
+  furniture: [
+    {
+      type: "bed",
+      x: 8.1,
+      z: 1.5,
+      rot: 1.5707963267948966,
+      w: 2,
+      d: 1.6,
+      hidden: false,
+      auto: false,
+      name: "Queen bed",
+      locked: false
+    },
+    {
+      type: "bed",
+      x: 0.7,
+      z: 1.5,
+      rot: 1.5707963267948966,
+      w: 2,
+      d: 1.1,
+      hidden: false,
+      auto: false,
+      name: "Single bed",
+      locked: false
+    },
+    {
+      type: "sofa",
+      x: 1,
+      z: 4.6,
+      rot: 1.5707963267948966,
+      w: 2.2,
+      d: 0.9,
+      hidden: false,
+      auto: false,
+      name: "",
+      locked: false
+    },
+    {
+      type: "table",
+      x: 4.5,
+      z: 4.4,
+      rot: 0,
+      w: 1.4,
+      d: 0.8,
+      hidden: false,
+      auto: false,
+      name: "",
+      locked: false
+    },
+    {
+      type: "bench",
+      x: 7.25,
+      z: 5.55,
+      rot: 0,
+      w: 3,
+      d: 0.6,
+      hidden: false,
+      auto: false,
+      name: "Kitchen bench",
+      locked: false
+    },
+    {
+      type: "robe",
+      x: 5.45,
+      z: 1.5,
+      rot: 1.5707963267948966,
+      w: 1.8,
+      d: 0.6,
+      hidden: false,
+      auto: false,
+      name: "Robe",
+      locked: false
+    },
+    {
+      type: "wc",
+      x: 4.35,
+      z: 0.7,
+      rot: 0,
+      w: 0.4,
+      d: 0.7,
+      hidden: false,
+      auto: false,
+      name: "WC",
+      locked: false
+    }
+  ],
+  decks: [
+    {
+      kind: "deck",
+      name: "North deck",
+      x: -0.1,
+      z: 6.1,
+      w: 9.2,
+      d: 2
+    }
+  ],
+  steps: [
+    {
+      x: 4.5,
+      z: 8.1,
+      rot: 1.5707963267948966,
+      width: 1.2,
+      count: 3,
+      rise: 0.15,
+      going: 0.28
+    }
+  ],
+  stumps: [
+    {
+      x: 0,
+      z: 0,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 1.5,
+      z: 0,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 3,
+      z: 0,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 4.5,
+      z: 0,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 6,
+      z: 0,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 7.5,
+      z: 0,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 9,
+      z: 0,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 0,
+      z: 1.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 1.5,
+      z: 1.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 3,
+      z: 1.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 4.5,
+      z: 1.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 6,
+      z: 1.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 7.5,
+      z: 1.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 9,
+      z: 1.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 0,
+      z: 3,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 1.5,
+      z: 3,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 3,
+      z: 3,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 4.5,
+      z: 3,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 6,
+      z: 3,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 7.5,
+      z: 3,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 9,
+      z: 3,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 0,
+      z: 4.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 1.5,
+      z: 4.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 3,
+      z: 4.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 4.5,
+      z: 4.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 6,
+      z: 4.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 7.5,
+      z: 4.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 9,
+      z: 4.5,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 0,
+      z: 6,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 1.5,
+      z: 6,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 3,
+      z: 6,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 4.5,
+      z: 6,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 6,
+      z: 6,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 7.5,
+      z: 6,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 9,
+      z: 6,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 0,
+      z: 8.1,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 1.5,
+      z: 8.1,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 3,
+      z: 8.1,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 4.5,
+      z: 8.1,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 6,
+      z: 8.1,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 7.5,
+      z: 8.1,
+      size: 0.15,
+      height: 0.45
+    },
+    {
+      x: 9,
+      z: 8.1,
+      size: 0.15,
+      height: 0.45
+    }
+  ]
+};
+
+// js/templates.js
+init_constants();
+init_geom();
+init_roof();
+init_site();
+var BAY = 2.4;
+function room(name, x, z, w, h) {
+  return { name, x, z, w, h };
+}
+function sideWalls(walls, box, side) {
+  if (!box) return [];
+  const eps = 0.02;
+  const out = [];
+  for (const w of walls || []) {
+    const horizontal = Math.abs(w.a[1] - w.b[1]) < eps;
+    const vertical = Math.abs(w.a[0] - w.b[0]) < eps;
+    let on = false;
+    if (side === "south" && horizontal) on = Math.abs(w.a[1] - box.minZ) < eps;
+    if (side === "north" && horizontal) on = Math.abs(w.a[1] - box.maxZ) < eps;
+    if (side === "west" && vertical) on = Math.abs(w.a[0] - box.minX) < eps;
+    if (side === "east" && vertical) on = Math.abs(w.a[0] - box.maxX) < eps;
+    if (on) out.push(w);
+  }
+  return out;
+}
+function hasAccessDoor(plan, side) {
+  const box = bounds(plan?.walls || []);
+  const ids = new Set(sideWalls(plan?.walls, box, side).map((w) => w.id));
+  return (plan?.openings || []).some((o) => o.type === "door" && ids.has(o.wallId));
+}
+function ensureAccessDoor(plan, side) {
+  if (hasAccessDoor(plan, side)) return;
+  const box = bounds(plan.walls || []);
+  let best = null;
+  let bestLen = 0;
+  for (const w of sideWalls(plan.walls, box, side)) {
+    const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    if (len > bestLen) {
+      best = w;
+      bestLen = len;
+    }
+  }
+  if (!best || bestLen < DOOR_W + 0.2) return;
+  plan.openings.push({
+    id: uid("d"),
+    type: "door",
+    wallId: best.id,
+    t: 0.5,
+    width: DOOR_W,
+    height: DOOR_H,
+    sill: 0
+  });
+}
+function skillion(plan, high = "north") {
+  plan.roof = cloneRoof({ shape: "skillion", high });
+  return plan;
+}
+var SIDE_ORDER = ["north", "east", "south", "west"];
+function rotateSide(side, turns) {
+  const i = SIDE_ORDER.indexOf(side);
+  if (i < 0) return side;
+  return SIDE_ORDER[(i + turns) % 4];
+}
+function spin(x, z, turns) {
+  let px2 = x;
+  let pz2 = z;
+  for (let i = 0; i < turns; i++) {
+    const nx = pz2;
+    const nz = -px2;
+    px2 = nx;
+    pz2 = nz;
+  }
+  return [Math.round(px2 * 1e3) / 1e3, Math.round(pz2 * 1e3) / 1e3];
+}
+function spinBox(x, z, w, d, turns) {
+  const corners = [spin(x, z, turns), spin(x + w, z, turns), spin(x + w, z + d, turns), spin(x, z + d, turns)];
+  const xs = corners.map((p) => p[0]);
+  const zs = corners.map((p) => p[1]);
+  const minX = Math.min(...xs);
+  const minZ = Math.min(...zs);
+  return { x: minX, z: minZ, w: Math.max(...xs) - minX, d: Math.max(...zs) - minZ };
+}
+function allPoints(plan) {
+  const pts = [];
+  for (const w of plan.walls || []) pts.push(w.a, w.b);
+  for (const d of plan.decks || []) pts.push([d.x, d.z], [d.x + d.w, d.z + d.d]);
+  for (const s of plan.stumps || []) pts.push([s.x, s.z]);
+  for (const s of plan.steps || []) pts.push([s.x, s.z]);
+  for (const f of plan.furniture || []) pts.push([f.x, f.z]);
+  for (const f of plan.fittings || []) pts.push([f.x, f.z]);
+  for (const e of plan.equipment || []) pts.push([e.x, e.z]);
+  for (const l of plan.labels || []) if (l.at) pts.push(l.at);
+  return pts.filter((p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+}
+function shiftPlan(plan, dx, dz) {
+  const move = (p) => {
+    if (!p) return p;
+    p[0] = Math.round((p[0] + dx) * 1e3) / 1e3;
+    p[1] = Math.round((p[1] + dz) * 1e3) / 1e3;
+    return p;
+  };
+  for (const w of plan.walls || []) {
+    move(w.a);
+    move(w.b);
+  }
+  for (const l of plan.labels || []) if (l.at) move(l.at);
+  for (const f of plan.furniture || []) {
+    f.x += dx;
+    f.z += dz;
+  }
+  for (const d of plan.decks || []) {
+    d.x += dx;
+    d.z += dz;
+  }
+  for (const s of plan.steps || []) {
+    s.x += dx;
+    s.z += dz;
+  }
+  for (const s of plan.stumps || []) {
+    s.x += dx;
+    s.z += dz;
+  }
+  for (const f of plan.fittings || []) {
+    f.x += dx;
+    f.z += dz;
+  }
+  for (const e of plan.equipment || []) {
+    e.x += dx;
+    e.z += dz;
+  }
+  for (const c of plan.cables || []) {
+    move(c.a);
+    move(c.b);
+  }
+  for (const p of plan.pins || []) move(p);
+}
+function orientFrontToFall(plan, fall) {
+  const turns = { north: 0, east: 1, south: 2, west: 3 }[fall] || 0;
+  if (turns) {
+    const ang = -turns * (Math.PI / 2);
+    for (const w of plan.walls || []) {
+      w.a = spin(w.a[0], w.a[1], turns);
+      w.b = spin(w.b[0], w.b[1], turns);
+    }
+    for (const l of plan.labels || []) if (l.at) l.at = spin(l.at[0], l.at[1], turns);
+    for (const f of plan.furniture || []) {
+      const p = spin(f.x, f.z, turns);
+      f.x = p[0];
+      f.z = p[1];
+      f.rot = (f.rot || 0) + ang;
+    }
+    for (const d of plan.decks || []) Object.assign(d, spinBox(d.x, d.z, d.w, d.d, turns));
+    for (const e of plan.equipment || []) Object.assign(e, spinBox(e.x, e.z, e.w, e.d, turns));
+    for (const s of plan.steps || []) {
+      const p = spin(s.x, s.z, turns);
+      s.x = p[0];
+      s.z = p[1];
+      s.rot = (s.rot || 0) + ang;
+    }
+    for (const s of plan.stumps || []) {
+      const p = spin(s.x, s.z, turns);
+      s.x = p[0];
+      s.z = p[1];
+    }
+    for (const f of plan.fittings || []) {
+      const p = spin(f.x, f.z, turns);
+      f.x = p[0];
+      f.z = p[1];
+    }
+    for (const c of plan.cables || []) {
+      if (c.a) c.a = spin(c.a[0], c.a[1], turns);
+      if (c.b) c.b = spin(c.b[0], c.b[1], turns);
+    }
+    for (const p of plan.pins || []) {
+      const n = spin(p[0], p[1], turns);
+      p[0] = n[0];
+      p[1] = n[1];
+    }
+    if (plan.roof) plan.roof = cloneRoof({ ...plan.roof, high: rotateSide(plan.roof.high, turns) });
+  }
+  const pts = allPoints(plan);
+  if (!pts.length) return;
+  const minX = Math.min(...pts.map((p) => p[0]));
+  const minZ = Math.min(...pts.map((p) => p[1]));
+  if (minX || minZ) shiftPlan(plan, -minX, -minZ);
+  for (const d of plan.decks || []) {
+    if (d.name === "North deck") d.name = "Outlook deck";
+  }
+}
+var ENTRY_ROT = { north: Math.PI / 2, south: -Math.PI / 2, east: 0, west: Math.PI };
+var ENTRY_NUDGE = { north: [0, 0.15], south: [0, -0.15], east: [0.15, 0], west: [-0.15, 0] };
+function placeUphillEntry(plan, site) {
+  const uphill = uphillSide(site.fall);
+  ensureAccessDoor(plan, uphill);
+  const box = bounds(plan.walls || []);
+  const walls = sideWalls(plan.walls, box, uphill);
+  let best = null;
+  let bestLen = 0;
+  for (const w of walls) {
+    const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    if (len > bestLen) {
+      best = w;
+      bestLen = len;
+    }
+  }
+  if (!best || !(site.clearance > 0.02)) {
+    plan.steps = [];
+    return;
+  }
+  const nudge = ENTRY_NUDGE[uphill];
+  const step = {
+    id: uid("steps"),
+    x: Math.round(((best.a[0] + best.b[0]) / 2 + nudge[0]) * 1e3) / 1e3,
+    z: Math.round(((best.a[1] + best.b[1]) / 2 + nudge[1]) * 1e3) / 1e3,
+    rot: ENTRY_ROT[uphill],
+    width: 1.2,
+    count: 1,
+    rise: 0.15,
+    going: 0.28
+  };
+  const needed = hasSlope(site) ? treadsToGrade(step, { ...plan, site }) : Math.ceil((site.clearance - 0.02) / step.rise - 1e-9);
+  step.count = Math.max(1, needed);
+  plan.steps = [step];
+}
+function baselinePlan() {
+  return importPlanData(structuredClone(belli_park_6x9_plan_default));
+}
+function mccarrsPlan() {
+  const plan = roomsToPlan(
+    [
+      room("Living", 0, 0, 6, 6),
+      room("Bedroom", 6, 2.5, 4, 3.5),
+      room("Bath", 6, 0, 4, 2.5)
+    ],
+    [["Living", "Bedroom"]]
+  );
+  plan.title = "McCarrs Creek";
+  plan.decks = [
+    { id: uid("deck"), kind: "deck", name: "Cantilever deck", x: 0, z: 4.8, w: 10, d: 2.4 }
+  ];
+  return skillion(plan, "north");
+}
+function castelloPlan() {
+  const plan = roomsToPlan(
+    [
+      room("Lower living", 0, 0, 6, 5),
+      room("Hall", 6, 0, 1.5, 5),
+      room("Upper bedroom", 7.5, 2, 4.5, 3),
+      room("Upper bath", 7.5, 0, 4.5, 2)
+    ],
+    [["Lower living", "Hall"]]
+  );
+  plan.title = "Castello";
+  plan.decks = [{ id: uid("deck"), kind: "deck", name: "Outlook deck", x: 0, z: 3.8, w: 12, d: 2.4 }];
+  return plan;
+}
+function fabshackPlan() {
+  const depth = 50 / (BAY * 4);
+  const names = ["Living", "Kitchen", "Bedroom", "Bath"];
+  const plan = roomsToPlan(
+    names.map((name, i) => room(name, i * BAY, 0, BAY, depth)),
+    [
+      ["Living", "Kitchen"],
+      ["Kitchen", "Bedroom"],
+      ["Bedroom", "Bath"]
+    ]
+  );
+  plan.title = "Fabshack";
+  plan.decks = [{ id: uid("deck"), kind: "deck", name: "Outlook deck", x: 0, z: depth - 1.2, w: BAY * 4, d: 2.4 }];
+  return skillion(plan, "north");
+}
+var TEMPLATES = {
+  baseline: { id: "baseline", name: "Baseline", detail: "Belli Park, 9 m × 6 m", build: baselinePlan },
+  mccarrs: { id: "mccarrs", name: "McCarrs Creek", detail: "60 m² skillion, cantilevered deck", build: mccarrsPlan },
+  castello: { id: "castello", name: "Castello", detail: "60 m² split-level, raked to the fall", build: castelloPlan },
+  fabshack: { id: "fabshack", name: "Fabshack", detail: "50 m², four 2.4 m bays", build: fabshackPlan }
+};
+var TEMPLATE_ORDER = ["baseline", "mccarrs", "castello", "fabshack"];
+function applyWizard(input) {
+  const key = TEMPLATES[input?.template] ? input.template : "baseline";
+  const plan = TEMPLATES[key].build();
+  const site = normalizeSite({
+    grade: input?.grade,
+    fall: input?.fall,
+    clearance: input?.clearance,
+    access: uphillSide(input?.fall),
+    foundation: input?.foundation
+  });
+  site.access = uphillSide(site.fall);
+  orientFrontToFall(plan, site.fall);
+  if (key === "castello") plan.roof = cloneRoof({ ...plan.roof || {}, shape: "skillion", high: uphillSide(site.fall) });
+  plan.site = site;
+  if (!(key === "baseline" && site.foundation === "stumps")) {
+    plan.stumps = postsForFoundation(bounds(plan.walls || []), site);
+  }
+  plan.stumps = stampStumpHeights(plan.stumps || [], site);
+  placeUphillEntry(plan, site);
+  return plan;
+}
+
+// js/panels.js
 var ICONS = {
   select: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4 l14 8 -8 2 -2 8 z"/></svg>`,
   wall: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 18 V6 h4 v12 H4zm6 0 V10 h4 v8 h-4zm6 0 V8 h4 v10 h-4z"/></svg>`,
@@ -42260,7 +43741,6 @@ var ICONS = {
   electrical: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="7"/><path d="M9.2 9.4 v5.2 M14.8 9.4 v5.2"/></svg>`,
   undo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 8 H5 v3"/><path d="M6 10 c2-4 12-4 14 3"/></svg>`,
   redo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M16 8 h3 v3"/><path d="M18 10 c-2-4 -12-4 -14 3"/></svg>`,
-  file: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 4 h7 l5 5 v11 H7z"/><path d="M14 4 v5 h5"/></svg>`,
   furnish: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 13 h14 v6 H5z"/><path d="M7 13 V8 h10 v5"/><path d="M8 19 v2 M16 19 v2"/></svg>`,
   plant: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 20 h6 l-1.1-6 H10.1z"/><path d="M12 14 c0-6 4-8 4-8 s0 5-4 8"/><path d="M12 14 c0-6 -4-8 -4-8 s0 5 4 8"/><path d="M12 14 c-1.5-5 2-8 2-8"/></svg>`,
   sofa: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="11" width="16" height="6" rx="1.4"/><path d="M6 11 V8 h12 v3"/><path d="M7 17 v2 M17 17 v2"/></svg>`,
@@ -42286,6 +43766,9 @@ function shellHtml() {
           <span class="tagline">...a plant in every corner</span>
         </div>
       </div>
+      <nav class="menubar" aria-label="Application">
+        <button type="button" class="menu-btn" id="file-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="file-menu">File</button>
+      </nav>
       <div class="cluster tools-cluster">
         <div class="group">
           ${toolBtn("select", "Select", ICONS.select)}
@@ -42317,7 +43800,6 @@ function shellHtml() {
         <div class="group">
           <button type="button" class="tool" id="undo-btn" title="Undo">${ICONS.undo}</button>
           <button type="button" class="tool" id="redo-btn" title="Redo">${ICONS.redo}</button>
-          <button type="button" class="tool" id="file-btn" title="File">${ICONS.file}</button>
         </div>
       </div>
     </header>
@@ -42337,7 +43819,24 @@ function shellHtml() {
     <div id="toast" class="toast" hidden></div>
     <div id="inspector" class="inspector" hidden></div>
     <div id="ctx-menu" class="ctx-menu" hidden role="menu"></div>
+    <div id="file-menu" class="file-menu" role="menu" aria-labelledby="file-btn" hidden>
+      <button type="button" role="menuitem" data-f="new">New</button>
+      <button type="button" role="menuitem" data-f="open">Load</button>
+      <button type="button" role="menuitem" data-f="save">Save</button>
+      <button type="button" role="menuitem" data-f="wizard">Setup wizard</button>
+      <div class="file-sep" role="separator"></div>
+      <button type="button" role="menuitem" data-f="glb">Download .glb</button>
+      <p class="file-label">Sheet</p>
+      <button type="button" role="menuitem" data-f="svg" data-scale="50">Plan SVG 1:50</button>
+      <button type="button" role="menuitem" data-f="svg" data-scale="100">Plan SVG 1:100</button>
+      <button type="button" role="menuitem" data-f="pdf" data-scale="50">Plan PDF 1:50</button>
+      <button type="button" role="menuitem" data-f="pdf" data-scale="100">Plan PDF 1:100</button>
+      <button type="button" role="menuitem" data-f="dxf">DXF</button>
+      <div class="file-sep" role="separator"></div>
+      <button type="button" role="menuitem" data-f="stumps">Stump grid under house</button>
+    </div>
     <div id="popover" class="popover" hidden></div>
+    <div id="setup-wizard" class="setup-wizard" role="dialog" aria-modal="true" aria-labelledby="setup-title" hidden></div>
     <input id="file-in" type="file" accept="application/json,.json" hidden />
   </div>`;
 }
@@ -42504,6 +44003,13 @@ function solarFormHtml(power, resultHtml) {
 function warningsBlock(warnings) {
   return (warnings || []).map((w) => `<p class="fit-warn">${escapeHtml(w.text)}</p>`).join("");
 }
+function footingParagraphs(footings) {
+  if (!footings) return "";
+  if (footings.foundation === "slab") return "<p>Slab</p>";
+  const name = footingName(footings.foundation);
+  const rows = footings.lines.map((line) => `<p>${line.count} × ${formatNum(line.height)} m ${name.toLowerCase()}</p>`).join("");
+  return `<p>${name} ${footings.count}</p>${rows}<p>${name} height ${formatNum(footings.metres)} m</p>`;
+}
 function materialsResultHtml(result, warnings) {
   const cuts = (result.cuts || []).map((cut) => `<p>${escapeHtml(cutLabel(cut))}</p>`).join("");
   const cutBlock = cuts ? `<p>Cut list</p>${cuts}` : "";
@@ -42512,6 +44018,7 @@ function materialsResultHtml(result, warnings) {
     <p>Lining ${formatNum(result.liningArea)} m² · ${result.liningSheets} sheets</p>
     <p>Cladding ${formatNum(result.claddingOrder)} m²</p>
     <p>Floor ${formatNum(result.floorArea)} m² · ${result.floorSheets} sheets</p>
+    ${footingParagraphs(result.footings)}
     ${cutBlock}
     ${result.roof ? roofOrderParagraphs(result.roof) : ""}
     <p class="solar-note">${escapeHtml(MATERIALS_NOTE)}</p>
@@ -42598,13 +44105,13 @@ function roofChip(attr, value, label, on) {
 }
 function roofFormHtml(roof, resultHtml) {
   const r = roof || defaultRoof();
-  const skillion = r.shape !== "gable";
+  const skillion2 = r.shape !== "gable";
   const highs = ["north", "south", "east", "west"].map((side) => roofChip("high", side, side[0].toUpperCase() + side.slice(1), r.high === side)).join("");
   return `<form class="pop-form" id="roof-form" autocomplete="off">
     <p class="pop-title">Roof</p>
     <div class="chips">
-      ${roofChip("shape", "skillion", "Skillion", skillion)}
-      ${roofChip("shape", "gable", "Gable", !skillion)}
+      ${roofChip("shape", "skillion", "Skillion", skillion2)}
+      ${roofChip("shape", "gable", "Gable", !skillion2)}
     </div>
     <div class="solar-grid">
       ${solarInput("pitch", "Pitch °", formatNum(r.pitch, r.pitch % 1 ? 1 : 0), true)}
@@ -42612,7 +44119,7 @@ function roofFormHtml(roof, resultHtml) {
       ${solarInput("gableMm", "Gable mm", String(Math.round(r.gable * 1e3)))}
       ${solarInput("rainfall", "Rain mm/year", formatNum(r.rainfall, 0), true)}
     </div>
-    <div id="roof-high"${skillion ? "" : " hidden"}>
+    <div id="roof-high"${skillion2 ? "" : " hidden"}>
       <p class="solar-note">High side. The plane faces the opposite way.</p>
       <div class="chips">${highs}</div>
     </div>
@@ -42647,6 +44154,51 @@ function sunFormHtml(sun, resultHtml) {
     </div>
     <p class="solar-note">Default is Belli Park QLD. Latitude and longitude are degrees. The time is the clock at the UTC offset. Brisbane is +10.</p>
     <div id="sun-result" class="solar-result">${resultHtml || ""}</div>
+  </form>`;
+}
+function wizardChip(group, id, label, on) {
+  return `<button type="button" class="chip${on ? " active" : ""}" data-${group}="${id}">${label}</button>`;
+}
+function wizardHtml(site) {
+  const s = normalizeSite(site);
+  const entry = uphillSide(s.fall);
+  const grade = Math.round(s.grade);
+  const side = (group, value) => ["north", "south", "east", "west"].map((id) => wizardChip(group, id, id[0].toUpperCase() + id.slice(1), value === id)).join("");
+  const foundations = [
+    ["stumps", "Stumps"],
+    ["piers", "Piers"],
+    ["slab", "Slab"],
+    ["skids", "Skids"]
+  ].map(([id, label]) => wizardChip("foundation", id, label, s.foundation === id)).join("");
+  const cards = TEMPLATE_ORDER.map((id) => {
+    const template = TEMPLATES[id];
+    const on = id === "baseline";
+    return `<button type="button" class="wizard-card${on ? " active" : ""}" data-template="${template.id}"><strong>${escapeHtml(template.name)}</strong><span>${escapeHtml(template.detail)}</span></button>`;
+  }).join("");
+  return `<form class="setup-card" id="setup-form" autocomplete="off">
+    <h2 id="setup-title">Setup Wizard</h2>
+    <p class="wizard-lede">Describe the site and pick a starting design. Start replaces the plan on screen. Skip leaves it.</p>
+    <label class="wizard-grade">Slope grade
+      <input name="grade" type="range" min="0" max="25" step="1" value="${grade}" />
+      <output id="setup-grade">${grade}°</output>
+    </label>
+    <p class="wizard-label">Fall direction</p>
+    <div class="chips">${side("fall", s.fall)}</div>
+    <label class="wizard-clear">Minimum clearance under the floor
+      <input name="clearance" inputmode="decimal" autocomplete="off" value="${escapeHtml(formatNum(s.clearance))}" />
+      <span>m</span>
+    </label>
+    <p class="wizard-label">Entry (uphill)</p>
+    <div class="chips">${side("access", entry)}</div>
+    <p class="wizard-note">The front and deck face downhill. The entry is uphill, so the steps stay short.</p>
+    <p class="wizard-label">Foundation</p>
+    <div class="chips">${foundations}</div>
+    <p class="wizard-label">Starting design</p>
+    <div class="wizard-cards">${cards}</div>
+    <div class="wizard-actions">
+      <button type="button" data-setup="skip">Skip</button>
+      <button type="submit" data-setup="start">Start</button>
+    </div>
   </form>`;
 }
 function materialsFormHtml(materials, resultHtml) {
@@ -42765,14 +44317,15 @@ function kickerFor(sel, obj) {
   const type = obj.type === "tank" ? "Blue-tongue" : FURN[obj.type]?.label || furnLabel(obj);
   return obj.locked ? `${type} · Locked` : type;
 }
-function roomAreaText(room) {
-  return fmtArea(internalArea(room));
+function roomAreaText(room2) {
+  return fmtArea(internalArea(room2));
 }
 
 // js/app.js
 init_materials();
 init_power();
 init_roof();
+init_site();
 init_sun();
 
 // js/store.js
@@ -42782,6 +44335,7 @@ init_furniture();
 init_materials();
 init_power();
 init_roof();
+init_site();
 init_sun();
 function createState() {
   return {
@@ -42800,6 +44354,7 @@ function createState() {
     materials: defaultMaterials(),
     roof: defaultRoof(),
     sun: defaultSun(),
+    site: null,
     title: "",
     dimMode: "centreline",
     tool: "wall",
@@ -42840,6 +44395,7 @@ function snapshot(state) {
     materials: cloneMaterials(state.materials),
     roof: cloneRoof(state.roof),
     sun: cloneSun(state.sun),
+    site: cloneSite(state.site),
     title: state.title || ""
   };
 }
@@ -42859,6 +44415,7 @@ function applySnapshot(state, s) {
   state.materials = cloneMaterials(s.materials);
   state.roof = cloneRoof(s.roof);
   state.sun = cloneSun(s.sun);
+  state.site = cloneSite(s.site);
   state.title = s.title || "";
 }
 function checkpoint(state) {
@@ -42958,6 +44515,7 @@ function mount(root) {
     state.pins = norm.pins;
     state.rooms = norm.rooms;
     state.labels = norm.labels;
+    if (state.site) state.stumps = stampStumpHeights(state.stumps, state.site);
     persist.release();
     persist.persist();
     render();
@@ -43034,6 +44592,7 @@ function mount(root) {
     state.materials = cloneMaterials(plan.materials);
     state.roof = cloneRoof(plan.roof);
     state.sun = cloneSun(plan.sun);
+    state.site = plan.site ? cloneSite(plan.site) : null;
     state.fittings = (plan.fittings || []).map((f) => ({ ...f }));
     state.cables = (plan.cables || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b] }));
     state.title = plan.title || "";
@@ -43054,6 +44613,55 @@ function mount(root) {
     requestAnimationFrame(() => {
       plan2d.fit();
       view3d?.fit(state);
+    });
+    hideWizard();
+  }
+  function hideWizard() {
+    const el = $("#setup-wizard");
+    if (el) el.hidden = true;
+  }
+  function openWizard() {
+    const el = $("#setup-wizard");
+    el.innerHTML = wizardHtml(state.site);
+    el.hidden = false;
+    const form = el.querySelector("#setup-form");
+    const grade = form.elements.grade;
+    const out = form.querySelector("#setup-grade");
+    grade.addEventListener("input", () => {
+      out.textContent = `${Math.round(Number(grade.value))}°`;
+    });
+    form.querySelectorAll("[data-fall], [data-access], [data-foundation], [data-template]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.fall ? "fall" : btn.dataset.access ? "access" : btn.dataset.foundation ? "foundation" : "template";
+        form.querySelectorAll(`[data-${key}]`).forEach((other) => other.classList.toggle("active", other === btn));
+        const opposite = { north: "south", south: "north", east: "west", west: "east" };
+        if (key === "fall") {
+          const up = uphillSide(btn.dataset.fall);
+          form.querySelectorAll("[data-access]").forEach((other) => other.classList.toggle("active", other.dataset.access === up));
+        } else if (key === "access") {
+          const down = opposite[btn.dataset.access];
+          form.querySelectorAll("[data-fall]").forEach((other) => other.classList.toggle("active", other.dataset.fall === down));
+        }
+      });
+    });
+    form.querySelector("[data-setup=skip]").addEventListener("click", () => {
+      hideWizard();
+      saveNow();
+    });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const clearance = Number(String(form.elements.clearance.value).trim().replace(/,/g, "."));
+      loadPlan(
+        applyWizard({
+          grade: Number(grade.value),
+          clearance,
+          fall: form.querySelector("[data-fall].active")?.dataset.fall,
+          access: form.querySelector("[data-access].active")?.dataset.access,
+          foundation: form.querySelector("[data-foundation].active")?.dataset.foundation,
+          template: form.querySelector("[data-template].active")?.dataset.template
+        }),
+        true
+      );
     });
   }
   const actions = {
@@ -43153,8 +44761,8 @@ function mount(root) {
         return;
       }
       if (state.tool === "room") {
-        const room = state.rooms.find((r) => pointInPoly(world, r.points));
-        if (room) namePopover(room, screen);
+        const room2 = state.rooms.find((r) => pointInPoly(world, r.points));
+        if (room2) namePopover(room2, screen);
         return;
       }
       if (state.tool === "delete") {
@@ -43629,6 +45237,7 @@ function mount(root) {
     syncTools();
   }
   function showPop(anchor, html, width = 320) {
+    closeFileMenu();
     hideMenu();
     delete pop.dataset.userPos;
     pop.innerHTML = popoverChrome(html);
@@ -43652,11 +45261,11 @@ function mount(root) {
       pop.style.top = `${top}px`;
     });
   }
-  function namePopover(room) {
+  function namePopover(room2) {
     showPop(
       $('[data-tool="room"]'),
       `<form class="pop-form" id="name-form">
-      <label>Room name<input name="n" value="${escapeHtml(room.name)}" maxlength="32" /></label>
+      <label>Room name<input name="n" value="${escapeHtml(room2.name)}" maxlength="32" /></label>
       <div class="chips">${["Living", "Kitchen", "Dining", "Bedroom", "Bath", "Hall", "Laundry"].map((n) => `<button type="button" class="chip" data-n="${n}">${n}</button>`).join("")}</div>
       <button type="submit" class="primary">Label</button>
     </form>`
@@ -43667,7 +45276,7 @@ function mount(root) {
     pop.querySelectorAll("[data-n]").forEach(
       (b) => b.addEventListener("click", () => {
         checkpoint(state);
-        room.name = b.dataset.n;
+        room2.name = b.dataset.n;
         state.labels = labelsFromRooms(state.rooms);
         hidePop();
         commit();
@@ -43676,7 +45285,7 @@ function mount(root) {
     pop.querySelector("#name-form").addEventListener("submit", (e) => {
       e.preventDefault();
       checkpoint(state);
-      room.name = input.value.trim() || "Room";
+      room2.name = input.value.trim() || "Room";
       state.labels = labelsFromRooms(state.rooms);
       hidePop();
       commit();
@@ -44078,60 +45687,67 @@ function mount(root) {
     if (!Number.isFinite(n)) return prev;
     return clamp(n, 0, 100) / 100;
   }
-  function filePopover(anchor) {
-    showPop(
-      anchor,
-      `<div class="pop-form">
-        <p class="pop-title">Plan file</p>
-        <button type="button" data-f="new">New</button>
-        <button type="button" data-f="open">Open JSON</button>
-        <button type="button" data-f="save">Save JSON</button>
-        <button type="button" data-f="glb">Download .glb</button>
-        <p class="pop-title">Sheet</p>
-        <button type="button" data-f="svg" data-scale="50">Plan SVG 1:50</button>
-        <button type="button" data-f="svg" data-scale="100">Plan SVG 1:100</button>
-        <button type="button" data-f="pdf" data-scale="50">Plan PDF 1:50</button>
-        <button type="button" data-f="pdf" data-scale="100">Plan PDF 1:100</button>
-        <button type="button" data-f="dxf">DXF</button>
-        <p class="pop-title">Site</p>
-        <button type="button" data-f="stumps">Stump grid under house</button>
-      </div>`,
-      280
-    );
-    pop.querySelector("[data-f=new]").onclick = () => {
-      loadPlan({ walls: [], openings: [], labels: [], furniture: [], decks: [], steps: [], stumps: [] }, true);
-      hidePop();
-    };
-    pop.querySelector("[data-f=open]").onclick = () => {
-      $("#file-in").click();
-      hidePop();
-    };
-    pop.querySelector("[data-f=save]").onclick = () => {
-      downloadText("neeky-plan.json", JSON.stringify(serializePlan(state), null, 2), "application/json");
-      hidePop();
-    };
-    pop.querySelector("[data-f=glb]").onclick = async () => {
-      try {
-        const bin = await houseGlb(state);
-        downloadBlob("neeky-house.glb", new Blob([bin], { type: "model/gltf-binary" }));
-        hidePop();
-      } catch {
-        showError("The 3D model could not be exported.");
-      }
-    };
-    pop.querySelectorAll("[data-f=svg], [data-f=pdf], [data-f=dxf]").forEach((btn) => {
-      btn.onclick = () => {
-        const kind = btn.dataset.f;
-        const file = exportSheet(state, kind === "dxf" ? "dxf" : kind, Number(btn.dataset.scale || 50));
-        downloadBlob(file.name, file.blob);
-        hidePop();
-      };
-    });
-    pop.querySelector("[data-f=stumps]").onclick = () => {
-      commands.edit(() => commands.fillStumps());
-      hidePop();
-    };
+  const fileMenu = $("#file-menu");
+  const fileBtn = $("#file-btn");
+  function closeFileMenu(restoreFocus = false) {
+    if (!fileMenu || fileMenu.hidden) return;
+    fileMenu.hidden = true;
+    fileBtn.setAttribute("aria-expanded", "false");
+    if (restoreFocus) fileBtn.focus();
   }
+  function openFileMenu() {
+    hidePop();
+    hideMenu();
+    fileMenu.hidden = false;
+    fileBtn.setAttribute("aria-expanded", "true");
+    const r = fileBtn.getBoundingClientRect();
+    const width = fileMenu.offsetWidth || 220;
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+    fileMenu.style.left = `${left}px`;
+    fileMenu.style.top = `${r.bottom + 6}px`;
+    fileMenu.querySelector("[role=menuitem]")?.focus();
+  }
+  function toggleFileMenu() {
+    if (fileMenu.hidden) openFileMenu();
+    else closeFileMenu();
+  }
+  fileMenu.querySelector("[data-f=new]").onclick = () => {
+    closeFileMenu();
+    loadPlan({ walls: [], openings: [], labels: [], furniture: [], decks: [], steps: [], stumps: [] }, true);
+  };
+  fileMenu.querySelector("[data-f=wizard]").onclick = () => {
+    closeFileMenu();
+    openWizard();
+  };
+  fileMenu.querySelector("[data-f=open]").onclick = () => {
+    closeFileMenu();
+    $("#file-in").click();
+  };
+  fileMenu.querySelector("[data-f=save]").onclick = () => {
+    closeFileMenu();
+    downloadText("neeky-plan.json", JSON.stringify(serializePlan(state), null, 2), "application/json");
+  };
+  fileMenu.querySelector("[data-f=glb]").onclick = async () => {
+    closeFileMenu();
+    try {
+      const bin = await houseGlb(state);
+      downloadBlob("neeky-house.glb", new Blob([bin], { type: "model/gltf-binary" }));
+    } catch {
+      showError("The 3D model could not be exported.");
+    }
+  };
+  fileMenu.querySelectorAll("[data-f=svg], [data-f=pdf], [data-f=dxf]").forEach((btn) => {
+    btn.onclick = () => {
+      closeFileMenu();
+      const kind = btn.dataset.f;
+      const file = exportSheet(state, kind === "dxf" ? "dxf" : kind, Number(btn.dataset.scale || 50));
+      downloadBlob(file.name, file.blob);
+    };
+  });
+  fileMenu.querySelector("[data-f=stumps]").onclick = () => {
+    closeFileMenu();
+    commands.edit(() => commands.fillStumps());
+  };
   function fmtNum(n) {
     if (!Number.isFinite(n)) return "";
     return (Math.round(n * 100) / 100).toFixed(2);
@@ -44538,7 +46154,7 @@ function mount(root) {
       for (const f of state.furniture) if (f.type === "plant") f.hidden = visible;
       commit();
     }
-    if (e.target.closest("#file-btn")) filePopover(e.target.closest("#file-btn"));
+    if (e.target.closest("#file-btn")) toggleFileMenu();
     if (e.target.closest("#undo-btn")) undo();
     if (e.target.closest("#redo-btn")) redo();
   });
@@ -44622,6 +46238,44 @@ function mount(root) {
     return !!el.closest("input, textarea, select, [contenteditable='true']");
   }
   function onKey(e) {
+    if (fileMenu && !fileMenu.hidden) {
+      if (e.type !== "keydown") return;
+      const items = [...fileMenu.querySelectorAll("[role=menuitem]")];
+      const index = items.indexOf(document.activeElement);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeFileMenu(true);
+        return;
+      }
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        items[(index + 1) % items.length]?.focus();
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        items[index <= 0 ? items.length - 1 : index - 1]?.focus();
+        return;
+      }
+      if (e.key === "Home") {
+        e.preventDefault();
+        items[0]?.focus();
+        return;
+      }
+      if (e.key === "End") {
+        e.preventDefault();
+        items.at(-1)?.focus();
+        return;
+      }
+    }
+    if (!$("#setup-wizard").hidden) {
+      if (e.type === "keydown" && e.key === "Escape") {
+        e.preventDefault();
+        hideWizard();
+        saveNow();
+      }
+      return;
+    }
     const typing = isTypingTarget(e.target);
     const popOpen = !pop.hidden;
     if (typing || popOpen && e.key !== "Escape") {
@@ -44718,6 +46372,7 @@ function mount(root) {
     if (map[e.key.toLowerCase()] && !e.metaKey && !e.ctrlKey) setTool(map[e.key.toLowerCase()]);
   }
   document.addEventListener("pointerdown", (e) => {
+    if (fileMenu && !fileMenu.hidden && !fileMenu.contains(e.target) && !e.target.closest("#file-btn")) closeFileMenu();
     if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #roof-btn, #sun-btn, #electrical-btn, #file-btn, [data-tool=room]")) hidePop();
     const menu = $("#ctx-menu");
     if (menu && !menu.hidden && !menu.contains(e.target) && !e.target.closest("#insp-more")) hideMenu();
@@ -44738,6 +46393,7 @@ function mount(root) {
   if (startupError) keepUnreadableAutosave(rawSaved);
   if (saved?.walls?.length) loadPlan(saved, false);
   else loadPlan(familyPlan(), false, { hold: !!startupError });
+  if (!saved?.walls?.length && !startupError) openWizard();
   if (startupError) {
     showError(
       `Could not open the plan saved in this browser (${startupError}). That copy is kept under ${STORAGE_BACKUP_KEY} and will not be replaced until you edit or open another file.`,

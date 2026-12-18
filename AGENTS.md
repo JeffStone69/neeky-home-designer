@@ -48,6 +48,8 @@ Later plumbing, elevations, and site layers should be new keys on the plan, with
 
 `sun`: `{date, time, lat, lon, tz}`. `date` is `YYYY-MM-DD`. `time` is `HH:MM` on the clock at `tz` hours from UTC. `lat` and `lon` are degrees. A missing sun migrates to 21 June 2026 at 15:00 at Belli Park QLD (latitude -26.4811, longitude 152.8710, UTC+10). Azimuth is degrees clockwise from north. The plan shadow is the outside walls and roof dropped onto flat ground.
 
+`site`: `{grade, fall, clearance, access, foundation}`. Optional on schema 7. A missing `site` loads as a flat plan and leaves stump heights as saved. `grade` is degrees from 0 to 25. `fall` and `access` are `north`, `south`, `east`, or `west`. `clearance` is metres under the floor at the uphill side, default 0.45. `foundation` is `stumps`, `piers`, `slab`, or `skids`. North is +Z. Ground falls in `fall`. Stump height is clearance plus the downhill distance times tan(grade). The 3D ground plane and the floor grid use that same plane. A wizard plan turns its front and outlook deck to face `fall`. The entry, and any steps, sit on the uphill side and are only long enough to meet the clearance there. A slab has no posts. Those heights are planning figures and are not increased by materials wastage.
+
 `power` stays on schema 7. Optional sizing fields default when they are missing, so an older file keeps annual sizing: `sunBasis` is `annual` (use `peakSunHours`, default 4.8) or `low` (use `lowSunHours`, default 3.0 for June at Belli Park). `hourlyKw` is 24 kilowatt values for hours 0–23. An appliance may include `start` (an hour from 0 to 23). `preset` is `belli` for the expired Belli Park quote reference, or empty. A newer `version` is still rejected.
 
 Walls are centreline segments `{a:[x,z], b:[x,z]}`. Openings point at a wall by `wallIndex` and a centre parameter `t`. Rooms are labels (`name`, `labelAt`), not geometry. Furniture types are `plant`, `sofa`, `bed`, `table`, `bench`, `robe`, `wc`, `tank`. Each piece stores `w`, `d`, and `h` in metres. A missing `h` uses the type default. It stays on schema 7.
@@ -55,7 +57,7 @@ Walls are centreline segments `{a:[x,z], b:[x,z]}`. Openings point at a wall by 
 v1.3 layers, all optional:
 
 - `decks`: axis-aligned rectangles `{kind: "deck"|"veranda", name, x, z, w, d}`. Origin is the minimum corner after normalising.
-- `steps`: `{x, z, rot, width, count, rise, going}`. `rot` is the run direction, radians, 0 = +X, π/2 = +Z (north).
+- `steps`: `{x, z, rot, width, count, rise, going}`. `rot` is the run direction, radians, 0 = +X, π/2 = +Z (north). On a slope the 3D flight keeps that rise and going and adds treads until the last one meets the ground. The saved count stays. A flat site or a missing site draws the saved count.
 - `stumps`: `{x, z, size, height}` posts. A 1.5 m grid on the wall centreline is the usual tiny-home footing.
 - `dimMode`: `centreline`, `inside`, or `outside`.
 - `title`: sheet title.
@@ -63,6 +65,8 @@ v1.3 layers, all optional:
 **North is +Z**, which is up on the plan. Wall thickness is 0.20 m and wall height is 2.70 m (`js/constants.js`). Overall dimensions in `outside` mode are the centreline bounding box expanded by half the thickness on every side. Gross floor area is the area inside the outside face of the external walls. Room labels are the area inside the inside faces.
 
 `localStorage` key `neeky-home-designer-v2` is the storage slot, not the schema version. Keep the key so existing browsers still open. A value that fails validation is copied to `neeky-home-designer-v2-unreadable` and left in place until the user edits or opens a file. Do not write the Family preset over it on startup.
+
+A first launch with no saved plan opens the Setup Wizard. Skip leaves the Family plan and saves it. **File → Setup wizard** opens it again. An unreadable autosave does not show the wizard and is not overwritten.
 
 Sheet export keeps the scale the user picked (1:50 or 1:100). The page is A3 when the drawing fits, and larger at that same scale when it does not. Do not shrink the drawing and relabel the scale.
 

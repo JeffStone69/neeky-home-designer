@@ -13,6 +13,7 @@ import { cloneMaterials, defaultMaterials } from "./materials.js";
 import { EQUIP_KINDS, MOUNTS, cleanEquipment, clonePower, defaultPower } from "./power.js";
 import { FITTING_KINDS } from "./electrical.js";
 import { ROOF_HIGHS, ROOF_SHAPES, cloneRoof, defaultRoof } from "./roof.js";
+import { SITE_FALLS, SITE_FOUNDATIONS, SITE_GRADE_MAX, cloneSite } from "./site.js";
 import { canonicalTime, cloneSun, defaultSun, sunDateOk } from "./sun.js";
 
 export class PlanError extends Error {
@@ -288,6 +289,31 @@ export function validatePlan(data) {
       }
     }
   }
+  if (data.site != null && (typeof data.site !== "object" || Array.isArray(data.site))) {
+    errors.push("Site must be an object.");
+  } else if (data.site) {
+    if (data.site.grade != null) {
+      const grade = Number(data.site.grade);
+      if (!Number.isFinite(grade) || grade < 0 || grade > SITE_GRADE_MAX) {
+        errors.push(`Site grade must be from 0 to ${SITE_GRADE_MAX} degrees.`);
+      }
+    }
+    if (data.site.fall != null && !SITE_FALLS.includes(data.site.fall)) {
+      errors.push("Site fall must be north, south, east, or west.");
+    }
+    if (data.site.access != null && !SITE_FALLS.includes(data.site.access)) {
+      errors.push("Site access must be north, south, east, or west.");
+    }
+    if (data.site.foundation != null && !SITE_FOUNDATIONS.includes(data.site.foundation)) {
+      errors.push("Site foundation must be stumps, piers, a slab, or skids.");
+    }
+    if (data.site.clearance != null) {
+      const clearance = Number(data.site.clearance);
+      if (!Number.isFinite(clearance) || clearance < 0 || clearance > 3) {
+        errors.push("Site clearance must be from 0 to 3 m.");
+      }
+    }
+  }
   if (data.equipment != null && !Array.isArray(data.equipment)) errors.push("Equipment must be a list.");
   (Array.isArray(data.equipment) ? data.equipment : []).forEach((e, i) => {
     if (!e || typeof e !== "object") {
@@ -373,6 +399,7 @@ export function serializePlan(state) {
     materials: cloneMaterials(state.materials),
     roof: cloneRoof(state.roof),
     sun: cloneSun(state.sun),
+    ...(state.site ? { site: cloneSite(state.site) } : {}),
     electrical: {
       fittings: (state.fittings || []).map((f) => ({
         kind: FITTING_KINDS.includes(f.kind) ? f.kind : "point",
@@ -496,6 +523,7 @@ export function deserializePlan(data) {
     materials: cloneMaterials(data.materials),
     roof: cloneRoof(data.roof),
     sun: cloneSun(data.sun),
+    site: data.site ? cloneSite(data.site) : null,
     fittings,
     cables,
     equipment,
