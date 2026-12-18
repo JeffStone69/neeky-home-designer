@@ -59,6 +59,7 @@ export function createCommands(state, api) {
       rot: ghost.rot || 0,
       w: ghost.w || spec?.w || 0.45,
       d: ghost.d || spec?.d || 0.45,
+      h: ghost.h ?? spec?.h ?? 0.8,
       auto: false,
       hidden: false,
     });
@@ -373,6 +374,7 @@ export function createCommands(state, api) {
       f.rot = s.rot;
       f.w = s.w;
       f.d = s.d;
+      f.h = FURN.tank.h;
       f.auto = false;
       return true;
     }
@@ -380,6 +382,7 @@ export function createCommands(state, api) {
     f.type = type;
     f.w = spec.w;
     f.d = spec.d;
+    f.h = spec.h;
     f.auto = false;
     if (type === "plant") f.rot = 0;
     return true;
@@ -499,6 +502,7 @@ export function createCommands(state, api) {
         if (!spec) return false;
         f.w = spec.w;
         f.d = spec.d;
+        f.h = spec.h;
       } else if (act === "lock") f.locked = !f.locked;
       else if (act === "hide") {
         f.hidden = true;

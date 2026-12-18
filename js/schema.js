@@ -7,6 +7,7 @@ import {
   WALL_HEIGHT,
   WALL_THICK,
 } from "./constants.js";
+import { FURN } from "./furniture.js";
 import { uid } from "./geom.js";
 import { cloneMaterials, defaultMaterials } from "./materials.js";
 import { EQUIP_KINDS, MOUNTS, cleanEquipment, clonePower, defaultPower } from "./power.js";
@@ -167,7 +168,7 @@ export function validatePlan(data) {
     if (!Number.isFinite(Number(f.x)) || !Number.isFinite(Number(f.z))) {
       errors.push(`Furniture ${i + 1} has a coordinate that is not a finite number.`);
     }
-    for (const key of ["rot", "w", "d"]) {
+    for (const key of ["rot", "w", "d", "h"]) {
       if (f[key] != null && !Number.isFinite(Number(f[key]))) {
         errors.push(`Furniture ${i + 1} has a ${key} that is not a finite number.`);
       }
@@ -339,6 +340,7 @@ export function serializePlan(state) {
       rot: f.rot || 0,
       w: f.w,
       d: f.d,
+      h: Number.isFinite(Number(f.h)) ? Number(f.h) : (FURN[f.type]?.h ?? 0.8),
       hidden: !!f.hidden,
       auto: !!f.auto,
       name: f.name || "",
@@ -430,6 +432,7 @@ export function deserializePlan(data) {
     rot: finiteNum(f.rot, 0),
     w: finiteNum(f.w, 0.45),
     d: finiteNum(f.d, 0.45),
+    h: finiteNum(f.h, FURN[String(f.type || "plant")]?.h ?? 0.8),
     hidden: !!f.hidden,
     auto: !!f.auto,
     name: f.name ? String(f.name) : "",

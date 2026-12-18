@@ -7,6 +7,24 @@ import { buildHouse, stumpDrop } from "./house3d.js";
 import { roofModel } from "./roof.js";
 import { sunPosition } from "./sun.js";
 
+export const CLICK_PX = 5;
+
+export function pointerDragged(dx, dy, limit = CLICK_PX) {
+  return Math.hypot(dx, dy) > limit;
+}
+
+export function orbitLimits() {
+  return {
+    minDistance: 0.6,
+    maxDistance: 80,
+    minPolarAngle: 0.02,
+    maxPolarAngle: Math.PI * 0.56,
+    enableRotate: true,
+    enablePan: true,
+    screenSpacePanning: true,
+  };
+}
+
 export function createView3D(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
   renderer.setClearColor(COLORS.paper, 1);
@@ -22,12 +40,16 @@ export function createView3D(canvas) {
   camera.position.set(12, 14, 16);
 
   const controls = new OrbitControls(camera, canvas);
+  const limits = orbitLimits();
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
-  controls.minPolarAngle = 0.08;
-  controls.maxPolarAngle = Math.PI / 2 - 0.04;
-  controls.minDistance = 4;
-  controls.maxDistance = 80;
+  controls.minPolarAngle = limits.minPolarAngle;
+  controls.maxPolarAngle = limits.maxPolarAngle;
+  controls.minDistance = limits.minDistance;
+  controls.maxDistance = limits.maxDistance;
+  controls.enableRotate = limits.enableRotate;
+  controls.enablePan = limits.enablePan;
+  controls.screenSpacePanning = limits.screenSpacePanning;
   controls.target.set(6, 0, 6);
 
   const hemi = new THREE.HemisphereLight(0xf2f5f8, 0xc9c0b0, 0.85);
@@ -65,6 +87,7 @@ export function createView3D(canvas) {
   let onFurnClick = null;
   let onEquipClick = null;
   let onContext = null;
+  let onEmptyClick = null;
   let selectedRoomId = null;
   let raf = 0;
   let running = true;
@@ -202,6 +225,10 @@ export function createView3D(canvas) {
   function tick() {
     if (!running) return;
     controls.update();
+    canvas.dataset.distance = controls.getDistance().toFixed(3);
+    canvas.dataset.polar = controls.getPolarAngle().toFixed(4);
+    canvas.dataset.targetX = controls.target.x.toFixed(3);
+    canvas.dataset.targetY = controls.target.y.toFixed(3);
     renderer.render(scene, camera);
     raf = requestAnimationFrame(tick);
   }
@@ -236,9 +263,11 @@ export function createView3D(canvas) {
     rightDrag = false;
     rightAt = { x: e.clientX, y: e.clientY };
   });
+  let press = null;
   canvas.addEventListener("pointermove", (e) => {
-    if (!rightActive || rightDrag) return;
-    if (Math.hypot(e.clientX - rightAt.x, e.clientY - rightAt.y) > 5) rightDrag = true;
+    if (rightActive && !rightDrag && pointerDragged(e.clientX - rightAt.x, e.clientY - rightAt.y)) rightDrag = true;
+    if (!press || e.pointerId !== press.id || press.dragged) return;
+    if (pointerDragged(e.clientX - press.x, e.clientY - press.y)) press.dragged = true;
   });
   canvas.addEventListener("contextmenu", (e) => {
     e.preventDefault();
@@ -251,18 +280,25 @@ export function createView3D(canvas) {
   });
 
   canvas.addEventListener("pointerdown", (e) => {
-    if (!onRoomClick && !onFurnClick && !onEquipClick) return;
-    const rect = canvas.getBoundingClientRect();
-    pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-    raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects(house.children, true);
-    if (!hits[0]) return;
-    let o = hits[0].object;
-    while (o && !o.userData.furnId && !o.userData.roomId && !o.userData.equipId) o = o.parent;
-    if (o?.userData.furnId && onFurnClick) onFurnClick(o.userData.furnId);
-    else if (o?.userData.equipId && onEquipClick) onEquipClick(o.userData.equipId);
-    else if (o?.userData.roomId && onRoomClick) onRoomClick(o.userData.roomId);
+    if (e.button !== 0) return;
+    press = { x: e.clientX, y: e.clientY, id: e.pointerId, dragged: false };
+  });
+  canvas.addEventListener("pointerup", (e) => {
+    if (!press || e.pointerId !== press.id) return;
+    const dragged = press.dragged || pointerDragged(e.clientX - press.x, e.clientY - press.y);
+    press = null;
+    if (dragged || e.button !== 0) return;
+    const hit = pickHit(e);
+    if (!hit) {
+      onEmptyClick?.();
+      return;
+    }
+    if (hit.kind === "furniture" && onFurnClick) onFurnClick(hit.id);
+    else if (hit.kind === "equipment" && onEquipClick) onEquipClick(hit.id);
+    else if (hit.kind === "room" && onRoomClick) onRoomClick(hit.id);
+  });
+  canvas.addEventListener("pointercancel", (e) => {
+    if (press && e.pointerId === press.id) press = null;
   });
 
   const ro = new ResizeObserver(resize);
@@ -286,6 +322,9 @@ export function createView3D(canvas) {
     },
     setOnContext(fn) {
       onContext = fn;
+    },
+    setOnEmptyClick(fn) {
+      onEmptyClick = fn;
     },
     setSelectedRoom(id) {
       selectedRoomId = id;

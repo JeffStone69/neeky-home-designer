@@ -2,7 +2,7 @@ import { SNAP, SNAP_FINE, STORAGE_BACKUP_KEY, STORAGE_KEY } from "./constants.js
 import { FITTING } from "./electrical.js";
 import { createCommands } from "./commands.js";
 import { normalizeDeck } from "./elements.js";
-import { FURN, cloneFurn, ensurePlants, furnLabel, moveFurniture, placeDefaultFurniture, placeFurniture } from "./furniture.js";
+import { FURN, cloneFurn, ensurePlants, furnLabel, moveFurniture, placeDefaultFurniture, placeFurniture, setFurnitureDim } from "./furniture.js";
 import { PRESETS, familyPlan, generateFromSpec, parseBrief, studioPlan, twoBedPlan } from "./generate.js";
 import {
   assignLabels,
@@ -31,12 +31,14 @@ import {
   applianceRowHtml,
   escapeHtml,
   inspField,
+  inspectorHtml,
   kickerFor,
   menuHtml,
   mountField,
   nameField,
   paletteHtml,
   roomAreaText,
+  popoverChrome,
   shellHtml,
   electricalFormHtml,
   materialsFormHtml,
@@ -46,6 +48,7 @@ import {
   solarFormHtml,
   solarResultHtml,
   statusBarHtml,
+  viewHint,
   sunFormHtml,
   sunResultHtml,
 } from "./panels.js";
@@ -482,6 +485,7 @@ export function mount(root) {
           item.rot = placed.rot;
           item.w = placed.w;
           item.d = placed.d;
+          item.h = placed.h;
         }
         state.ghost = placed?.valid ? null : placed;
         render();
@@ -679,6 +683,7 @@ export function mount(root) {
       tool: toolName,
       action,
       summary,
+      hint: viewHint(state.view),
     });
     status.querySelector("[data-act=snap]")?.addEventListener("click", () => {
       state.snap = state.snap === SNAP ? SNAP_FINE : SNAP;
@@ -758,6 +763,7 @@ export function mount(root) {
       view3d?.topView(state);
     } else state.view = v;
     syncTools();
+    updateStatus();
     requestAnimationFrame(() => {
       plan2d.resize();
       view3d?.resize();
@@ -792,8 +798,14 @@ export function mount(root) {
   }
 
   function showPop(anchor, html, width = 320) {
-    pop.innerHTML = html;
+    hideMenu();
+    delete pop.dataset.userPos;
+    pop.innerHTML = popoverChrome(html);
     pop.hidden = false;
+    pop.querySelector("[data-pop-close]")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      hidePop();
+    });
     const r = anchor.getBoundingClientRect();
     const rootR = root.getBoundingClientRect();
     const maxW = Math.min(width, rootR.width - 16);
@@ -802,6 +814,7 @@ export function mount(root) {
     pop.style.left = `${left}px`;
     pop.style.top = `${r.bottom - rootR.top + 8}px`;
     requestAnimationFrame(() => {
+      if (pop.hidden || pop.dataset.userPos) return;
       const ph = pop.offsetHeight;
       let top = r.bottom - rootR.top + 8;
       if (top + ph > rootR.height - 8) top = Math.max(8, rootR.height - ph - 8);
@@ -1341,15 +1354,6 @@ export function mount(root) {
     return [wall.a[0] + (wall.b[0] - wall.a[0]) * obj.t, wall.a[1] + (wall.b[1] - wall.a[1]) * obj.t];
   }
 
-  function worldToRoot(p) {
-    const cam = state.camera2d;
-    const rect = canvas2d.getBoundingClientRect();
-    const rootR = root.getBoundingClientRect();
-    const sx = rect.width / 2 + (p[0] - cam.x) * cam.zoom;
-    const sy = rect.height / 2 - (p[1] - cam.z) * cam.zoom;
-    return { x: rect.left - rootR.left + sx, y: rect.top - rootR.top + sy };
-  }
-
   function inspectorSignature() {
     const sel = state.selection;
     const obj = selectedObj(state);
@@ -1377,6 +1381,7 @@ export function mount(root) {
     if (field === "width") return fmtNum(obj.width);
     if (field === "height") return fmtNum(obj.height);
     if (field === "sill") return fmtNum(obj.sill || 0);
+    if (field === "h") return fmtNum(obj.h ?? FURN[obj.type]?.h);
     if (field === "w" || field === "dia") return fmtNum(obj.w);
     if (field === "d") return fmtNum(obj.d);
     if (field === "rot") return String(rotDeg(obj.rot));
@@ -1454,12 +1459,7 @@ export function mount(root) {
       return;
     }
     if (kind !== "furniture") return;
-    if (field === "dia") {
-      const d = clamp(n, 0.15, 1.8);
-      obj.w = d;
-      obj.d = d;
-    } else if (field === "w" || field === "d") obj[field] = clamp(n, 0.25, 6);
-    else if (field === "rot") obj.rot = ((((n % 360) + 360) % 360) * Math.PI) / 180;
+    setFurnitureDim(obj, field, n);
   }
 
   function inspectorBody() {
@@ -1492,12 +1492,17 @@ export function mount(root) {
       bits.push(`<p class="insp-read">${escapeHtml(powerInspectorText(state.power, powerOpts()))}</p>`);
       return bits.join("");
     }
-    if (obj.type === "tank") return `${nameField(fieldValue(obj, "name"))}<p class="insp-read">1.80 × 0.60 m · snaps to a wall</p>`;
-    if (obj.type === "plant") return `${nameField(fieldValue(obj, "name"))}${inspField("dia", "Diameter m", fieldValue(obj, "dia"), true)}`;
+    if (obj.type === "tank") {
+      return `${nameField(fieldValue(obj, "name"))}<p class="insp-read">1.80 × 0.60 m · snaps to a wall</p>${inspField("h", "Height m", fieldValue(obj, "h"), true)}`;
+    }
+    if (obj.type === "plant") {
+      return `${nameField(fieldValue(obj, "name"))}${inspField("dia", "Diameter m", fieldValue(obj, "dia"))}${inspField("h", "Height m", fieldValue(obj, "h"))}`;
+    }
     return [
       nameField(fieldValue(obj, "name")),
       inspField("w", "Width m", fieldValue(obj, "w")),
       inspField("d", "Depth m", fieldValue(obj, "d")),
+      inspField("h", "Height m", fieldValue(obj, "h")),
       inspField("rot", "Angle °", fieldValue(obj, "rot"), true),
     ].join("");
   }
@@ -1511,13 +1516,7 @@ export function mount(root) {
         input.dataset.sid = state.selection?.id || "";
         if (input.dataset.field !== "name") requestAnimationFrame(() => input.select());
       });
-      input.addEventListener("input", () => {
-        const obj = objectBy(state, input.dataset.kind, input.dataset.sid) || selectedObj(state);
-        if (!obj) return;
-        writeField(obj, input.dataset.field, input.value, input.dataset.kind || state.selection?.kind);
-        paintLive();
-      });
-      input.addEventListener("blur", () => {
+      const commitField = () => {
         if (!base) return;
         const obj = objectBy(state, input.dataset.kind, input.dataset.sid);
         if (obj) writeField(obj, input.dataset.field, input.value, input.dataset.kind);
@@ -1531,13 +1530,27 @@ export function mount(root) {
         if (state.past.length > 60) state.past.shift();
         state.future = [];
         commit();
+      };
+      input.addEventListener("input", () => {
+        const obj = objectBy(state, input.dataset.kind, input.dataset.sid) || selectedObj(state);
+        if (!obj) return;
+        writeField(obj, input.dataset.field, input.value, input.dataset.kind || state.selection?.kind);
+        paintLive();
       });
+      input.addEventListener("change", commitField);
+      input.addEventListener("blur", commitField);
       input.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
           e.preventDefault();
           input.blur();
         }
       });
+    });
+    el.querySelector("[data-insp-close]")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      hideMenu();
+      state.selection = null;
+      render();
     });
     el.querySelector("#insp-more")?.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -1568,29 +1581,11 @@ export function mount(root) {
 
   function placeInspector() {
     const el = $("#inspector");
-    if (el.hidden) return;
-    const narrow = root.clientWidth < 760;
-    const dock = state.view === "model" || narrow;
-    el.classList.toggle("docked", dock);
-    if (dock) {
-      el.style.left = "";
-      el.style.top = "";
-      return;
-    }
-    const world = anchorWorld();
-    if (!world) return;
-    const p = worldToRoot(world);
-    const rootR = root.getBoundingClientRect();
-    const w = el.offsetWidth || 240;
-    const h = el.offsetHeight || 128;
-    let x = p.x - w / 2;
-    let y = p.y - h - 16;
-    if (y < 64) y = p.y + 18;
-    x = Math.max(8, Math.min(x, rootR.width - w - 8));
-    y = Math.max(64, Math.min(y, rootR.height - h - 44));
-    if (x + w > rootR.width - 116 && y + h > rootR.height - 72) x = Math.max(8, rootR.width - 116 - w);
-    el.style.left = `${Math.round(x)}px`;
-    el.style.top = `${Math.round(y)}px`;
+    if (el.hidden || el.dataset.userPos) return;
+    el.classList.add("docked");
+    el.style.left = "";
+    el.style.top = "";
+    el.style.bottom = "";
   }
 
   let liveQueued = false;
@@ -1614,12 +1609,13 @@ export function mount(root) {
     if (!sig) {
       inspectorSig = "";
       el.hidden = true;
+      delete el.dataset.userPos;
       return;
     }
     if (sig !== inspectorSig) {
       inspectorSig = sig;
       el.hidden = false;
-      el.innerHTML = `<div class="insp-bar"><span class="insp-kicker">${escapeHtml(kickerFor(state.selection, selectedObj(state)))}</span><button type="button" class="insp-more" id="insp-more" aria-haspopup="menu" title="Object tools">Tools</button></div><div class="insp-grid">${inspectorBody()}</div>`;
+      el.innerHTML = inspectorHtml(kickerFor(state.selection, selectedObj(state)), inspectorBody());
       bindInspectorFields(el);
     } else {
       el.hidden = false;
@@ -1686,6 +1682,13 @@ export function mount(root) {
       view3d.setOnEquipClick((id) => {
         hideMenu();
         state.selection = { kind: "equipment", id };
+        render();
+      });
+      view3d.setOnEmptyClick(() => {
+        hideMenu();
+        hidePop();
+        if (!state.selection) return;
+        state.selection = null;
         render();
       });
       view3d.setOnContext((hit, x, y) => {
@@ -1771,6 +1774,48 @@ export function mount(root) {
   pop.addEventListener("keypress", (e) => e.stopPropagation());
   pop.addEventListener("click", (e) => e.stopPropagation());
   pop.addEventListener("pointerdown", (e) => e.stopPropagation());
+  function bindDrag(el) {
+    el.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      const handle = e.target.closest("[data-drag-handle], .pop-title");
+      if (!handle || !el.contains(handle)) return;
+      if (e.target.closest("button, input, select, textarea, a")) return;
+      e.preventDefault();
+      const parent = root.getBoundingClientRect();
+      const rect = el.getBoundingClientRect();
+      const start = {
+        x: e.clientX,
+        y: e.clientY,
+        left: rect.left - parent.left,
+        top: rect.top - parent.top,
+      };
+      el.classList.remove("docked");
+      const move = (ev) => {
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        const left = Math.max(8, Math.min(start.left + ev.clientX - start.x, parent.width - w - 8));
+        const top = Math.max(8, Math.min(start.top + ev.clientY - start.y, parent.height - h - 8));
+        el.style.left = `${Math.round(left)}px`;
+        el.style.top = `${Math.round(top)}px`;
+        el.style.bottom = "auto";
+      };
+      const up = (ev) => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        el.dataset.userPos = "1";
+        if (ev?.pointerId != null && el.hasPointerCapture?.(ev.pointerId)) el.releasePointerCapture(ev.pointerId);
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+        /* the pointer is already gone */
+      }
+    });
+  }
+  bindDrag(pop);
+  bindDrag($("#inspector"));
   $("#inspector").addEventListener("pointerdown", (e) => {
     e.stopPropagation();
     if (!e.target.closest("#insp-more")) hideMenu();
@@ -1794,9 +1839,11 @@ export function mount(root) {
     const popOpen = !pop.hidden;
     if (typing || (popOpen && e.key !== "Escape")) {
       if (e.key === "Escape" && e.type === "keydown") {
+        const inInspector = e.target instanceof Element && !!e.target.closest("#inspector");
         hidePop();
         hideMenu();
         if (e.target instanceof HTMLElement) e.target.blur();
+        if (inInspector) state.selection = null;
         render();
       }
       return;

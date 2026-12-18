@@ -50,7 +50,7 @@ Later plumbing, elevations, and site layers should be new keys on the plan, with
 
 `power` stays on schema 7. Optional sizing fields default when they are missing, so an older file keeps annual sizing: `sunBasis` is `annual` (use `peakSunHours`, default 4.8) or `low` (use `lowSunHours`, default 3.0 for June at Belli Park). `hourlyKw` is 24 kilowatt values for hours 0–23. An appliance may include `start` (an hour from 0 to 23). `preset` is `belli` for the expired Belli Park quote reference, or empty. A newer `version` is still rejected.
 
-Walls are centreline segments `{a:[x,z], b:[x,z]}`. Openings point at a wall by `wallIndex` and a centre parameter `t`. Rooms are labels (`name`, `labelAt`), not geometry. Furniture types are `plant`, `sofa`, `bed`, `table`, `bench`, `robe`, `wc`, `tank`.
+Walls are centreline segments `{a:[x,z], b:[x,z]}`. Openings point at a wall by `wallIndex` and a centre parameter `t`. Rooms are labels (`name`, `labelAt`), not geometry. Furniture types are `plant`, `sofa`, `bed`, `table`, `bench`, `robe`, `wc`, `tank`. Each piece stores `w`, `d`, and `h` in metres. A missing `h` uses the type default. It stays on schema 7.
 
 v1.3 layers, all optional:
 
