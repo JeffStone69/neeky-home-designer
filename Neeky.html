@@ -341,6 +341,43 @@
   pointer-events: auto;
 }
 
+.pop-head,
+.insp-bar[data-drag-handle] {
+  cursor: grab;
+  touch-action: none;
+}
+
+.pop-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin: -4px -4px 6px;
+}
+
+.pop-grab {
+  flex: 1;
+  align-self: stretch;
+  min-height: 28px;
+}
+
+.pop-close {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--linen);
+  color: var(--ink);
+  font: 500 16px var(--font);
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.pop-close:hover {
+  background: #ddd6c7;
+}
+
 .pop-title {
   margin: 0 0 8px;
   font-size: 12px;
@@ -767,7 +804,9 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 232px;
+  width: 260px;
+  max-height: min(440px, calc(100% - 108px));
+  overflow: auto;
   padding: 10px;
 }
 
@@ -2389,6 +2428,34 @@ function furnLabel(f) {
   if (f?.type === "tank") return "Blue-tongue";
   return FURN[f?.type]?.label || "Furniture";
 }
+function furnHeight(f) {
+  const spec = FURN[f?.type];
+  const h = Number(f?.h);
+  if (Number.isFinite(h)) return h;
+  return spec?.h ?? 0.8;
+}
+function setFurnitureDim(obj, field, n) {
+  if (!obj || !Number.isFinite(n)) return false;
+  if (field === "dia") {
+    const d = clamp(n, 0.15, 1.8);
+    obj.w = d;
+    obj.d = d;
+    return true;
+  }
+  if (field === "w" || field === "d") {
+    obj[field] = clamp(n, 0.25, 6);
+    return true;
+  }
+  if (field === "h") {
+    obj.h = clamp(n, 0.15, WALL_HEIGHT);
+    return true;
+  }
+  if (field === "rot") {
+    obj.rot = (n % 360 + 360) % 360 * Math.PI / 180;
+    return true;
+  }
+  return false;
+}
 function cloneFurn(f) {
   return { ...f };
 }
@@ -2437,6 +2504,7 @@ function ensurePlants(state) {
       rot: 0,
       w: size,
       d: size,
+      h: size,
       auto: true,
       hidden: false
     });
@@ -2552,6 +2620,7 @@ function placeFurniture(type, world, state, rot = 0) {
     rot,
     w: spec.w,
     d: spec.d,
+    h: spec.h,
     valid: insideRoom(pt, state.rooms),
     reason: "room"
   };
@@ -2560,11 +2629,14 @@ function placeFurniture(type, world, state, rot = 0) {
   return item;
 }
 function moveFurniture(f, world, state) {
+  const h = furnHeight(f);
   if (f.type === "tank") {
     const s = snapTank(world, state);
-    return s;
+    return s ? { ...s, h } : s;
   }
-  return placeFurniture(f.type, world, state, f.rot);
+  const placed = placeFurniture(f.type, world, state, f.rot);
+  if (!placed) return placed;
+  return { ...placed, w: f.w, d: f.d, h };
 }
 function roomByName(rooms, pred) {
   return rooms.find(pred);
@@ -2593,6 +2665,7 @@ function seedInRoom(state, type, room, rot = 0) {
       rot: r,
       w: spec.w,
       d: spec.d,
+      h: spec.h,
       auto: false,
       hidden: false
     };
@@ -2607,6 +2680,7 @@ function seedInRoom(state, type, room, rot = 0) {
     rot,
     w: spec.w,
     d: spec.d,
+    h: spec.h,
     auto: false,
     hidden: false
   });
@@ -2639,6 +2713,7 @@ function seedTank(state) {
         rot: s.rot,
         w: s.w,
         d: s.d,
+        h: FURN.tank.h,
         auto: false,
         hidden: false
       });
@@ -2817,19 +2892,20 @@ function addFurniture3d(THREE, parent, f, selected) {
   group.position.set(f.x, 0, f.z);
   group.rotation.y = -(f.rot || 0);
   group.userData.furnId = f.id;
-  if (f.type !== "plant") {
-    const spec = FURN[f.type];
-    if (spec) group.scale.set((f.w || spec.w) / spec.w, 1, (f.d || spec.d) / spec.d);
+  const spec = FURN[f.type];
+  if (spec) {
+    const height = furnHeight(f);
+    group.scale.set((f.w || spec.w) / spec.w, (height > 0 ? height : spec.h) / spec.h, (f.d || spec.d) / spec.d);
   }
   const accent = selected ? 3104080 : null;
-  if (f.type === "plant") addPlant3d(THREE, group, f, hashId(f.id));
+  if (f.type === "plant") addPlant3d(THREE, group, hashId(f.id));
   else if (f.type === "sofa") addSofa3d(THREE, group, selected);
   else if (f.type === "bed") addBed3d(THREE, group, selected);
   else if (f.type === "table") addTable3d(THREE, group, selected);
   else if (f.type === "bench") addBench3d(THREE, group);
   else if (f.type === "robe") addRobe3d(THREE, group);
   else if (f.type === "wc") addWc3d(THREE, group);
-  else if (f.type === "tank") addTank3d(THREE, group, f, selected);
+  else if (f.type === "tank") addTank3d(THREE, group, selected);
   if (accent) {
     group.traverse((o) => {
       if (o.material && o.material.emissive) o.material.emissive = new THREE.Color(1719602);
@@ -2838,8 +2914,8 @@ function addFurniture3d(THREE, parent, f, selected) {
   parent.add(group);
   return group;
 }
-function addPlant3d(THREE, group, f, h) {
-  const scale = (f.w || 0.45) / 0.45;
+function addPlant3d(THREE, group, h) {
+  const scale = 1;
   const pot = new THREE.Mesh(
     new THREE.CylinderGeometry(0.1 * scale, 0.12 * scale, 0.14 * scale, 12),
     new THREE.MeshLambertMaterial({ color: 10902331 })
@@ -2971,10 +3047,10 @@ function addTable3d(THREE, group) {
     group.add(leg);
   }
 }
-function addTank3d(THREE, group, f, selected) {
-  const w = f.w || TANK_W;
-  const d = f.d || TANK_D;
-  const h = 0.52;
+function addTank3d(THREE, group, selected) {
+  const w = TANK_W;
+  const d = TANK_D;
+  const h = FURN.tank.h;
   const glass = new THREE.Mesh(
     new THREE.BoxGeometry(w, h, d),
     new THREE.MeshLambertMaterial({
@@ -3051,14 +3127,14 @@ var init_furniture = __esm({
     init_constants();
     init_geom();
     FURN = {
-      plant: { w: 0.45, d: 0.45, label: "Plant" },
-      sofa: { w: 2.2, d: 0.9, label: "Sofa" },
-      bed: { w: 2, d: 1.6, label: "Bed" },
-      table: { w: 1.4, d: 0.8, label: "Table" },
-      bench: { w: 2.4, d: 0.6, label: "Bench" },
-      robe: { w: 1.8, d: 0.6, label: "Robe" },
-      wc: { w: 0.4, d: 0.7, label: "WC" },
-      tank: { w: 1.8, d: 0.6, label: "Blue-tongue" }
+      plant: { w: 0.45, d: 0.45, h: 0.45, label: "Plant" },
+      sofa: { w: 2.2, d: 0.9, h: 0.74, label: "Sofa" },
+      bed: { w: 2, d: 1.6, h: 0.8, label: "Bed" },
+      table: { w: 1.4, d: 0.8, h: 0.75, label: "Table" },
+      bench: { w: 2.4, d: 0.6, h: 0.92, label: "Bench" },
+      robe: { w: 1.8, d: 0.6, h: 2.1, label: "Robe" },
+      wc: { w: 0.4, d: 0.7, h: 0.71, label: "WC" },
+      tank: { w: 1.8, d: 0.6, h: 0.52, label: "Blue-tongue" }
     };
     TANK_W = 1.8;
     TANK_D = 0.6;
@@ -36992,8 +37068,25 @@ var init_OrbitControls = __esm({
 // js/view3d.js
 var view3d_exports = {};
 __export(view3d_exports, {
-  createView3D: () => createView3D
+  CLICK_PX: () => CLICK_PX,
+  createView3D: () => createView3D,
+  orbitLimits: () => orbitLimits,
+  pointerDragged: () => pointerDragged
 });
+function pointerDragged(dx, dy, limit = CLICK_PX) {
+  return Math.hypot(dx, dy) > limit;
+}
+function orbitLimits() {
+  return {
+    minDistance: 0.6,
+    maxDistance: 80,
+    minPolarAngle: 0.02,
+    maxPolarAngle: Math.PI * 0.56,
+    enableRotate: true,
+    enablePan: true,
+    screenSpacePanning: true
+  };
+}
 function createView3D(canvas) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false });
   renderer.setClearColor(COLORS.paper, 1);
@@ -37006,12 +37099,16 @@ function createView3D(canvas) {
   const camera = new PerspectiveCamera(42, 1, 0.05, 200);
   camera.position.set(12, 14, 16);
   const controls = new OrbitControls(camera, canvas);
+  const limits = orbitLimits();
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
-  controls.minPolarAngle = 0.08;
-  controls.maxPolarAngle = Math.PI / 2 - 0.04;
-  controls.minDistance = 4;
-  controls.maxDistance = 80;
+  controls.minPolarAngle = limits.minPolarAngle;
+  controls.maxPolarAngle = limits.maxPolarAngle;
+  controls.minDistance = limits.minDistance;
+  controls.maxDistance = limits.maxDistance;
+  controls.enableRotate = limits.enableRotate;
+  controls.enablePan = limits.enablePan;
+  controls.screenSpacePanning = limits.screenSpacePanning;
   controls.target.set(6, 0, 6);
   const hemi = new HemisphereLight(15922680, 13222064, 0.85);
   scene.add(hemi);
@@ -37045,6 +37142,7 @@ function createView3D(canvas) {
   let onFurnClick = null;
   let onEquipClick = null;
   let onContext = null;
+  let onEmptyClick = null;
   let selectedRoomId = null;
   let raf = 0;
   let running = true;
@@ -37173,6 +37271,10 @@ function createView3D(canvas) {
   function tick() {
     if (!running) return;
     controls.update();
+    canvas.dataset.distance = controls.getDistance().toFixed(3);
+    canvas.dataset.polar = controls.getPolarAngle().toFixed(4);
+    canvas.dataset.targetX = controls.target.x.toFixed(3);
+    canvas.dataset.targetY = controls.target.y.toFixed(3);
     renderer.render(scene, camera);
     raf = requestAnimationFrame(tick);
   }
@@ -37205,9 +37307,11 @@ function createView3D(canvas) {
     rightDrag = false;
     rightAt = { x: e.clientX, y: e.clientY };
   });
+  let press = null;
   canvas.addEventListener("pointermove", (e) => {
-    if (!rightActive || rightDrag) return;
-    if (Math.hypot(e.clientX - rightAt.x, e.clientY - rightAt.y) > 5) rightDrag = true;
+    if (rightActive && !rightDrag && pointerDragged(e.clientX - rightAt.x, e.clientY - rightAt.y)) rightDrag = true;
+    if (!press || e.pointerId !== press.id || press.dragged) return;
+    if (pointerDragged(e.clientX - press.x, e.clientY - press.y)) press.dragged = true;
   });
   canvas.addEventListener("contextmenu", (e) => {
     e.preventDefault();
@@ -37219,18 +37323,25 @@ function createView3D(canvas) {
     if (hit) onContext(hit, e.clientX, e.clientY);
   });
   canvas.addEventListener("pointerdown", (e) => {
-    if (!onRoomClick && !onFurnClick && !onEquipClick) return;
-    const rect2 = canvas.getBoundingClientRect();
-    pointer.x = (e.clientX - rect2.left) / rect2.width * 2 - 1;
-    pointer.y = -((e.clientY - rect2.top) / rect2.height) * 2 + 1;
-    raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects(house.children, true);
-    if (!hits[0]) return;
-    let o = hits[0].object;
-    while (o && !o.userData.furnId && !o.userData.roomId && !o.userData.equipId) o = o.parent;
-    if (o?.userData.furnId && onFurnClick) onFurnClick(o.userData.furnId);
-    else if (o?.userData.equipId && onEquipClick) onEquipClick(o.userData.equipId);
-    else if (o?.userData.roomId && onRoomClick) onRoomClick(o.userData.roomId);
+    if (e.button !== 0) return;
+    press = { x: e.clientX, y: e.clientY, id: e.pointerId, dragged: false };
+  });
+  canvas.addEventListener("pointerup", (e) => {
+    if (!press || e.pointerId !== press.id) return;
+    const dragged = press.dragged || pointerDragged(e.clientX - press.x, e.clientY - press.y);
+    press = null;
+    if (dragged || e.button !== 0) return;
+    const hit = pickHit2(e);
+    if (!hit) {
+      onEmptyClick?.();
+      return;
+    }
+    if (hit.kind === "furniture" && onFurnClick) onFurnClick(hit.id);
+    else if (hit.kind === "equipment" && onEquipClick) onEquipClick(hit.id);
+    else if (hit.kind === "room" && onRoomClick) onRoomClick(hit.id);
+  });
+  canvas.addEventListener("pointercancel", (e) => {
+    if (press && e.pointerId === press.id) press = null;
   });
   const ro = new ResizeObserver(resize);
   ro.observe(canvas.parentElement || canvas);
@@ -37253,6 +37364,9 @@ function createView3D(canvas) {
     setOnContext(fn) {
       onContext = fn;
     },
+    setOnEmptyClick(fn) {
+      onEmptyClick = fn;
+    },
     setSelectedRoom(id) {
       selectedRoomId = id;
     },
@@ -37265,6 +37379,7 @@ function createView3D(canvas) {
     }
   };
 }
+var CLICK_PX;
 var init_view3d = __esm({
   "js/view3d.js"() {
     init_three_module();
@@ -37275,6 +37390,7 @@ var init_view3d = __esm({
     init_house3d();
     init_roof();
     init_sun();
+    CLICK_PX = 5;
   }
 });
 
@@ -37417,6 +37533,7 @@ function createCommands(state, api) {
       rot: ghost.rot || 0,
       w: ghost.w || spec?.w || 0.45,
       d: ghost.d || spec?.d || 0.45,
+      h: ghost.h ?? spec?.h ?? 0.8,
       auto: false,
       hidden: false
     });
@@ -37711,6 +37828,7 @@ function createCommands(state, api) {
       f.rot = s.rot;
       f.w = s.w;
       f.d = s.d;
+      f.h = FURN.tank.h;
       f.auto = false;
       return true;
     }
@@ -37718,6 +37836,7 @@ function createCommands(state, api) {
     f.type = type;
     f.w = spec.w;
     f.d = spec.d;
+    f.h = spec.h;
     f.auto = false;
     if (type === "plant") f.rot = 0;
     return true;
@@ -37833,6 +37952,7 @@ function createCommands(state, api) {
         if (!spec) return false;
         f.w = spec.w;
         f.d = spec.d;
+        f.h = spec.h;
       } else if (act === "lock") f.locked = !f.locked;
       else if (act === "hide") {
         f.hidden = true;
@@ -40767,6 +40887,7 @@ function toDxf(state) {
 
 // js/schema.js
 init_constants();
+init_furniture();
 init_geom();
 init_materials();
 init_power();
@@ -40910,7 +41031,7 @@ function validatePlan(data) {
     if (!Number.isFinite(Number(f.x)) || !Number.isFinite(Number(f.z))) {
       errors.push(`Furniture ${i + 1} has a coordinate that is not a finite number.`);
     }
-    for (const key of ["rot", "w", "d"]) {
+    for (const key of ["rot", "w", "d", "h"]) {
       if (f[key] != null && !Number.isFinite(Number(f[key]))) {
         errors.push(`Furniture ${i + 1} has a ${key} that is not a finite number.`);
       }
@@ -41081,6 +41202,7 @@ function serializePlan(state) {
       rot: f.rot || 0,
       w: f.w,
       d: f.d,
+      h: Number.isFinite(Number(f.h)) ? Number(f.h) : FURN[f.type]?.h ?? 0.8,
       hidden: !!f.hidden,
       auto: !!f.auto,
       name: f.name || "",
@@ -41171,6 +41293,7 @@ function deserializePlan(data) {
     rot: finiteNum(f.rot, 0),
     w: finiteNum(f.w, 0.45),
     d: finiteNum(f.d, 0.45),
+    h: finiteNum(f.h, FURN[String(f.type || "plant")]?.h ?? 0.8),
     hidden: !!f.hidden,
     auto: !!f.auto,
     name: f.name ? String(f.name) : "",
@@ -41289,6 +41412,11 @@ init_roof();
 init_sun();
 init_furniture();
 init_geom();
+var PLAN_ZOOM_MIN = 12;
+var PLAN_ZOOM_MAX = 480;
+function clampPlanZoom(zoom) {
+  return Math.max(PLAN_ZOOM_MIN, Math.min(PLAN_ZOOM_MAX, zoom));
+}
 function createPlan2D(canvas, getState, actions) {
   const ctx = canvas.getContext("2d");
   let dpr = 1;
@@ -41696,6 +41824,9 @@ function createPlan2D(canvas, getState, actions) {
     ctx.fillStyle = COLORS.paper;
     ctx.fillRect(0, 0, w, h);
     const cam = s.camera2d;
+    canvas.dataset.zoom = String(Math.round(cam.zoom * 10) / 10);
+    canvas.dataset.camX = String(cam.x);
+    canvas.dataset.camZ = String(cam.z);
     drawGrid(cam);
     drawShadow(cam);
     if (!s.framing) drawRoof(cam);
@@ -41929,7 +42060,7 @@ function createPlan2D(canvas, getState, actions) {
   function applyPinch() {
     const info = pinchInfo();
     if (!info || gesture?.type !== "pinch") return;
-    const zoom = Math.max(12, Math.min(90, gesture.zoom * (info.dist / gesture.dist)));
+    const zoom = clampPlanZoom(gesture.zoom * (info.dist / gesture.dist));
     const o = origin();
     actions.setCamera2d({
       zoom,
@@ -42061,7 +42192,7 @@ function createPlan2D(canvas, getState, actions) {
       const s = getState();
       const pt = local(e);
       const world = toWorld(pt, s.camera2d);
-      const zoom = Math.max(12, Math.min(90, s.camera2d.zoom * (e.deltaY > 0 ? 0.92 : 1.08)));
+      const zoom = clampPlanZoom(s.camera2d.zoom * (e.deltaY > 0 ? 0.92 : 1.08));
       const o = origin();
       actions.setCamera2d({
         zoom,
@@ -42213,14 +42344,24 @@ function shellHtml() {
 function escapeHtml(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
-function statusBarHtml({ snap: snap2, dim, tool, action = "", summary }) {
+function viewHint(view) {
+  if (view === "model") return "Drag rotate · Right/Shift-drag pan · Scroll zoom";
+  return "Right-click for tools · ⌫ delete · R rotate · ⌘Z undo";
+}
+function popoverChrome(inner) {
+  return `<div class="pop-head" data-drag-handle><span class="pop-grab"></span><button type="button" class="pop-close" data-pop-close aria-label="Close">×</button></div>${inner}`;
+}
+function inspectorHtml(kicker, body) {
+  return `<div class="insp-bar" data-drag-handle><span class="insp-kicker">${escapeHtml(kicker)}</span><button type="button" class="pop-close" data-insp-close aria-label="Close">×</button><button type="button" class="insp-more" id="insp-more" aria-haspopup="menu" title="Object tools">Tools</button></div><div class="insp-grid">${body}</div>`;
+}
+function statusBarHtml({ snap: snap2, dim, tool, action = "", summary, hint }) {
   return `<button type="button" class="snap-btn" data-act="snap">Snap ${escapeHtml(snap2)} m</button>
       <button type="button" class="snap-btn" data-act="dim">Dims ${escapeHtml(dim)}</button>
       <span>${escapeHtml(tool)}</span>
       ${action}
       <span class="grow"></span>
       <span class="mono">${escapeHtml(summary)}</span>
-      <span class="hint">Right-click for tools · ⌫ delete · R rotate · ⌘Z undo</span>`;
+      <span class="hint">${escapeHtml(hint || viewHint("plan"))}</span>`;
 }
 function paletteHtml() {
   const item = (id, name, dim) => {
@@ -43188,6 +43329,7 @@ function mount(root) {
           item.rot = placed.rot;
           item.w = placed.w;
           item.d = placed.d;
+          item.h = placed.h;
         }
         state.ghost = placed?.valid ? null : placed;
         render();
@@ -43377,7 +43519,8 @@ function mount(root) {
       dim: DIM_LABEL[state.dimMode] || "Centreline",
       tool: toolName,
       action,
-      summary
+      summary,
+      hint: viewHint(state.view)
     });
     status.querySelector("[data-act=snap]")?.addEventListener("click", () => {
       state.snap = state.snap === SNAP ? SNAP_FINE : SNAP;
@@ -43454,6 +43597,7 @@ function mount(root) {
       view3d?.topView(state);
     } else state.view = v;
     syncTools();
+    updateStatus();
     requestAnimationFrame(() => {
       plan2d.resize();
       view3d?.resize();
@@ -43485,8 +43629,14 @@ function mount(root) {
     syncTools();
   }
   function showPop(anchor, html, width = 320) {
-    pop.innerHTML = html;
+    hideMenu();
+    delete pop.dataset.userPos;
+    pop.innerHTML = popoverChrome(html);
     pop.hidden = false;
+    pop.querySelector("[data-pop-close]")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      hidePop();
+    });
     const r = anchor.getBoundingClientRect();
     const rootR = root.getBoundingClientRect();
     const maxW = Math.min(width, rootR.width - 16);
@@ -43495,6 +43645,7 @@ function mount(root) {
     pop.style.left = `${left}px`;
     pop.style.top = `${r.bottom - rootR.top + 8}px`;
     requestAnimationFrame(() => {
+      if (pop.hidden || pop.dataset.userPos) return;
       const ph = pop.offsetHeight;
       let top = r.bottom - rootR.top + 8;
       if (top + ph > rootR.height - 8) top = Math.max(8, rootR.height - ph - 8);
@@ -44010,14 +44161,6 @@ function mount(root) {
     if (!wall) return null;
     return [wall.a[0] + (wall.b[0] - wall.a[0]) * obj.t, wall.a[1] + (wall.b[1] - wall.a[1]) * obj.t];
   }
-  function worldToRoot(p) {
-    const cam = state.camera2d;
-    const rect2 = canvas2d.getBoundingClientRect();
-    const rootR = root.getBoundingClientRect();
-    const sx = rect2.width / 2 + (p[0] - cam.x) * cam.zoom;
-    const sy = rect2.height / 2 - (p[1] - cam.z) * cam.zoom;
-    return { x: rect2.left - rootR.left + sx, y: rect2.top - rootR.top + sy };
-  }
   function inspectorSignature() {
     const sel = state.selection;
     const obj = selectedObj(state);
@@ -44044,6 +44187,7 @@ function mount(root) {
     if (field === "width") return fmtNum(obj.width);
     if (field === "height") return fmtNum(obj.height);
     if (field === "sill") return fmtNum(obj.sill || 0);
+    if (field === "h") return fmtNum(obj.h ?? FURN[obj.type]?.h);
     if (field === "w" || field === "dia") return fmtNum(obj.w);
     if (field === "d") return fmtNum(obj.d);
     if (field === "rot") return String(rotDeg(obj.rot));
@@ -44120,12 +44264,7 @@ function mount(root) {
       return;
     }
     if (kind !== "furniture") return;
-    if (field === "dia") {
-      const d = clamp(n, 0.15, 1.8);
-      obj.w = d;
-      obj.d = d;
-    } else if (field === "w" || field === "d") obj[field] = clamp(n, 0.25, 6);
-    else if (field === "rot") obj.rot = (n % 360 + 360) % 360 * Math.PI / 180;
+    setFurnitureDim(obj, field, n);
   }
   function inspectorBody() {
     const sel = state.selection;
@@ -44157,12 +44296,17 @@ function mount(root) {
       bits.push(`<p class="insp-read">${escapeHtml(powerInspectorText(state.power, powerOpts()))}</p>`);
       return bits.join("");
     }
-    if (obj.type === "tank") return `${nameField(fieldValue(obj, "name"))}<p class="insp-read">1.80 × 0.60 m · snaps to a wall</p>`;
-    if (obj.type === "plant") return `${nameField(fieldValue(obj, "name"))}${inspField("dia", "Diameter m", fieldValue(obj, "dia"), true)}`;
+    if (obj.type === "tank") {
+      return `${nameField(fieldValue(obj, "name"))}<p class="insp-read">1.80 × 0.60 m · snaps to a wall</p>${inspField("h", "Height m", fieldValue(obj, "h"), true)}`;
+    }
+    if (obj.type === "plant") {
+      return `${nameField(fieldValue(obj, "name"))}${inspField("dia", "Diameter m", fieldValue(obj, "dia"))}${inspField("h", "Height m", fieldValue(obj, "h"))}`;
+    }
     return [
       nameField(fieldValue(obj, "name")),
       inspField("w", "Width m", fieldValue(obj, "w")),
       inspField("d", "Depth m", fieldValue(obj, "d")),
+      inspField("h", "Height m", fieldValue(obj, "h")),
       inspField("rot", "Angle °", fieldValue(obj, "rot"), true)
     ].join("");
   }
@@ -44175,13 +44319,7 @@ function mount(root) {
         input.dataset.sid = state.selection?.id || "";
         if (input.dataset.field !== "name") requestAnimationFrame(() => input.select());
       });
-      input.addEventListener("input", () => {
-        const obj = objectBy(state, input.dataset.kind, input.dataset.sid) || selectedObj(state);
-        if (!obj) return;
-        writeField(obj, input.dataset.field, input.value, input.dataset.kind || state.selection?.kind);
-        paintLive();
-      });
-      input.addEventListener("blur", () => {
+      const commitField = () => {
         if (!base) return;
         const obj = objectBy(state, input.dataset.kind, input.dataset.sid);
         if (obj) writeField(obj, input.dataset.field, input.value, input.dataset.kind);
@@ -44195,13 +44333,27 @@ function mount(root) {
         if (state.past.length > 60) state.past.shift();
         state.future = [];
         commit();
+      };
+      input.addEventListener("input", () => {
+        const obj = objectBy(state, input.dataset.kind, input.dataset.sid) || selectedObj(state);
+        if (!obj) return;
+        writeField(obj, input.dataset.field, input.value, input.dataset.kind || state.selection?.kind);
+        paintLive();
       });
+      input.addEventListener("change", commitField);
+      input.addEventListener("blur", commitField);
       input.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
           e.preventDefault();
           input.blur();
         }
       });
+    });
+    el.querySelector("[data-insp-close]")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      hideMenu();
+      state.selection = null;
+      render();
     });
     el.querySelector("#insp-more")?.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -44230,29 +44382,11 @@ function mount(root) {
   }
   function placeInspector() {
     const el = $("#inspector");
-    if (el.hidden) return;
-    const narrow = root.clientWidth < 760;
-    const dock = state.view === "model" || narrow;
-    el.classList.toggle("docked", dock);
-    if (dock) {
-      el.style.left = "";
-      el.style.top = "";
-      return;
-    }
-    const world = anchorWorld();
-    if (!world) return;
-    const p = worldToRoot(world);
-    const rootR = root.getBoundingClientRect();
-    const w = el.offsetWidth || 240;
-    const h = el.offsetHeight || 128;
-    let x = p.x - w / 2;
-    let y = p.y - h - 16;
-    if (y < 64) y = p.y + 18;
-    x = Math.max(8, Math.min(x, rootR.width - w - 8));
-    y = Math.max(64, Math.min(y, rootR.height - h - 44));
-    if (x + w > rootR.width - 116 && y + h > rootR.height - 72) x = Math.max(8, rootR.width - 116 - w);
-    el.style.left = `${Math.round(x)}px`;
-    el.style.top = `${Math.round(y)}px`;
+    if (el.hidden || el.dataset.userPos) return;
+    el.classList.add("docked");
+    el.style.left = "";
+    el.style.top = "";
+    el.style.bottom = "";
   }
   let liveQueued = false;
   function paintLive() {
@@ -44274,12 +44408,13 @@ function mount(root) {
     if (!sig) {
       inspectorSig = "";
       el.hidden = true;
+      delete el.dataset.userPos;
       return;
     }
     if (sig !== inspectorSig) {
       inspectorSig = sig;
       el.hidden = false;
-      el.innerHTML = `<div class="insp-bar"><span class="insp-kicker">${escapeHtml(kickerFor(state.selection, selectedObj(state)))}</span><button type="button" class="insp-more" id="insp-more" aria-haspopup="menu" title="Object tools">Tools</button></div><div class="insp-grid">${inspectorBody()}</div>`;
+      el.innerHTML = inspectorHtml(kickerFor(state.selection, selectedObj(state)), inspectorBody());
       bindInspectorFields(el);
     } else {
       el.hidden = false;
@@ -44342,6 +44477,13 @@ function mount(root) {
     view3d.setOnEquipClick((id) => {
       hideMenu();
       state.selection = { kind: "equipment", id };
+      render();
+    });
+    view3d.setOnEmptyClick(() => {
+      hideMenu();
+      hidePop();
+      if (!state.selection) return;
+      state.selection = null;
       render();
     });
     view3d.setOnContext((hit, x, y) => {
@@ -44422,6 +44564,47 @@ function mount(root) {
   pop.addEventListener("keypress", (e) => e.stopPropagation());
   pop.addEventListener("click", (e) => e.stopPropagation());
   pop.addEventListener("pointerdown", (e) => e.stopPropagation());
+  function bindDrag(el) {
+    el.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      const handle = e.target.closest("[data-drag-handle], .pop-title");
+      if (!handle || !el.contains(handle)) return;
+      if (e.target.closest("button, input, select, textarea, a")) return;
+      e.preventDefault();
+      const parent = root.getBoundingClientRect();
+      const rect2 = el.getBoundingClientRect();
+      const start = {
+        x: e.clientX,
+        y: e.clientY,
+        left: rect2.left - parent.left,
+        top: rect2.top - parent.top
+      };
+      el.classList.remove("docked");
+      const move = (ev) => {
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        const left = Math.max(8, Math.min(start.left + ev.clientX - start.x, parent.width - w - 8));
+        const top = Math.max(8, Math.min(start.top + ev.clientY - start.y, parent.height - h - 8));
+        el.style.left = `${Math.round(left)}px`;
+        el.style.top = `${Math.round(top)}px`;
+        el.style.bottom = "auto";
+      };
+      const up = (ev) => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        el.dataset.userPos = "1";
+        if (ev?.pointerId != null && el.hasPointerCapture?.(ev.pointerId)) el.releasePointerCapture(ev.pointerId);
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+      }
+    });
+  }
+  bindDrag(pop);
+  bindDrag($("#inspector"));
   $("#inspector").addEventListener("pointerdown", (e) => {
     e.stopPropagation();
     if (!e.target.closest("#insp-more")) hideMenu();
@@ -44443,9 +44626,11 @@ function mount(root) {
     const popOpen = !pop.hidden;
     if (typing || popOpen && e.key !== "Escape") {
       if (e.key === "Escape" && e.type === "keydown") {
+        const inInspector = e.target instanceof Element && !!e.target.closest("#inspector");
         hidePop();
         hideMenu();
         if (e.target instanceof HTMLElement) e.target.blur();
+        if (inInspector) state.selection = null;
         render();
       }
       return;

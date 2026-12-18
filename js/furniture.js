@@ -1,15 +1,15 @@
-import { COLORS, SNAP, SNAP_FINE, WALL_THICK } from "./constants.js";
+import { COLORS, SNAP, SNAP_FINE, WALL_HEIGHT, WALL_THICK } from "./constants.js";
 import { clamp, dist, insetArea, nearestWall, pointInPoly, snapPt, uid, wallLen } from "./geom.js";
 
 export const FURN = {
-  plant: { w: 0.45, d: 0.45, label: "Plant" },
-  sofa: { w: 2.2, d: 0.9, label: "Sofa" },
-  bed: { w: 2.0, d: 1.6, label: "Bed" },
-  table: { w: 1.4, d: 0.8, label: "Table" },
-  bench: { w: 2.4, d: 0.6, label: "Bench" },
-  robe: { w: 1.8, d: 0.6, label: "Robe" },
-  wc: { w: 0.4, d: 0.7, label: "WC" },
-  tank: { w: 1.8, d: 0.6, label: "Blue-tongue" },
+  plant: { w: 0.45, d: 0.45, h: 0.45, label: "Plant" },
+  sofa: { w: 2.2, d: 0.9, h: 0.74, label: "Sofa" },
+  bed: { w: 2.0, d: 1.6, h: 0.8, label: "Bed" },
+  table: { w: 1.4, d: 0.8, h: 0.75, label: "Table" },
+  bench: { w: 2.4, d: 0.6, h: 0.92, label: "Bench" },
+  robe: { w: 1.8, d: 0.6, h: 2.1, label: "Robe" },
+  wc: { w: 0.4, d: 0.7, h: 0.71, label: "WC" },
+  tank: { w: 1.8, d: 0.6, h: 0.52, label: "Blue-tongue" },
 };
 
 const TANK_W = 1.8;
@@ -19,6 +19,36 @@ export function furnLabel(f) {
   if (f?.name && String(f.name).trim()) return String(f.name).trim();
   if (f?.type === "tank") return "Blue-tongue";
   return FURN[f?.type]?.label || "Furniture";
+}
+
+export function furnHeight(f) {
+  const spec = FURN[f?.type];
+  const h = Number(f?.h);
+  if (Number.isFinite(h)) return h;
+  return spec?.h ?? 0.8;
+}
+
+export function setFurnitureDim(obj, field, n) {
+  if (!obj || !Number.isFinite(n)) return false;
+  if (field === "dia") {
+    const d = clamp(n, 0.15, 1.8);
+    obj.w = d;
+    obj.d = d;
+    return true;
+  }
+  if (field === "w" || field === "d") {
+    obj[field] = clamp(n, 0.25, 6);
+    return true;
+  }
+  if (field === "h") {
+    obj.h = clamp(n, 0.15, WALL_HEIGHT);
+    return true;
+  }
+  if (field === "rot") {
+    obj.rot = ((((n % 360) + 360) % 360) * Math.PI) / 180;
+    return true;
+  }
+  return false;
 }
 
 export function cloneFurn(f) {
@@ -72,6 +102,7 @@ export function ensurePlants(state) {
       rot: 0,
       w: size,
       d: size,
+      h: size,
       auto: true,
       hidden: false,
     });
@@ -196,6 +227,7 @@ export function placeFurniture(type, world, state, rot = 0) {
     rot,
     w: spec.w,
     d: spec.d,
+    h: spec.h,
     valid: insideRoom(pt, state.rooms),
     reason: "room",
   };
@@ -205,11 +237,14 @@ export function placeFurniture(type, world, state, rot = 0) {
 }
 
 export function moveFurniture(f, world, state) {
+  const h = furnHeight(f);
   if (f.type === "tank") {
     const s = snapTank(world, state);
-    return s;
+    return s ? { ...s, h } : s;
   }
-  return placeFurniture(f.type, world, state, f.rot);
+  const placed = placeFurniture(f.type, world, state, f.rot);
+  if (!placed) return placed;
+  return { ...placed, w: f.w, d: f.d, h };
 }
 
 function roomByName(rooms, pred) {
@@ -240,6 +275,7 @@ function seedInRoom(state, type, room, rot = 0) {
       rot: r,
       w: spec.w,
       d: spec.d,
+      h: spec.h,
       auto: false,
       hidden: false,
     };
@@ -254,6 +290,7 @@ function seedInRoom(state, type, room, rot = 0) {
     rot,
     w: spec.w,
     d: spec.d,
+    h: spec.h,
     auto: false,
     hidden: false,
   });
@@ -287,6 +324,7 @@ function seedTank(state) {
         rot: s.rot,
         w: s.w,
         d: s.d,
+        h: FURN.tank.h,
         auto: false,
         hidden: false,
       });
@@ -491,19 +529,20 @@ export function addFurniture3d(THREE, parent, f, selected) {
   group.position.set(f.x, 0, f.z);
   group.rotation.y = -(f.rot || 0);
   group.userData.furnId = f.id;
-  if (f.type !== "plant") {
-    const spec = FURN[f.type];
-    if (spec) group.scale.set((f.w || spec.w) / spec.w, 1, (f.d || spec.d) / spec.d);
+  const spec = FURN[f.type];
+  if (spec) {
+    const height = furnHeight(f);
+    group.scale.set((f.w || spec.w) / spec.w, (height > 0 ? height : spec.h) / spec.h, (f.d || spec.d) / spec.d);
   }
   const accent = selected ? 0x2f5d50 : null;
-  if (f.type === "plant") addPlant3d(THREE, group, f, hashId(f.id));
+  if (f.type === "plant") addPlant3d(THREE, group, hashId(f.id));
   else if (f.type === "sofa") addSofa3d(THREE, group, selected);
   else if (f.type === "bed") addBed3d(THREE, group, selected);
   else if (f.type === "table") addTable3d(THREE, group, selected);
   else if (f.type === "bench") addBench3d(THREE, group);
   else if (f.type === "robe") addRobe3d(THREE, group);
   else if (f.type === "wc") addWc3d(THREE, group);
-  else if (f.type === "tank") addTank3d(THREE, group, f, selected);
+  else if (f.type === "tank") addTank3d(THREE, group, selected);
   if (accent) {
     group.traverse((o) => {
       if (o.material && o.material.emissive) o.material.emissive = new THREE.Color(0x1a3d32);
@@ -513,8 +552,8 @@ export function addFurniture3d(THREE, parent, f, selected) {
   return group;
 }
 
-function addPlant3d(THREE, group, f, h) {
-  const scale = (f.w || 0.45) / 0.45;
+function addPlant3d(THREE, group, h) {
+  const scale = 1;
   const pot = new THREE.Mesh(
     new THREE.CylinderGeometry(0.1 * scale, 0.12 * scale, 0.14 * scale, 12),
     new THREE.MeshLambertMaterial({ color: 0xa65b3b }),
@@ -653,10 +692,10 @@ function addTable3d(THREE, group) {
   }
 }
 
-function addTank3d(THREE, group, f, selected) {
-  const w = f.w || TANK_W;
-  const d = f.d || TANK_D;
-  const h = 0.52;
+function addTank3d(THREE, group, selected) {
+  const w = TANK_W;
+  const d = TANK_D;
+  const h = FURN.tank.h;
   const glass = new THREE.Mesh(
     new THREE.BoxGeometry(w, h, d),
     new THREE.MeshLambertMaterial({

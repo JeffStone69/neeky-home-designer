@@ -133,14 +133,27 @@ export function escapeHtml(s) {
     .replace(/"/g, "&quot;");
 }
 
-export function statusBarHtml({ snap, dim, tool, action = "", summary }) {
+export function viewHint(view) {
+  if (view === "model") return "Drag rotate · Right/Shift-drag pan · Scroll zoom";
+  return "Right-click for tools · ⌫ delete · R rotate · ⌘Z undo";
+}
+
+export function popoverChrome(inner) {
+  return `<div class="pop-head" data-drag-handle><span class="pop-grab"></span><button type="button" class="pop-close" data-pop-close aria-label="Close">×</button></div>${inner}`;
+}
+
+export function inspectorHtml(kicker, body) {
+  return `<div class="insp-bar" data-drag-handle><span class="insp-kicker">${escapeHtml(kicker)}</span><button type="button" class="pop-close" data-insp-close aria-label="Close">×</button><button type="button" class="insp-more" id="insp-more" aria-haspopup="menu" title="Object tools">Tools</button></div><div class="insp-grid">${body}</div>`;
+}
+
+export function statusBarHtml({ snap, dim, tool, action = "", summary, hint }) {
   return `<button type="button" class="snap-btn" data-act="snap">Snap ${escapeHtml(snap)} m</button>
       <button type="button" class="snap-btn" data-act="dim">Dims ${escapeHtml(dim)}</button>
       <span>${escapeHtml(tool)}</span>
       ${action}
       <span class="grow"></span>
       <span class="mono">${escapeHtml(summary)}</span>
-      <span class="hint">Right-click for tools · ⌫ delete · R rotate · ⌘Z undo</span>`;
+      <span class="hint">${escapeHtml(hint || viewHint("plan"))}</span>`;
 }
 
 export function paletteHtml() {

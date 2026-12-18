@@ -296,6 +296,43 @@
   pointer-events: auto;
 }
 
+.pop-head,
+.insp-bar[data-drag-handle] {
+  cursor: grab;
+  touch-action: none;
+}
+
+.pop-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin: -4px -4px 6px;
+}
+
+.pop-grab {
+  flex: 1;
+  align-self: stretch;
+  min-height: 28px;
+}
+
+.pop-close {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--linen);
+  color: var(--ink);
+  font: 500 16px var(--font);
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.pop-close:hover {
+  background: #ddd6c7;
+}
+
 .pop-title {
   margin: 0 0 8px;
   font-size: 12px;
@@ -722,7 +759,9 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 232px;
+  width: 260px;
+  max-height: min(440px, calc(100% - 108px));
+  overflow: auto;
   padding: 10px;
 }
 

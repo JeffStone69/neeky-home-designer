@@ -16,6 +16,13 @@ import {
   wallLen,
 } from "./geom.js";
 
+export const PLAN_ZOOM_MIN = 12;
+export const PLAN_ZOOM_MAX = 480;
+
+export function clampPlanZoom(zoom) {
+  return Math.max(PLAN_ZOOM_MIN, Math.min(PLAN_ZOOM_MAX, zoom));
+}
+
 export function createPlan2D(canvas, getState, actions) {
   const ctx = canvas.getContext("2d");
   let dpr = 1;
@@ -445,6 +452,9 @@ export function createPlan2D(canvas, getState, actions) {
     ctx.fillStyle = COLORS.paper;
     ctx.fillRect(0, 0, w, h);
     const cam = s.camera2d;
+    canvas.dataset.zoom = String(Math.round(cam.zoom * 10) / 10);
+    canvas.dataset.camX = String(cam.x);
+    canvas.dataset.camZ = String(cam.z);
     drawGrid(cam);
     drawShadow(cam);
     if (!s.framing) drawRoof(cam);
@@ -699,7 +709,7 @@ export function createPlan2D(canvas, getState, actions) {
   function applyPinch() {
     const info = pinchInfo();
     if (!info || gesture?.type !== "pinch") return;
-    const zoom = Math.max(12, Math.min(90, gesture.zoom * (info.dist / gesture.dist)));
+    const zoom = clampPlanZoom(gesture.zoom * (info.dist / gesture.dist));
     const o = origin();
     actions.setCamera2d({
       zoom,
@@ -836,7 +846,7 @@ export function createPlan2D(canvas, getState, actions) {
       const s = getState();
       const pt = local(e);
       const world = toWorld(pt, s.camera2d);
-      const zoom = Math.max(12, Math.min(90, s.camera2d.zoom * (e.deltaY > 0 ? 0.92 : 1.08)));
+      const zoom = clampPlanZoom(s.camera2d.zoom * (e.deltaY > 0 ? 0.92 : 1.08));
       const o = origin();
       actions.setCamera2d({
         zoom,

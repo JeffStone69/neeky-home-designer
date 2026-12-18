@@ -470,3 +470,161 @@ test("Belli Park fill walls are counted and can be turned off", async ({ page })
   expect(svg).toContain("Fill walls");
   expect(errors, errors.join("\n")).toEqual([]);
 });
+
+async function planPoint(page, x, z) {
+  const canvas = page.locator("#plan-canvas");
+  const cam = await canvas.evaluate((el) => ({
+    x: Number(el.dataset.camX),
+    z: Number(el.dataset.camZ),
+    zoom: Number(el.dataset.zoom),
+    w: el.clientWidth,
+    h: el.clientHeight,
+  }));
+  const box = await canvas.boundingBox();
+  return {
+    x: box.x + cam.w / 2 + (x - cam.x) * cam.zoom,
+    y: box.y + cam.h / 2 - (z - cam.z) * cam.zoom,
+  };
+}
+
+test("plan view zooms in past the old cap", async ({ page }) => {
+  const errors = watch(page);
+  await openPlan(page, "/");
+  await page.click('[data-view="plan"]');
+  await page.waitForTimeout(80);
+  const canvas = page.locator("#plan-canvas");
+  const box = await canvas.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 32; i++) await page.mouse.wheel(0, -120);
+  const zoom = Number(await canvas.getAttribute("data-zoom"));
+  expect(zoom).toBeGreaterThanOrEqual(400);
+  expect(zoom).toBeLessThanOrEqual(600);
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("3d top view zooms inside a room and orbits down to inspect height", async ({ page }) => {
+  const errors = watch(page);
+  await openPlan(page, "/");
+  await page.click('[data-view="top"]');
+  await page.waitForTimeout(400);
+  await expect(page.locator(".hint")).toHaveText("Drag rotate · Right/Shift-drag pan · Scroll zoom");
+  const view = page.locator("#view-canvas");
+  const box = await view.boundingBox();
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  await page.mouse.move(cx, cy);
+  for (let i = 0; i < 40; i++) await page.mouse.wheel(0, -200);
+  await page.waitForTimeout(200);
+  const dist = Number(await view.getAttribute("data-distance"));
+  expect(dist).toBeGreaterThan(0.5);
+  expect(dist).toBeLessThan(1);
+  await page.mouse.move(cx, box.y + box.height - 36);
+  await page.mouse.down();
+  await page.mouse.move(cx, box.y + 28, { steps: 16 });
+  await page.mouse.up();
+  await page.waitForTimeout(350);
+  const polar = Number(await view.getAttribute("data-polar"));
+  expect(polar).toBeGreaterThan(Math.PI / 2 - 0.04);
+  await expect(page.locator("#inspector")).toBeHidden();
+  const y0 = Number(await view.getAttribute("data-target-y"));
+  const x0 = Number(await view.getAttribute("data-target-x"));
+  await page.keyboard.down("Shift");
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 70, cy - 90, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await page.waitForTimeout(350);
+  const y1 = Number(await view.getAttribute("data-target-y"));
+  const x1 = Number(await view.getAttribute("data-target-x"));
+  expect(Math.hypot(x1 - x0, y1 - y0)).toBeGreaterThan(0.05);
+  await expect(page.locator("#inspector")).toBeHidden();
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("a wardrobe's width, depth, and height save, undo, and survive a move", async ({ page }) => {
+  const errors = watch(page);
+  await openPlan(page, "/");
+  await page.click('[data-view="plan"]');
+  await page.waitForTimeout(80);
+  const robeAt = await planPoint(page, 5.45, 1.5);
+  await page.mouse.click(robeAt.x, robeAt.y);
+  await expect(page.locator(".insp-kicker")).toHaveText("Robe");
+  await page.locator('[data-field="w"]').fill("2.40");
+  await page.locator('[data-field="w"]').press("Enter");
+  await page.locator('[data-field="d"]').fill("0.80");
+  await page.locator('[data-field="d"]').press("Enter");
+  await page.locator('[data-field="h"]').fill("2.40");
+  await page.locator('[data-field="h"]').press("Enter");
+  await expect(page.locator('[data-field="w"]')).toHaveValue("2.40");
+  await expect(page.locator('[data-field="h"]')).toHaveValue("2.40");
+  await page.click("#undo-btn");
+  await expect(page.locator('[data-field="h"]')).toHaveValue("2.10");
+  await page.click("#redo-btn");
+  await expect(page.locator('[data-field="h"]')).toHaveValue("2.40");
+  const moved = await planPoint(page, 5.45, 1.5);
+  await page.mouse.move(moved.x, moved.y);
+  await page.mouse.down();
+  await page.mouse.move(moved.x + 48, moved.y, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.locator('[data-field="w"]')).toHaveValue("2.40");
+  await expect(page.locator('[data-field="d"]')).toHaveValue("0.80");
+  await expect(page.locator('[data-field="h"]')).toHaveValue("2.40");
+  await page.locator("[data-insp-close]").click();
+  await expect(page.locator("#inspector")).toBeHidden();
+  const again = await planPoint(page, 5.45, 1.5);
+  await page.mouse.click(again.x + 48, again.y);
+  await expect(page.locator(".insp-kicker")).toHaveText("Robe");
+  await expect(page.locator('[data-field="w"]')).toHaveValue("2.40");
+  const box = await page.locator("#inspector").boundingBox();
+  const canvas = await page.locator("#plan-canvas").boundingBox();
+  const centerX = canvas.x + canvas.width / 2;
+  const centerY = canvas.y + canvas.height / 2;
+  const coversCenter = box.x < centerX && box.x + box.width > centerX && box.y < centerY && box.y + box.height > centerY;
+  expect(coversCenter).toBe(false);
+  await page.click("#file-btn");
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator('[data-f="save"]').click();
+  const saved = JSON.parse(fs.readFileSync(await (await downloadPromise).path(), "utf8"));
+  const robe = saved.furniture.find((f) => f.type === "robe");
+  expect(robe.w).toBeCloseTo(2.4);
+  expect(robe.d).toBeCloseTo(0.8);
+  expect(robe.h).toBeCloseTo(2.4);
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("popovers close, replace each other, and can be dragged off the drawing", async ({ page }) => {
+  const errors = watch(page);
+  await openPlan(page, "/");
+  await page.click('[data-view="plan"]');
+  await page.click("#solar-btn");
+  await expect(page.locator("#solar-form")).toBeVisible();
+  await page.click("#roof-btn");
+  await expect(page.locator("#solar-form")).toHaveCount(0);
+  await expect(page.locator("#roof-form")).toBeVisible();
+  const pop = page.locator("#popover");
+  const before = await pop.boundingBox();
+  const handle = await pop.locator(".pop-grab").boundingBox();
+  await page.mouse.move(handle.x + 12, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 12 - 700, handle.y + handle.height / 2 + 80, { steps: 10 });
+  await page.mouse.up();
+  const after = await pop.boundingBox();
+  expect(after.x).toBeLessThan(before.x - 60);
+  const canvas = await page.locator("#plan-canvas").boundingBox();
+  const midX = canvas.x + canvas.width / 2;
+  const midY = canvas.y + canvas.height / 2;
+  const coversCenter = after.x < midX && after.x + after.width > midX && after.y < midY && after.y + after.height > midY;
+  expect(coversCenter).toBe(false);
+  await page.locator("[data-pop-close]").click();
+  await expect(pop).toBeHidden();
+  await page.click("#materials-btn");
+  await expect(page.locator("#materials-form")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(pop).toBeHidden();
+  await page.click("#sun-btn");
+  await expect(page.locator("#popover")).toBeVisible();
+  await page.mouse.click(canvas.x + 24, canvas.y + 24);
+  await expect(pop).toBeHidden();
+  expect(errors, errors.join("\n")).toEqual([]);
+});
