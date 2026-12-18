@@ -35332,6 +35332,107 @@ function rafterLines(model) {
   }
   return lines;
 }
+function pushRiseStuds(studs, model, a, b) {
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (!(length > 1e-6)) return;
+  const rot = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const nx = -Math.sin(rot);
+  const nz = Math.cos(rot);
+  const half = WALL_THICK / 2;
+  for (const dist2 of stations(length, STUD_SPACING)) {
+    const t = dist2 / length;
+    const x = a[0] + (b[0] - a[0]) * t;
+    const z = a[1] + (b[1] - a[1]) * t;
+    const y1 = model.height(x, z);
+    const rise = y1 - WALL_HEIGHT;
+    if (rise <= 0.02) continue;
+    studs.push({
+      at: dist2,
+      x,
+      z,
+      a: [x - nx * half, z - nz * half],
+      b: [x + nx * half, z + nz * half],
+      rot,
+      height: rise,
+      y0: WALL_HEIGHT,
+      y1,
+      jack: false
+    });
+  }
+}
+function pushTopPlate(plates, a, b, y0, y1, role) {
+  const dx = b[0] - a[0];
+  const dz = b[1] - a[1];
+  const dy = y1 - y0;
+  const length = Math.hypot(dx, dy, dz);
+  if (!(length > 0.02)) return;
+  plates.push({
+    role,
+    a: [a[0], a[1]],
+    b: [b[0], b[1]],
+    length: roundMm3(length),
+    rot: Math.atan2(dz, dx),
+    y0,
+    y1
+  });
+}
+function skillionFill(model, studs, plates) {
+  const { box } = model;
+  let highA;
+  let highB;
+  let sides;
+  if (model.slopeAxis === "z") {
+    const zHigh = model.high === "south" ? box.minZ : box.maxZ;
+    const zLow = model.high === "south" ? box.maxZ : box.minZ;
+    highA = [box.minX, zHigh];
+    highB = [box.maxX, zHigh];
+    sides = [
+      [[box.minX, zLow], [box.minX, zHigh]],
+      [[box.maxX, zLow], [box.maxX, zHigh]]
+    ];
+  } else {
+    const xHigh = model.high === "west" ? box.minX : box.maxX;
+    const xLow = model.high === "west" ? box.maxX : box.minX;
+    highA = [xHigh, box.minZ];
+    highB = [xHigh, box.maxZ];
+    sides = [
+      [[xLow, box.minZ], [xHigh, box.minZ]],
+      [[xLow, box.maxZ], [xHigh, box.maxZ]]
+    ];
+  }
+  pushRiseStuds(studs, model, highA, highB);
+  const highY = model.height(highA[0], highA[1]);
+  pushTopPlate(plates, highA, highB, highY, highY, "high");
+  for (const [low, hi] of sides) {
+    pushRiseStuds(studs, model, low, hi);
+    pushTopPlate(plates, low, hi, WALL_HEIGHT, model.height(hi[0], hi[1]), "rake");
+  }
+}
+function gableFill(model, studs, plates) {
+  const { box } = model;
+  const ends = model.slopeAxis === "z" ? [
+    [[box.minX, box.minZ], [box.minX, box.maxZ]],
+    [[box.maxX, box.minZ], [box.maxX, box.maxZ]]
+  ] : [
+    [[box.minX, box.minZ], [box.maxX, box.minZ]],
+    [[box.minX, box.maxZ], [box.maxX, box.maxZ]]
+  ];
+  for (const [a2, b2] of ends) {
+    pushRiseStuds(studs, model, a2, b2);
+    const mid = [(a2[0] + b2[0]) / 2, (a2[1] + b2[1]) / 2];
+    const ridgeY = model.height(mid[0], mid[1]);
+    pushTopPlate(plates, a2, mid, WALL_HEIGHT, ridgeY, "rake");
+    pushTopPlate(plates, b2, mid, WALL_HEIGHT, ridgeY, "rake");
+  }
+  if (!model.ridge) return;
+  const [a, b] = model.ridge;
+  pushTopPlate(plates, a, b, model.height(a[0], a[1]), model.height(b[0], b[1]), "ridge");
+}
+function appendFillFraming(model, studs, plates) {
+  if (!model?.fillWalls || !(model.pitch > 0)) return;
+  if (model.shape === "gable") gableFill(model, studs, plates);
+  else skillionFill(model, studs, plates);
+}
 function studAt(wall, dist2, length, rot, nx, nz, jack) {
   const p = along(wall, dist2, length);
   const half = WALL_THICK / 2;
@@ -35389,6 +35490,8 @@ function framingMembers(plan) {
       }
     }
   }
+  const model = roofModel(walls, plan?.roof);
+  appendFillFraming(model, studs, plates);
   const stumps = [];
   for (const s of plan?.stumps || []) {
     const x = Number(s.x);
@@ -35406,7 +35509,7 @@ function framingMembers(plan) {
   return {
     studs,
     plates,
-    rafters: rafterLines(roofModel(walls, plan?.roof)),
+    rafters: rafterLines(model),
     bearers: bearerRuns(plan?.stumps),
     stumps
   };
@@ -35713,7 +35816,32 @@ function buildHouse(plan, selectedRoomId = null) {
       house.add(beam);
     }
   }
+  function addStick(x0, y0, z0, x1, y1, z1, thick, depth, material, name, minLen, drop2) {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const dz = z1 - z0;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < minLen) return;
+    const mesh = new Mesh(new BoxGeometry(len, thick, depth), material);
+    mesh.name = name;
+    const dir = new Vector3(dx / len, dy / len, dz / len);
+    const side = new Vector3().crossVectors(dir, new Vector3(0, 1, 0));
+    if (side.lengthSq() < 1e-8) side.set(0, 0, 1);
+    side.normalize();
+    const up = new Vector3().crossVectors(side, dir).normalize();
+    mesh.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(dir, up, side));
+    const sink = drop2 || 0;
+    mesh.position.set((x0 + x1) / 2 - up.x * sink, (y0 + y1) / 2 - up.y * sink, (z0 + z1) / 2 - up.z * sink);
+    mesh.castShadow = true;
+    house.add(mesh);
+  }
   function addPlate(plate) {
+    if (plate.y0 != null || plate.y1 != null) {
+      const y0 = plate.y0 ?? WALL_HEIGHT;
+      const y1 = plate.y1 ?? y0;
+      addStick(plate.a[0], y0, plate.a[1], plate.b[0], y1, plate.b[1], 0.045, 0.09, timber, "plate", 0.02, 0.0225);
+      return;
+    }
     const dx = plate.b[0] - plate.a[0];
     const dz = plate.b[1] - plate.a[1];
     const len = Math.hypot(dx, dz);
@@ -35727,36 +35855,17 @@ function buildHouse(plan, selectedRoomId = null) {
     house.add(mesh);
   }
   function addStud(stud) {
-    const mesh = new Mesh(new BoxGeometry(0.045, stud.height || WALL_HEIGHT, 0.09), studMat);
+    const height = stud.height || WALL_HEIGHT;
+    const y0 = stud.y0 ?? 0;
+    const mesh = new Mesh(new BoxGeometry(0.045, height, 0.09), studMat);
     mesh.name = "stud";
-    mesh.position.set(stud.x, (stud.height || WALL_HEIGHT) / 2, stud.z);
+    mesh.position.set(stud.x, y0 + height / 2, stud.z);
     mesh.rotation.y = -stud.rot;
     mesh.castShadow = true;
     house.add(mesh);
   }
   function addRafter(rafter) {
-    const x0 = rafter.a[0];
-    const y0 = rafter.y0;
-    const z0 = rafter.a[1];
-    const x1 = rafter.b[0];
-    const y1 = rafter.y1;
-    const z1 = rafter.b[1];
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    const dz = z1 - z0;
-    const len = Math.hypot(dx, dy, dz);
-    if (len < 0.05) return;
-    const mesh = new Mesh(new BoxGeometry(len, 0.1, 0.05), rafterMat);
-    mesh.name = "rafter";
-    const dir = new Vector3(dx / len, dy / len, dz / len);
-    const side = new Vector3().crossVectors(dir, new Vector3(0, 1, 0));
-    if (side.lengthSq() < 1e-8) side.set(0, 0, 1);
-    side.normalize();
-    const up = new Vector3().crossVectors(side, dir).normalize();
-    mesh.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(dir, up, side));
-    mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-    mesh.castShadow = true;
-    house.add(mesh);
+    addStick(rafter.a[0], rafter.y0, rafter.a[1], rafter.b[0], rafter.y1, rafter.b[1], 0.1, 0.05, rafterMat, "rafter", 0.05, 0);
   }
   function addFrame(framePlan) {
     const frame = framingMembers(framePlan);

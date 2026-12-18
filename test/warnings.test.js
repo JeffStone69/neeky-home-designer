@@ -59,7 +59,7 @@ test("a plate longer than stock is warned and the cut list still joins it", () =
     walls: [{ id: "s", a: [0, 0], b: [6, 0] }],
     openings: [],
   });
-  assert.equal(exact.some((w) => /plate/i.test(w.text)), false);
+  assert.equal(exact.some((w) => /Plate 6\.00 m is longer|plates of 6\.00 m/.test(w.text)), false);
 });
 
 test("a rafter and a bearer longer than stock are warned", () => {

@@ -1,4 +1,4 @@
-// Positions for the framing view. Counts and lengths come from the same
+// Positions for the framing view. Wall counts and lengths come from the same
 // rules as takeoff() and roofModel(). Wastage is an order allowance, so it
 // is not drawn. A rafter longer than stock is still one member: the cut list
 // joins it.
@@ -9,6 +9,12 @@
 // gaps. Rafters are the common rafters from the roof model, not trusses.
 // Bearers are the beams the 3D view already spans along stump rows that
 // share a northing. Stumps are the posts on the plan.
+//
+// When the roof fills the walls, the slope above WALL_HEIGHT is framed on
+// the outside-face box. A skillion extends the high wall and rakes both side
+// triangles. A gable fills both end triangles and carries a ridge where the
+// rafters meet. Those members sit above the wall takeoff. fillWalls false,
+// or a flat pitch, leaves them out.
 
 import { STUMP_HEIGHT, STUMP_SIZE, WALL_HEIGHT, WALL_THICK } from "./constants.js";
 import { STUD_SPACING } from "./materials.js";
@@ -153,6 +159,114 @@ function rafterLines(model) {
   return lines;
 }
 
+function pushRiseStuds(studs, model, a, b) {
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (!(length > 1e-6)) return;
+  const rot = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const nx = -Math.sin(rot);
+  const nz = Math.cos(rot);
+  const half = WALL_THICK / 2;
+  for (const dist of stations(length, STUD_SPACING)) {
+    const t = dist / length;
+    const x = a[0] + (b[0] - a[0]) * t;
+    const z = a[1] + (b[1] - a[1]) * t;
+    const y1 = model.height(x, z);
+    const rise = y1 - WALL_HEIGHT;
+    if (rise <= 0.02) continue;
+    studs.push({
+      at: dist,
+      x,
+      z,
+      a: [x - nx * half, z - nz * half],
+      b: [x + nx * half, z + nz * half],
+      rot,
+      height: rise,
+      y0: WALL_HEIGHT,
+      y1,
+      jack: false,
+    });
+  }
+}
+
+function pushTopPlate(plates, a, b, y0, y1, role) {
+  const dx = b[0] - a[0];
+  const dz = b[1] - a[1];
+  const dy = y1 - y0;
+  const length = Math.hypot(dx, dy, dz);
+  if (!(length > 0.02)) return;
+  plates.push({
+    role,
+    a: [a[0], a[1]],
+    b: [b[0], b[1]],
+    length: roundMm(length),
+    rot: Math.atan2(dz, dx),
+    y0,
+    y1,
+  });
+}
+
+function skillionFill(model, studs, plates) {
+  const { box } = model;
+  let highA;
+  let highB;
+  let sides;
+  if (model.slopeAxis === "z") {
+    const zHigh = model.high === "south" ? box.minZ : box.maxZ;
+    const zLow = model.high === "south" ? box.maxZ : box.minZ;
+    highA = [box.minX, zHigh];
+    highB = [box.maxX, zHigh];
+    sides = [
+      [[box.minX, zLow], [box.minX, zHigh]],
+      [[box.maxX, zLow], [box.maxX, zHigh]],
+    ];
+  } else {
+    const xHigh = model.high === "west" ? box.minX : box.maxX;
+    const xLow = model.high === "west" ? box.maxX : box.minX;
+    highA = [xHigh, box.minZ];
+    highB = [xHigh, box.maxZ];
+    sides = [
+      [[xLow, box.minZ], [xHigh, box.minZ]],
+      [[xLow, box.maxZ], [xHigh, box.maxZ]],
+    ];
+  }
+  pushRiseStuds(studs, model, highA, highB);
+  const highY = model.height(highA[0], highA[1]);
+  pushTopPlate(plates, highA, highB, highY, highY, "high");
+  for (const [low, hi] of sides) {
+    pushRiseStuds(studs, model, low, hi);
+    pushTopPlate(plates, low, hi, WALL_HEIGHT, model.height(hi[0], hi[1]), "rake");
+  }
+}
+
+function gableFill(model, studs, plates) {
+  const { box } = model;
+  const ends = model.slopeAxis === "z"
+    ? [
+        [[box.minX, box.minZ], [box.minX, box.maxZ]],
+        [[box.maxX, box.minZ], [box.maxX, box.maxZ]],
+      ]
+    : [
+        [[box.minX, box.minZ], [box.maxX, box.minZ]],
+        [[box.minX, box.maxZ], [box.maxX, box.maxZ]],
+      ];
+  for (const [a, b] of ends) {
+    pushRiseStuds(studs, model, a, b);
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const ridgeY = model.height(mid[0], mid[1]);
+    pushTopPlate(plates, a, mid, WALL_HEIGHT, ridgeY, "rake");
+    pushTopPlate(plates, b, mid, WALL_HEIGHT, ridgeY, "rake");
+  }
+  if (!model.ridge) return;
+  const [a, b] = model.ridge;
+  pushTopPlate(plates, a, b, model.height(a[0], a[1]), model.height(b[0], b[1]), "ridge");
+}
+
+function appendFillFraming(model, studs, plates) {
+  if (!model?.fillWalls || !(model.pitch > 0)) return;
+  if (model.shape === "gable") gableFill(model, studs, plates);
+  else skillionFill(model, studs, plates);
+}
+
 function studAt(wall, dist, length, rot, nx, nz, jack) {
   const p = along(wall, dist, length);
   const half = WALL_THICK / 2;
@@ -213,6 +327,9 @@ export function framingMembers(plan) {
     }
   }
 
+  const model = roofModel(walls, plan?.roof);
+  appendFillFraming(model, studs, plates);
+
   const stumps = [];
   for (const s of plan?.stumps || []) {
     const x = Number(s.x);
@@ -231,7 +348,7 @@ export function framingMembers(plan) {
   return {
     studs,
     plates,
-    rafters: rafterLines(roofModel(walls, plan?.roof)),
+    rafters: rafterLines(model),
     bearers: bearerRuns(plan?.stumps),
     stumps,
   };
