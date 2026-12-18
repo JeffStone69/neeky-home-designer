@@ -284,7 +284,8 @@
 #solar-btn span,
 #materials-btn span,
 #furnish-btn span,
-#electrical-btn span {
+#electrical-btn span,
+#plumbing-btn span {
   display: none;
 }
 
@@ -293,7 +294,8 @@
   #solar-btn span,
   #materials-btn span,
   #furnish-btn span,
-  #electrical-btn span {
+  #electrical-btn span,
+  #plumbing-btn span {
     display: inline;
   }
 }
@@ -397,9 +399,29 @@
 .popover.materials-open,
 .popover.roof-open,
 .popover.sun-open,
-.popover.electrical-open {
+.popover.electrical-open,
+.popover.plumbing-open {
   max-height: min(860px, calc(100dvh - 72px));
 }
+
+.swatch {
+  display: inline-block;
+  width: 14px;
+  height: 3px;
+  margin-right: 6px;
+  border-radius: 1px;
+  vertical-align: middle;
+  background: currentColor;
+}
+
+.swatch-power { background: #c45c26; }
+.swatch-lighting { background: #c9a227; }
+.swatch-data { background: #2a6f97; }
+.swatch-submain { background: #6b3fa0; }
+.swatch-cold { background: #1d6a9a; }
+.swatch-hot { background: #c44536; }
+.swatch-waste { background: #6b5344; }
+.swatch-storm { background: #2f6b4f; }
 
 .popover {
   position: absolute;
@@ -2508,25 +2530,35 @@ var init_power = __esm({
 });
 
 // js/electrical.js
+function cableType(cable) {
+  return CABLE_TYPES.includes(cable?.type) ? cable.type : "power";
+}
 function fittingCounts(fittings) {
-  const counts = { point: 0, light: 0, switch: 0, board: 0 };
+  const counts = { point: 0, light: 0, switch: 0, board: 0, data: 0, smoke: 0, ev: 0 };
   for (const fitting of fittings || []) {
     if (counts[fitting?.kind] != null) counts[fitting.kind] += 1;
   }
   return counts;
 }
-function cableLength(cables) {
-  let total = 0;
+function cableLengths(cables) {
+  const lengths = { power: 0, lighting: 0, data: 0, submain: 0 };
   for (const cable of cables || []) {
     if (!cable?.a || !cable?.b) continue;
     const len = dist(cable.a, cable.b);
-    if (len > 1e-6) total += len;
+    if (len > 1e-6) lengths[cableType(cable)] += len;
   }
+  for (const type of CABLE_TYPES) lengths[type] = Math.round(lengths[type] * 1e3) / 1e3;
+  return lengths;
+}
+function cableLength(cables) {
+  const lengths = cableLengths(cables);
+  let total = 0;
+  for (const type of CABLE_TYPES) total += lengths[type];
   return Math.round(total * 1e3) / 1e3;
 }
 function electricalActive(fittings, cables) {
   const counts = fittingCounts(fittings);
-  const n = counts.point + counts.light + counts.switch + counts.board;
+  const n = FITTING_KINDS.reduce((sum, kind) => sum + counts[kind], 0);
   return n > 0 || cableLength(cables) > 0;
 }
 function electricalOrderLines(plan) {
@@ -2534,13 +2566,12 @@ function electricalOrderLines(plan) {
   const cables = plan?.cables || [];
   if (!electricalActive(fittings, cables)) return [];
   const counts = fittingCounts(fittings);
+  const lengths = cableLengths(cables);
   return [
     "Electrical",
-    `Power points ${counts.point}`,
-    `Lights ${counts.light}`,
-    `Switches ${counts.switch}`,
-    `Switchboard ${counts.board}`,
+    ...FITTING_KINDS.map((kind) => `${FITTING_LINE[kind]} ${counts[kind]}`),
     `Cable ${formatNum(cableLength(cables))} m`,
+    ...CABLE_TYPES.map((type) => `${CABLE[type].label} ${formatNum(lengths[type])} m`),
     ...wrapWords(ELECTRICAL_NOTE, 40)
   ];
 }
@@ -2556,7 +2587,7 @@ function nearestCable(point, cables, tol) {
 function fittingOutline(fitting) {
   const x = Number(fitting.x);
   const z = Number(fitting.z);
-  const s = fitting.kind === "board" ? 0.22 : 0.16;
+  const s = fitting.kind === "board" || fitting.kind === "ev" ? 0.22 : fitting.kind === "smoke" ? 0.18 : 0.16;
   return [
     [x - s, z - s],
     [x + s, z - s],
@@ -2571,21 +2602,149 @@ function cloneFittings(list) {
   return (list || []).map((f) => ({ ...f }));
 }
 function cloneCables(list) {
-  return (list || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b] }));
+  return (list || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b], type: cableType(c) }));
 }
-var FITTING_KINDS, FITTING, ELECTRICAL_NOTE;
+var FITTING_KINDS, FITTING, CABLE_TYPES, CABLE, ELECTRICAL_NOTE, FITTING_LINE;
 var init_electrical = __esm({
   "js/electrical.js"() {
     init_geom();
     init_power();
-    FITTING_KINDS = ["point", "light", "switch", "board"];
+    FITTING_KINDS = ["point", "light", "switch", "board", "data", "smoke", "ev"];
     FITTING = {
       point: { label: "Power point", mark: "PP" },
       light: { label: "Light", mark: "L" },
       switch: { label: "Switch", mark: "S" },
-      board: { label: "Switchboard", mark: "SB" }
+      board: { label: "Switchboard", mark: "SB" },
+      data: { label: "Data point", mark: "D" },
+      smoke: { label: "Smoke alarm", mark: "SM" },
+      ev: { label: "EV point", mark: "EV" }
+    };
+    CABLE_TYPES = ["power", "lighting", "data", "submain"];
+    CABLE = {
+      power: { label: "Power cable", color: "#c45c26", dash: [], width: 2.2, y: 0.42, size: 0.1 },
+      lighting: { label: "Lighting cable", color: "#c9a227", dash: [8, 5], sheetDash: [2.4, 1.2], width: 1.8, y: 2.48, size: 0.08 },
+      data: { label: "Data cable", color: "#2a6f97", dash: [2, 4], sheetDash: [0.7, 1.1], width: 1.8, y: 0.62, size: 0.08 },
+      submain: { label: "Submain", color: "#6b3fa0", dash: [12, 3, 2, 3], sheetDash: [3.4, 0.8, 0.5, 0.8], width: 2.6, y: 1.2, size: 0.12 }
     };
     ELECTRICAL_NOTE = "Planning estimate only. Quantities must be confirmed by a licensed electrician.";
+    FITTING_LINE = {
+      point: "Power points",
+      light: "Lights",
+      switch: "Switches",
+      board: "Switchboard",
+      data: "Data points",
+      smoke: "Smoke alarms",
+      ev: "EV points"
+    };
+  }
+});
+
+// js/plumbing.js
+function pipeType(pipe) {
+  return PIPE_TYPES.includes(pipe?.type) ? pipe.type : "cold";
+}
+function fixtureCounts(fixtures) {
+  const counts = { sink: 0, basin: 0, shower: 0, wc: 0, laundry: 0, hwu: 0, tank: 0 };
+  for (const fixture of fixtures || []) {
+    if (counts[fixture?.kind] != null) counts[fixture.kind] += 1;
+  }
+  return counts;
+}
+function pipeLengths(pipes) {
+  const lengths = { cold: 0, hot: 0, waste: 0, storm: 0 };
+  for (const pipe of pipes || []) {
+    if (!pipe?.a || !pipe?.b) continue;
+    const len = dist(pipe.a, pipe.b);
+    if (len > 1e-6) lengths[pipeType(pipe)] += len;
+  }
+  for (const type of PIPE_TYPES) lengths[type] = Math.round(lengths[type] * 1e3) / 1e3;
+  return lengths;
+}
+function pipeLength(pipes) {
+  const lengths = pipeLengths(pipes);
+  let total = 0;
+  for (const type of PIPE_TYPES) total += lengths[type];
+  return Math.round(total * 1e3) / 1e3;
+}
+function plumbingActive(fixtures, pipes) {
+  const counts = fixtureCounts(fixtures);
+  const n = FIXTURE_KINDS.reduce((sum, kind) => sum + counts[kind], 0);
+  return n > 0 || pipeLength(pipes) > 0;
+}
+function plumbingOrderLines(plan) {
+  const fixtures = plan?.fixtures || [];
+  const pipes = plan?.pipes || [];
+  if (!plumbingActive(fixtures, pipes)) return [];
+  const counts = fixtureCounts(fixtures);
+  const lengths = pipeLengths(pipes);
+  return [
+    "Plumbing",
+    ...FIXTURE_KINDS.map((kind) => `${FIXTURE_LINE[kind]} ${counts[kind]}`),
+    ...PIPE_TYPES.map((type) => `${PIPE[type].label} ${formatNum(lengths[type])} m`),
+    ...wrapWords(PLUMBING_NOTE, 40)
+  ];
+}
+function nearestPipe(point, pipes, tol) {
+  let best = null;
+  for (const pipe of pipes || []) {
+    if (!pipe?.a || !pipe?.b) continue;
+    const hit = projectOnSeg(point, pipe.a, pipe.b);
+    if (hit.dist <= tol && (!best || hit.dist < best.dist)) best = { pipe, dist: hit.dist };
+  }
+  return best;
+}
+function fixtureOutline(fixture) {
+  const x = Number(fixture.x);
+  const z = Number(fixture.z);
+  const s = fixture.kind === "tank" ? 0.34 : fixture.kind === "shower" || fixture.kind === "hwu" ? 0.24 : 0.16;
+  return [
+    [x - s, z - s],
+    [x + s, z - s],
+    [x + s, z + s],
+    [x - s, z + s]
+  ];
+}
+function fixtureMark(kind) {
+  return FIXTURE[kind]?.mark || "SK";
+}
+function cloneFixtures(list) {
+  return (list || []).map((f) => ({ ...f }));
+}
+function clonePipes(list) {
+  return (list || []).map((p) => ({ ...p, a: [...p.a], b: [...p.b], type: pipeType(p) }));
+}
+var FIXTURE_KINDS, FIXTURE, PIPE_TYPES, PIPE, PLUMBING_NOTE, FIXTURE_LINE;
+var init_plumbing = __esm({
+  "js/plumbing.js"() {
+    init_geom();
+    init_power();
+    FIXTURE_KINDS = ["sink", "basin", "shower", "wc", "laundry", "hwu", "tank"];
+    FIXTURE = {
+      sink: { label: "Kitchen sink", mark: "SK" },
+      basin: { label: "Basin", mark: "B" },
+      shower: { label: "Shower", mark: "SH" },
+      wc: { label: "WC", mark: "WC" },
+      laundry: { label: "Laundry tub", mark: "LT" },
+      hwu: { label: "Hot water", mark: "HW" },
+      tank: { label: "Tank", mark: "TK" }
+    };
+    PIPE_TYPES = ["cold", "hot", "waste", "storm"];
+    PIPE = {
+      cold: { label: "Cold supply", color: "#1d6a9a", dash: [], width: 2.2, y: 0.28, size: 0.11 },
+      hot: { label: "Hot supply", color: "#c44536", dash: [8, 4], sheetDash: [2.2, 1.1], width: 2, y: 0.48, size: 0.1 },
+      waste: { label: "Waste", color: "#6b5344", dash: [3, 3], sheetDash: [0.9, 0.9], width: 2.4, y: 0.14, size: 0.12 },
+      storm: { label: "Stormwater", color: "#2f6b4f", dash: [12, 4], sheetDash: [3.6, 1.2], width: 2, y: 0.2, size: 0.11 }
+    };
+    PLUMBING_NOTE = "Planning estimate only. Quantities must be confirmed by a licensed plumber.";
+    FIXTURE_LINE = {
+      sink: "Kitchen sinks",
+      basin: "Basins",
+      shower: "Showers",
+      wc: "WCs",
+      laundry: "Laundry tubs",
+      hwu: "Hot-water units",
+      tank: "Tanks"
+    };
   }
 });
 
@@ -2678,6 +2837,11 @@ function elementPoints(state) {
   for (const c of state.cables || []) {
     if (c.a) pts.push(c.a);
     if (c.b) pts.push(c.b);
+  }
+  for (const f of state.fixtures || []) pts.push([f.x, f.z]);
+  for (const p of state.pipes || []) {
+    if (p.a) pts.push(p.a);
+    if (p.b) pts.push(p.b);
   }
   return pts;
 }
@@ -3934,6 +4098,7 @@ function takeoff(plan, opts = {}) {
     cuts,
     roof: roofed.section,
     electrical: electricalOrderLines(plan),
+    plumbing: plumbingOrderLines(plan),
     footings: footingSchedule(plan)
   };
 }
@@ -3973,6 +4138,7 @@ function materialsSheetLines(plan) {
   lines.push(...wrapWords(MATERIALS_NOTE, 40));
   lines.push(...wrapWords(MATERIALS_LIMIT, 40));
   lines.push(...electricalOrderLines(plan));
+  lines.push(...plumbingOrderLines(plan));
   return lines;
 }
 var STUD_SPACING, SHEET_W, SHEET_H, STOCK_LENGTHS, DEFAULT_WASTAGE, MATERIALS_NOTE, MATERIALS_LIMIT, SHEET_AREA, MAX_STOCK;
@@ -3980,6 +4146,7 @@ var init_materials = __esm({
   "js/materials.js"() {
     init_constants();
     init_electrical();
+    init_plumbing();
     init_geom();
     init_power();
     init_roof();
@@ -36074,6 +36241,14 @@ void main() {
 });
 
 // js/house3d.js
+function serviceMat(color) {
+  let mat = serviceMats.get(color);
+  if (!mat) {
+    mat = new MeshBasicMaterial({ color });
+    serviceMats.set(color, mat);
+  }
+  return mat;
+}
 function stumpDrop(plan) {
   const stumps = plan.stumps || [];
   return stumps.length ? Math.max(...stumps.map((s) => s.height || 0.45)) : 0;
@@ -36155,7 +36330,7 @@ function buildHouse(plan, selectedRoomId = null) {
       put(0.03, op.height - 0.04, 0.03, 0, midY, 0);
     }
   }
-  function wallMesh(wall, openings, selected) {
+  function wallMesh(wall, openings, selected, reveal2) {
     const dx = wall.b[0] - wall.a[0];
     const dz = wall.b[1] - wall.a[1];
     const len = Math.hypot(dx, dz);
@@ -36187,7 +36362,7 @@ function buildHouse(plan, selectedRoomId = null) {
       steps: 1
     });
     geo.translate(0, 0, -WALL_THICK / 2);
-    const mesh = new Mesh(geo, selected ? wallSel : wallMat);
+    const mesh = new Mesh(geo, selected ? wallSel : reveal2 ? wallReveal : wallMat);
     mesh.name = "wall";
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -36214,11 +36389,12 @@ function buildHouse(plan, selectedRoomId = null) {
     mesh.userData.roomId = room2.id;
     house.add(mesh);
   }
-  function addRoof(modelPlan) {
+  function addRoof(modelPlan, glass) {
     const model = roofModel(modelPlan.walls, modelPlan.roof);
     if (!model) return;
     const yOf = (x, z) => model.height(x, z);
-    for (const quad of model.quads) addPoly(quad.map(([x, z]) => [x, yOf(x, z), z]), roofMat, "roof");
+    const surface = glass ? roofGlass : roofMat;
+    for (const quad of model.quads) addPoly(quad.map(([x, z]) => [x, yOf(x, z), z]), surface, "roof");
     if (!model.fillWalls) return;
     const { box } = model;
     const base = WALL_HEIGHT;
@@ -36471,11 +36647,75 @@ function buildHouse(plan, selectedRoomId = null) {
       else addEquipBox(eq, drop2, selected);
     }
   }
+  function ignorePick(mesh) {
+    mesh.raycast = () => {
+    };
+    return mesh;
+  }
+  function addRun(a, b, y, size, color, name) {
+    if (!a || !b) return;
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    if (len < 0.04) return;
+    const mesh = ignorePick(new Mesh(new BoxGeometry(len, size, size), serviceMat(color)));
+    mesh.name = name;
+    const dir = new Vector3(dx / len, 0, dz / len);
+    const side = new Vector3().crossVectors(dir, new Vector3(0, 1, 0));
+    if (side.lengthSq() < 1e-8) side.set(0, 0, 1);
+    side.normalize();
+    const up = new Vector3().crossVectors(side, dir).normalize();
+    mesh.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(dir, up, side));
+    mesh.position.set((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2);
+    mesh.renderOrder = 3;
+    house.add(mesh);
+  }
+  function addMarker(x, z, spec, name) {
+    let mesh;
+    if (spec.sphere) {
+      mesh = new Mesh(new SphereGeometry(spec.sphere, 14, 10), serviceMat(spec.color));
+      mesh.position.set(x, spec.y, z);
+    } else if (spec.cylinder) {
+      mesh = new Mesh(new CylinderGeometry(spec.cylinder[0], spec.cylinder[0], spec.cylinder[1], 20), serviceMat(spec.color));
+      mesh.position.set(x, spec.cylinder[1] / 2, z);
+    } else {
+      const [w, h, d] = spec.box;
+      mesh = new Mesh(new BoxGeometry(w, h, d), serviceMat(spec.color));
+      mesh.position.set(x, spec.y, z);
+    }
+    mesh.name = name;
+    mesh.renderOrder = 3;
+    ignorePick(mesh);
+    house.add(mesh);
+  }
+  function addServices(modelPlan) {
+    if (modelPlan.showElectrical === true) {
+      for (const cable of modelPlan.cables || []) {
+        const spec = CABLE[cableType(cable)];
+        addRun(cable.a, cable.b, spec.y, spec.size, spec.color, "cable");
+      }
+      for (const fitting of modelPlan.fittings || []) {
+        if (!FITTING_KINDS.includes(fitting.kind)) continue;
+        addMarker(Number(fitting.x), Number(fitting.z), FITTING_3D[fitting.kind], "fitting");
+      }
+    }
+    if (modelPlan.showPlumbing === true) {
+      for (const pipe of modelPlan.pipes || []) {
+        const spec = PIPE[pipeType(pipe)];
+        addRun(pipe.a, pipe.b, spec.y, spec.size, spec.color, "pipe");
+      }
+      for (const fixture of modelPlan.fixtures || []) {
+        if (!FIXTURE_KINDS.includes(fixture.kind)) continue;
+        addMarker(Number(fixture.x), Number(fixture.z), FIXTURE_3D[fixture.kind], "fixture");
+      }
+    }
+  }
   const stumps = plan.stumps || [];
   const drop = stumpDrop(plan);
+  const reveal = plan.showElectrical === true && ((plan.fittings || []).length > 0 || (plan.cables || []).length > 0) || plan.showPlumbing === true && ((plan.fixtures || []).length > 0 || (plan.pipes || []).length > 0);
   if (stumps.length) addStumps(stumps);
   for (const deck of plan.decks || []) addDeck(deck, drop);
-  if (!plan.framing) addRoof(plan);
+  if (!plan.framing) addRoof(plan, reveal);
   for (const step of plan.steps || []) addSteps(step);
   if (plan.framing) {
     addFrame(plan);
@@ -36485,7 +36725,7 @@ function buildHouse(plan, selectedRoomId = null) {
   const selRoom = plan.selection?.kind === "room" ? plan.selection.id : selectedRoomId;
   for (const w of plan.walls) {
     const ops = plan.openings.filter((o) => o.wallId === w.id);
-    wallMesh(w, ops, w.id === selWall);
+    wallMesh(w, ops, w.id === selWall, reveal);
   }
   for (const r of plan.rooms) floorMesh(r, r.id === selRoom);
   const selEq = plan.selection?.kind === "equipment" ? plan.selection.id : null;
@@ -36496,9 +36736,10 @@ function buildHouse(plan, selectedRoomId = null) {
     const piece = addFurniture3d(three_module_exports, house, f, f.id === selFurn);
     if (piece) piece.name = "furniture";
   }
+  addServices(plan);
   return house;
 }
-var wallMat, wallSel, floorMat, floorSel, frameMat, doorMat, roofMat, timber, studMat, rafterMat, stumpMat, bearerMat, stepMat;
+var wallMat, wallReveal, wallSel, floorMat, floorSel, frameMat, doorMat, roofMat, roofGlass, serviceMats, FITTING_3D, FIXTURE_3D, timber, studMat, rafterMat, stumpMat, bearerMat, stepMat;
 var init_house3d = __esm({
   "js/house3d.js"() {
     init_three_module();
@@ -36506,16 +36747,51 @@ var init_house3d = __esm({
     init_elements();
     init_furniture();
     init_framing();
+    init_electrical();
+    init_plumbing();
     init_power();
     init_roof();
     init_site();
     wallMat = new MeshLambertMaterial({ color: COLORS.wall3d, side: DoubleSide });
+    wallReveal = new MeshLambertMaterial({
+      color: COLORS.wall3d,
+      side: DoubleSide,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false
+    });
     wallSel = new MeshLambertMaterial({ color: COLORS.accent, side: DoubleSide });
     floorMat = new MeshLambertMaterial({ color: COLORS.floor });
     floorSel = new MeshLambertMaterial({ color: 12046272 });
     frameMat = new MeshLambertMaterial({ color: COLORS.frame });
     doorMat = new MeshLambertMaterial({ color: 13350810 });
     roofMat = new MeshLambertMaterial({ color: 9081740, side: DoubleSide });
+    roofGlass = new MeshLambertMaterial({
+      color: 12963272,
+      side: DoubleSide,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false
+    });
+    serviceMats = /* @__PURE__ */ new Map();
+    FITTING_3D = {
+      point: { color: 12868646, y: 0.4, box: [0.14, 0.14, 0.08] },
+      light: { color: 15782762, y: 2.48, sphere: 0.1 },
+      switch: { color: 16052714, y: 1.15, box: [0.08, 0.14, 0.05] },
+      board: { color: 2372652, y: 1.4, box: [0.36, 0.55, 0.1] },
+      data: { color: 2781079, y: 0.42, box: [0.14, 0.12, 0.08] },
+      smoke: { color: 14042437, y: 2.58, sphere: 0.09 },
+      ev: { color: 7028640, y: 1.15, box: [0.28, 0.42, 0.14] }
+    };
+    FIXTURE_3D = {
+      sink: { color: 9085096, y: 0.9, box: [0.6, 0.16, 0.45] },
+      basin: { color: 12043464, y: 0.85, box: [0.42, 0.14, 0.34] },
+      shower: { color: 8304841, y: 0.9, box: [0.8, 1.7, 0.8] },
+      wc: { color: 16250092, y: 0.42, box: [0.46, 0.72, 0.68] },
+      laundry: { color: 9077109, y: 0.55, box: [0.55, 0.32, 0.42] },
+      hwu: { color: 11887946, y: 0.7, box: [0.48, 1.3, 0.48] },
+      tank: { color: 4025226, y: 0.75, cylinder: [0.65, 1.5] }
+    };
     timber = new MeshLambertMaterial({ color: 12887412 });
     studMat = new MeshLambertMaterial({ color: 7033668 });
     rafterMat = new MeshLambertMaterial({ color: 9070660 });
@@ -37934,10 +38210,12 @@ var init_view3d = __esm({
 // js/app.js
 init_constants();
 init_electrical();
+init_plumbing();
 
 // js/commands.js
 init_constants();
 init_electrical();
+init_plumbing();
 init_elements();
 init_power();
 init_furniture();
@@ -37945,6 +38223,7 @@ init_geom();
 
 // js/pick.js
 init_electrical();
+init_plumbing();
 init_furniture();
 init_geom();
 init_elements();
@@ -37962,6 +38241,8 @@ function selectedObj(state) {
   if (sel.kind === "equipment") return (state.equipment || []).find((e) => e.id === sel.id) || null;
   if (sel.kind === "fitting") return (state.fittings || []).find((f) => f.id === sel.id) || null;
   if (sel.kind === "cable") return (state.cables || []).find((c) => c.id === sel.id) || null;
+  if (sel.kind === "fixture") return (state.fixtures || []).find((f) => f.id === sel.id) || null;
+  if (sel.kind === "pipe") return (state.pipes || []).find((p) => p.id === sel.id) || null;
   return null;
 }
 function objectBy(state, kind, id) {
@@ -37975,6 +38256,8 @@ function objectBy(state, kind, id) {
   if (kind === "equipment") return (state.equipment || []).find((e) => e.id === id) || null;
   if (kind === "fitting") return (state.fittings || []).find((f) => f.id === id) || null;
   if (kind === "cable") return (state.cables || []).find((c) => c.id === id) || null;
+  if (kind === "fixture") return (state.fixtures || []).find((f) => f.id === id) || null;
+  if (kind === "pipe") return (state.pipes || []).find((p) => p.id === id) || null;
   return null;
 }
 function pickHit(state, world, screen, view) {
@@ -38025,12 +38308,22 @@ function pickHit(state, world, screen, view) {
     const r = Math.max(0.12, (s.size || 0.15) / 2) + (coarse ? 0.12 : 0.04);
     if (Math.hypot(world[0] - s.x, world[1] - s.z) <= r) return { kind: "stump", id: s.id };
   }
-  for (const f of state.fittings || []) {
-    const r = (f.kind === "board" ? 0.28 : 0.2) + (coarse ? 0.1 : 0);
-    if (Math.hypot(world[0] - f.x, world[1] - f.z) <= r) return { kind: "fitting", id: f.id };
+  if (state.showElectrical !== false) {
+    for (const f of state.fittings || []) {
+      const r = (f.kind === "board" || f.kind === "ev" ? 0.28 : 0.2) + (coarse ? 0.1 : 0);
+      if (Math.hypot(world[0] - f.x, world[1] - f.z) <= r) return { kind: "fitting", id: f.id };
+    }
+    const cableHit = nearestCable(world, state.cables, coarse ? 0.34 : 0.2);
+    if (cableHit) return { kind: "cable", id: cableHit.cable.id };
   }
-  const cableHit = nearestCable(world, state.cables, coarse ? 0.34 : 0.2);
-  if (cableHit) return { kind: "cable", id: cableHit.cable.id };
+  if (state.showPlumbing !== false) {
+    for (const f of state.fixtures || []) {
+      const r = (f.kind === "tank" ? 0.4 : f.kind === "shower" || f.kind === "hwu" ? 0.28 : 0.2) + (coarse ? 0.1 : 0);
+      if (Math.hypot(world[0] - f.x, world[1] - f.z) <= r) return { kind: "fixture", id: f.id };
+    }
+    const pipeHit = nearestPipe(world, state.pipes, coarse ? 0.34 : 0.2);
+    if (pipeHit) return { kind: "pipe", id: pipeHit.pipe.id };
+  }
   for (const step of state.steps || []) {
     if (pointInStep(world, step)) return { kind: "steps", id: step.id };
   }
@@ -38149,10 +38442,20 @@ function createCommands(state, api) {
       removeElectrical(hit.kind, hit.id);
       api.commit();
     }
+    if (hit.kind === "fixture" || hit.kind === "pipe") {
+      api.checkpoint();
+      removePlumbing(hit.kind, hit.id);
+      api.commit();
+    }
   }
   function removeElectrical(kind, id) {
     if (kind === "fitting") state.fittings = (state.fittings || []).filter((f) => f.id !== id);
     if (kind === "cable") state.cables = (state.cables || []).filter((c) => c.id !== id);
+    if (state.selection?.kind === kind && state.selection.id === id) state.selection = null;
+  }
+  function removePlumbing(kind, id) {
+    if (kind === "fixture") state.fixtures = (state.fixtures || []).filter((f) => f.id !== id);
+    if (kind === "pipe") state.pipes = (state.pipes || []).filter((p) => p.id !== id);
     if (state.selection?.kind === kind && state.selection.id === id) state.selection = null;
   }
   function removeSite(kind, id) {
@@ -38248,9 +38551,25 @@ function createCommands(state, api) {
     state.selection = { kind: "fitting", id: state.fittings.at(-1).id };
     return true;
   }
-  function addCable(a, b) {
-    state.cables.push({ id: uid("cable"), a: [a[0], a[1]], b: [b[0], b[1]] });
+  function addCable(a, b, type) {
+    const kind = CABLE_TYPES.includes(type) ? type : "power";
+    state.cables.push({ id: uid("cable"), type: kind, a: [a[0], a[1]], b: [b[0], b[1]] });
     state.selection = { kind: "cable", id: state.cables.at(-1).id };
+    return true;
+  }
+  function placeFixture(kind, world) {
+    if (!FIXTURE_KINDS.includes(kind)) return false;
+    const g = state.alt ? SNAP_FINE : state.snap;
+    const p = snapPt(world, g);
+    if ((state.fixtures || []).some((f) => f.kind === kind && Math.hypot(f.x - p[0], f.z - p[1]) < 0.2)) return false;
+    state.fixtures.push({ id: uid("fix"), kind, x: p[0], z: p[1] });
+    state.selection = { kind: "fixture", id: state.fixtures.at(-1).id };
+    return true;
+  }
+  function addPipe(a, b, type) {
+    const kind = PIPE_TYPES.includes(type) ? type : "cold";
+    state.pipes.push({ id: uid("pipe"), type: kind, a: [a[0], a[1]], b: [b[0], b[1]] });
+    state.selection = { kind: "pipe", id: state.pipes.at(-1).id };
     return true;
   }
   function placeStump(world) {
@@ -38608,7 +38927,7 @@ function createCommands(state, api) {
     else if (sel.kind === "room") runRoom(obj, act);
     else if (sel.kind === "deck" || sel.kind === "steps" || sel.kind === "stump") runSite(obj, act);
     else if (sel.kind === "equipment") runEquip(obj, act);
-    else if ((sel.kind === "fitting" || sel.kind === "cable") && act === "del") deleteHit(sel);
+    else if ((sel.kind === "fitting" || sel.kind === "cable" || sel.kind === "fixture" || sel.kind === "pipe") && act === "del") deleteHit(sel);
   }
   return {
     edit,
@@ -38622,6 +38941,8 @@ function createCommands(state, api) {
     placeStump,
     placeFitting,
     addCable,
+    placeFixture,
+    addPipe,
     placeArray,
     placeEquip,
     fillStumps,
@@ -38934,6 +39255,7 @@ init_geom();
 // js/export-materials.js
 init_constants();
 init_electrical();
+init_plumbing();
 init_materials();
 init_site();
 
@@ -39128,11 +39450,25 @@ function pushRoof(items, roof) {
 }
 function pushElectrical(items, plan) {
   const counts = fittingCounts(plan?.fittings);
-  items.push(item("electrical", "point", "Power point", whole(counts.point), "each"));
-  items.push(item("electrical", "light", "Light", whole(counts.light), "each"));
-  items.push(item("electrical", "switch", "Switch", whole(counts.switch), "each"));
-  items.push(item("electrical", "board", "Switchboard", whole(counts.board), "each"));
+  for (const kind of FITTING_KINDS) {
+    items.push(item("electrical", kind, FITTING[kind].label, whole(counts[kind]), "each"));
+  }
+  const lengths = cableLengths(plan?.cables);
   items.push(item("electrical", "cable", "Cable", metres(cableLength(plan?.cables)), "m"));
+  for (const type of CABLE_TYPES) {
+    items.push(item("electrical", `cable-${type}`, CABLE[type].label, metres(lengths[type]), "m"));
+  }
+}
+function pushPlumbing(items, plan) {
+  const counts = fixtureCounts(plan?.fixtures);
+  for (const kind of FIXTURE_KINDS) {
+    items.push(item("plumbing", kind, FIXTURE[kind].label, whole(counts[kind]), "each"));
+  }
+  const lengths = pipeLengths(plan?.pipes);
+  items.push(item("plumbing", "pipe", "Pipe", metres(pipeLength(plan?.pipes)), "m"));
+  for (const type of PIPE_TYPES) {
+    items.push(item("plumbing", `pipe-${type}`, PIPE[type].label, metres(lengths[type]), "m"));
+  }
 }
 function siteSummary(site) {
   if (!site) return null;
@@ -39178,6 +39514,7 @@ function materialsBill(plan) {
   }
   pushRoof(items, result.roof);
   pushElectrical(items, plan);
+  pushPlumbing(items, plan);
   const foundation = result.footings?.foundation || plan?.site?.foundation || null;
   return {
     app: APP,
@@ -39189,6 +39526,7 @@ function materialsBill(plan) {
     note: MATERIALS_NOTE,
     limit: MATERIALS_LIMIT,
     electricalNote: ELECTRICAL_NOTE,
+    plumbingNote: PLUMBING_NOTE,
     summary: {
       grossFloorAreaM2: metres(result.floorArea),
       wastage: places(result.wastage, 4),
@@ -39248,6 +39586,7 @@ function billCsv(bill) {
   lines.push(textRow("note", "materials", bill.note || "").map(csvEscape).join(","));
   lines.push(textRow("note", "limit", bill.limit || "").map(csvEscape).join(","));
   lines.push(textRow("note", "electrical", bill.electricalNote || "").map(csvEscape).join(","));
+  lines.push(textRow("note", "plumbing", bill.plumbingNote || "").map(csvEscape).join(","));
   for (const warning of bill.warnings || []) {
     lines.push(textRow("warning", warning.kind || "", warning.text || "").map(csvEscape).join(","));
   }
@@ -41178,6 +41517,7 @@ init_constants();
 init_elements();
 init_geom();
 init_electrical();
+init_plumbing();
 init_materials();
 init_power();
 init_roof();
@@ -41238,12 +41578,39 @@ function planEntities(state) {
   }
   for (const cable of state.cables || []) {
     if (!cable?.a || !cable?.b) continue;
-    line("CABLES", cable.a, cable.b);
+    const type = cableType(cable);
+    const spec = CABLE[type];
+    entities.push({
+      kind: "line",
+      layer: `CABLE-${type.toUpperCase()}`,
+      a: [...cable.a],
+      b: [...cable.b],
+      color: spec.color,
+      dash: spec.sheetDash
+    });
   }
   for (const fitting of state.fittings || []) {
     if (!Number.isFinite(Number(fitting.x)) || !Number.isFinite(Number(fitting.z))) continue;
     poly("ELECTRICAL", fittingOutline(fitting));
     text("ELECTRICAL", [fitting.x, fitting.z], fittingMark(fitting.kind), 0.2);
+  }
+  for (const pipe of state.pipes || []) {
+    if (!pipe?.a || !pipe?.b) continue;
+    const type = pipeType(pipe);
+    const spec = PIPE[type];
+    entities.push({
+      kind: "line",
+      layer: `PIPE-${type.toUpperCase()}`,
+      a: [...pipe.a],
+      b: [...pipe.b],
+      color: spec.color,
+      dash: spec.sheetDash
+    });
+  }
+  for (const fixture of state.fixtures || []) {
+    if (!Number.isFinite(Number(fixture.x)) || !Number.isFinite(Number(fixture.z))) continue;
+    poly("PLUMBING", fixtureOutline(fixture));
+    text("PLUMBING", [fixture.x, fixture.z], fixtureMark(fixture.kind), 0.2);
   }
   for (const w of state.walls || []) line("WALLS", w.a, w.b);
   for (const op of state.openings || []) {
@@ -41396,8 +41763,11 @@ function layoutSheet(state, opts = {}) {
     }
   }
   for (const e of entities) {
-    if (e.kind === "line" && e.layer === "CABLES") {
-      stroke([map(e.a), map(e.b)], "#2f5d50", 0.45, [1.6, 1]);
+    if (e.kind === "line" && String(e.layer).startsWith("CABLE")) {
+      stroke([map(e.a), map(e.b)], e.color || "#c45c26", 0.45, e.dash);
+    }
+    if (e.kind === "line" && String(e.layer).startsWith("PIPE")) {
+      stroke([map(e.a), map(e.b)], e.color || "#1d6a9a", 0.5, e.dash);
     }
   }
   for (const e of entities) {
@@ -41405,6 +41775,11 @@ function layoutSheet(state, opts = {}) {
       const pts = e.pts.map(map);
       fill2(pts, "#f7f4ec");
       strokeClosed(pts, "#2f5d50", 0.4);
+    }
+    if (e.kind === "poly" && e.layer === "PLUMBING") {
+      const pts = e.pts.map(map);
+      fill2(pts, "#f7f4ec");
+      strokeClosed(pts, "#1d6a9a", 0.4);
     }
   }
   for (const e of entities) {
@@ -41671,6 +42046,7 @@ init_geom();
 init_materials();
 init_power();
 init_electrical();
+init_plumbing();
 init_roof();
 init_site();
 init_sun();
@@ -41908,7 +42284,7 @@ function validatePlan(data) {
         return;
       }
       if (!FITTING_KINDS.includes(f.kind)) {
-        errors.push(`Fitting ${i + 1} must be a power point, light, switch, or switchboard.`);
+        errors.push(`Fitting ${i + 1} must be a power point, light, switch, switchboard, data point, smoke alarm, or EV point.`);
       }
       if (!Number.isFinite(Number(f.x)) || !Number.isFinite(Number(f.z))) {
         errors.push(`Fitting ${i + 1} has a coordinate that is not a finite number.`);
@@ -41917,6 +42293,37 @@ function validatePlan(data) {
     (Array.isArray(data.electrical.cables) ? data.electrical.cables : []).forEach((c, i) => {
       if (!c || !finitePair(c.a) || !finitePair(c.b)) {
         errors.push(`Cable ${i + 1} has a coordinate that is not a finite number.`);
+        return;
+      }
+      if (c.type != null && !CABLE_TYPES.includes(c.type)) {
+        errors.push(`Cable ${i + 1} must be power, lighting, data, or submain.`);
+      }
+    });
+  }
+  if (data.plumbing != null && (typeof data.plumbing !== "object" || Array.isArray(data.plumbing))) {
+    errors.push("Plumbing must be an object.");
+  } else if (data.plumbing) {
+    if (data.plumbing.fixtures != null && !Array.isArray(data.plumbing.fixtures)) errors.push("Fixtures must be a list.");
+    if (data.plumbing.pipes != null && !Array.isArray(data.plumbing.pipes)) errors.push("Pipes must be a list.");
+    (Array.isArray(data.plumbing.fixtures) ? data.plumbing.fixtures : []).forEach((f, i) => {
+      if (!f || typeof f !== "object") {
+        errors.push(`Fixture ${i + 1} is not an object.`);
+        return;
+      }
+      if (!FIXTURE_KINDS.includes(f.kind)) {
+        errors.push(`Fixture ${i + 1} must be a sink, basin, shower, WC, laundry tub, hot-water unit, or tank.`);
+      }
+      if (!Number.isFinite(Number(f.x)) || !Number.isFinite(Number(f.z))) {
+        errors.push(`Fixture ${i + 1} has a coordinate that is not a finite number.`);
+      }
+    });
+    (Array.isArray(data.plumbing.pipes) ? data.plumbing.pipes : []).forEach((p, i) => {
+      if (!p || !finitePair(p.a) || !finitePair(p.b)) {
+        errors.push(`Pipe ${i + 1} has a coordinate that is not a finite number.`);
+        return;
+      }
+      if (p.type != null && !PIPE_TYPES.includes(p.type)) {
+        errors.push(`Pipe ${i + 1} must be cold, hot, waste, or stormwater.`);
       }
     });
   }
@@ -42047,9 +42454,23 @@ function serializePlan(state) {
         x: f.x,
         z: f.z
       })),
-      cables: (state.cables || []).map((c) => ({
-        a: [c.a[0], c.a[1]],
-        b: [c.b[0], c.b[1]]
+      cables: (state.cables || []).map((c) => {
+        const row = { a: [c.a[0], c.a[1]], b: [c.b[0], c.b[1]] };
+        const type = cableType(c);
+        if (type !== "power") row.type = type;
+        return row;
+      })
+    },
+    plumbing: {
+      fixtures: (state.fixtures || []).map((f) => ({
+        kind: FIXTURE_KINDS.includes(f.kind) ? f.kind : "sink",
+        x: f.x,
+        z: f.z
+      })),
+      pipes: (state.pipes || []).map((p) => ({
+        type: pipeType(p),
+        a: [p.a[0], p.a[1]],
+        b: [p.b[0], p.b[1]]
       }))
     },
     equipment: (state.equipment || []).map((e) => {
@@ -42146,7 +42567,21 @@ function deserializePlan(data) {
   const cables = (electrical.cables || []).map((c) => ({
     id: uid("cable"),
     a: finitePair(c.a),
-    b: finitePair(c.b)
+    b: finitePair(c.b),
+    type: cableType(c)
+  }));
+  const plumbing = data.plumbing && typeof data.plumbing === "object" && !Array.isArray(data.plumbing) ? data.plumbing : {};
+  const fixtures = (plumbing.fixtures || []).map((f) => ({
+    id: uid("fix"),
+    kind: FIXTURE_KINDS.includes(f.kind) ? f.kind : "sink",
+    x: Number(f.x),
+    z: Number(f.z)
+  }));
+  const pipes = (plumbing.pipes || []).map((p) => ({
+    id: uid("pipe"),
+    a: finitePair(p.a),
+    b: finitePair(p.b),
+    type: pipeType(p)
   }));
   return {
     title: data.title ? String(data.title) : "",
@@ -42166,6 +42601,8 @@ function deserializePlan(data) {
     site: data.site ? cloneSite(data.site) : null,
     fittings,
     cables,
+    fixtures,
+    pipes,
     equipment
   };
 }
@@ -42212,6 +42649,8 @@ function exportSheet(state, kind, scale) {
 
 // js/plan2d.js
 init_constants();
+init_electrical();
+init_plumbing();
 init_elements();
 init_framing();
 init_power();
@@ -42409,18 +42848,21 @@ function createPlan2D(canvas, getState, actions) {
     ctx.lineWidth = 1;
     ctx.strokeRect(c.x - half, c.y - half, half * 2, half * 2);
   }
-  function drawCable(cable, cam, selected) {
-    if (!cable?.a || !cable?.b) return;
-    const a = toScreen(cable.a, cam);
-    const b = toScreen(cable.b, cam);
+  function drawRun(run, cam, selected, style) {
+    if (!run?.a || !run?.b) return;
+    const a = toScreen(run.a, cam);
+    const b = toScreen(run.b, cam);
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
-    ctx.strokeStyle = selected ? COLORS.accent : "#2f5d50";
-    ctx.lineWidth = selected ? 2.6 : 1.7;
-    ctx.setLineDash([7, 4]);
+    ctx.strokeStyle = selected ? COLORS.accent : style.color;
+    ctx.lineWidth = selected ? 2.8 : style.width || 1.8;
+    ctx.setLineDash(selected ? [] : style.dash || []);
     ctx.stroke();
     ctx.setLineDash([]);
+  }
+  function drawCable(cable, cam, selected) {
+    drawRun(cable, cam, selected, CABLE[cableType(cable)]);
   }
   function drawFitting(f, cam, selected) {
     const c = toScreen([f.x, f.z], cam);
@@ -42459,6 +42901,35 @@ function createPlan2D(canvas, getState, actions) {
       ctx.moveTo(c.x, c.y);
       ctx.lineTo(c.x + r * 1.2, c.y - r * 1.15);
       ctx.stroke();
+    } else if (f.kind === "data") {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = "600 11px IBM Plex Sans, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("D", c.x, c.y);
+    } else if (f.kind === "smoke") {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r * 0.28, 0, Math.PI * 2);
+      ctx.fillStyle = "#d64545";
+      ctx.fill();
+    } else if (f.kind === "ev") {
+      const w2 = r * 2.2;
+      const h2 = r * 1.5;
+      ctx.fillRect(c.x - w2 / 2, c.y - h2 / 2, w2, h2);
+      ctx.strokeRect(c.x - w2 / 2, c.y - h2 / 2, w2, h2);
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = "600 10px IBM Plex Sans, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("EV", c.x, c.y);
     } else {
       ctx.beginPath();
       ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
@@ -42470,6 +42941,61 @@ function createPlan2D(canvas, getState, actions) {
       ctx.moveTo(c.x + r * 0.38, c.y - r * 0.38);
       ctx.lineTo(c.x + r * 0.38, c.y + r * 0.38);
       ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function drawFixture(f, cam, selected) {
+    const c = toScreen([f.x, f.z], cam);
+    const r = Math.max(8, (f.kind === "tank" ? 0.28 : 0.18) * cam.zoom);
+    const spec = FIXTURE[f.kind] || FIXTURE.sink;
+    ctx.save();
+    ctx.strokeStyle = selected ? COLORS.accent : "#1d4e74";
+    ctx.fillStyle = selected ? "rgba(29,106,154,0.16)" : COLORS.paper;
+    ctx.lineWidth = selected ? 2 : 1.4;
+    if (f.kind === "tank") {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r * 0.62, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (f.kind === "shower") {
+      ctx.strokeRect(c.x - r, c.y - r, r * 2, r * 2);
+      ctx.fillRect(c.x - r, c.y - r, r * 2, r * 2);
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r * 0.35, 0, Math.PI * 2);
+      ctx.moveTo(c.x - r * 0.7, c.y);
+      ctx.lineTo(c.x + r * 0.7, c.y);
+      ctx.moveTo(c.x, c.y - r * 0.7);
+      ctx.lineTo(c.x, c.y + r * 0.7);
+      ctx.stroke();
+    } else if (f.kind === "wc") {
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y + r * 0.15, r * 0.7, r, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeRect(c.x - r * 0.55, c.y - r * 1.15, r * 1.1, r * 0.45);
+    } else if (f.kind === "basin" || f.kind === "sink") {
+      const w2 = f.kind === "sink" ? r * 2.1 : r * 1.5;
+      const h2 = r * 1.15;
+      ctx.fillRect(c.x - w2 / 2, c.y - h2 / 2, w2, h2);
+      ctx.strokeRect(c.x - w2 / 2, c.y - h2 / 2, w2, h2);
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y, w2 * 0.28, h2 * 0.28, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      const w2 = r * 1.8;
+      const h2 = r * 1.5;
+      ctx.fillRect(c.x - w2 / 2, c.y - h2 / 2, w2, h2);
+      ctx.strokeRect(c.x - w2 / 2, c.y - h2 / 2, w2, h2);
+    }
+    if (f.kind !== "shower" && f.kind !== "wc" && f.kind !== "sink" && f.kind !== "basin") {
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = "600 10px IBM Plex Sans, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(spec.mark, c.x, c.y);
     }
     ctx.restore();
   }
@@ -42720,8 +43246,9 @@ function createPlan2D(canvas, getState, actions) {
     }
     if (s.draft?.type === "stump") drawStump(s.draft, cam, true);
     if (s.chain?.length) {
-      ctx.setLineDash([6, 4]);
-      ctx.strokeStyle = COLORS.accent;
+      const runStyle = s.tool === "pipe" ? PIPE[s.pipeType] || PIPE.cold : s.tool === "cable" ? CABLE[s.cableType] || CABLE.power : null;
+      ctx.setLineDash(runStyle?.dash?.length ? runStyle.dash : [6, 4]);
+      ctx.strokeStyle = runStyle?.color || COLORS.accent;
       ctx.lineWidth = 2;
       ctx.beginPath();
       s.chain.forEach((p, i) => {
@@ -42777,11 +43304,25 @@ function createPlan2D(canvas, getState, actions) {
         ctx.fillText(areaText, c.x, nameW < boxW - 8 && boxH > 28 ? c.y + 9 : c.y);
       }
     }
-    for (const cable of s.cables || []) {
-      drawCable(cable, cam, s.selection?.kind === "cable" && s.selection.id === cable.id);
+    if (s.showPlumbing !== false) {
+      for (const pipe of s.pipes || []) {
+        drawRun(pipe, cam, s.selection?.kind === "pipe" && s.selection.id === pipe.id, PIPE[pipeType(pipe)]);
+      }
     }
-    for (const fitting of s.fittings || []) {
-      drawFitting(fitting, cam, s.selection?.kind === "fitting" && s.selection.id === fitting.id);
+    if (s.showElectrical !== false) {
+      for (const cable of s.cables || []) {
+        drawCable(cable, cam, s.selection?.kind === "cable" && s.selection.id === cable.id);
+      }
+    }
+    if (s.showPlumbing !== false) {
+      for (const fixture of s.fixtures || []) {
+        drawFixture(fixture, cam, s.selection?.kind === "fixture" && s.selection.id === fixture.id);
+      }
+    }
+    if (s.showElectrical !== false) {
+      for (const fitting of s.fittings || []) {
+        drawFitting(fitting, cam, s.selection?.kind === "fitting" && s.selection.id === fitting.id);
+      }
     }
     if (s.selection?.kind === "wall") {
       const wall = s.walls.find((wn) => wn.id === s.selection.id);
@@ -43043,6 +43584,7 @@ function createPlan2D(canvas, getState, actions) {
 // js/panels.js
 init_constants();
 init_electrical();
+init_plumbing();
 init_furniture();
 init_geom();
 init_materials();
@@ -43684,6 +44226,180 @@ var belli_park_6x9_plan_default = {
   ]
 };
 
+// plans/services-demo.json
+var services_demo_default = {
+  app: "neeky-home-designer",
+  version: 7,
+  title: "Services demonstration",
+  unit: "m",
+  dimMode: "centreline",
+  wallHeight: 2.7,
+  wallThickness: 0.2,
+  pins: [],
+  walls: [
+    { a: [0, 0], b: [9, 0] },
+    { a: [9, 0], b: [9, 6] },
+    { a: [9, 6], b: [0, 6] },
+    { a: [0, 6], b: [0, 0] },
+    { a: [0, 3.6], b: [5.4, 3.6] },
+    { a: [5.4, 3.6], b: [5.4, 6] },
+    { a: [6.3, 0], b: [6.3, 3.6] },
+    { a: [5.4, 3.6], b: [9, 3.6] }
+  ],
+  openings: [
+    { type: "door", wallIndex: 0, t: 0.22, width: 0.9, height: 2.1, sill: 0 },
+    { type: "window", wallIndex: 0, t: 0.52, width: 1.6, height: 1.2, sill: 0.9 },
+    { type: "window", wallIndex: 1, t: 0.28, width: 1.2, height: 1.2, sill: 0.9 },
+    { type: "window", wallIndex: 1, t: 0.78, width: 0.6, height: 0.8, sill: 1.5 },
+    { type: "window", wallIndex: 2, t: 0.72, width: 1.5, height: 1.2, sill: 0.9 },
+    { type: "window", wallIndex: 2, t: 0.18, width: 0.9, height: 0.6, sill: 1.5 },
+    { type: "window", wallIndex: 3, t: 0.68, width: 1.4, height: 1.2, sill: 0.9 },
+    { type: "door", wallIndex: 4, t: 0.7, width: 0.82, height: 2.04, sill: 0 },
+    { type: "door", wallIndex: 5, t: 0.5, width: 0.76, height: 2.04, sill: 0 },
+    { type: "door", wallIndex: 6, t: 0.62, width: 0.82, height: 2.04, sill: 0 },
+    { type: "door", wallIndex: 7, t: 0.58, width: 0.76, height: 2.04, sill: 0 }
+  ],
+  rooms: [
+    { name: "Living", labelAt: [3, 1.8] },
+    { name: "Bedroom 2", labelAt: [7.6, 1.8] },
+    { name: "Bedroom 1", labelAt: [2.5, 4.8] },
+    { name: "Bath", labelAt: [7.2, 4.8] }
+  ],
+  furniture: [
+    { type: "bed", x: 2.2, z: 4.95, rot: 0, w: 1.9, d: 1.4, h: 0.55, name: "Queen bed" },
+    { type: "bed", x: 7.7, z: 1.55, rot: 1.5708, w: 1.9, d: 1.35, h: 0.55, name: "Single bed" },
+    { type: "sofa", x: 2.3, z: 2.45, rot: 0, w: 2.1, d: 0.9, h: 0.74, name: "" },
+    { type: "table", x: 4.2, z: 2.05, rot: 0, w: 1.2, d: 0.8, h: 0.75, name: "" },
+    { type: "bench", x: 4.3, z: 1.05, rot: 0, w: 1.8, d: 0.6, h: 0.92, name: "Kitchen bench" },
+    { type: "wc", x: 6.15, z: 4.25, rot: 1.5708, w: 0.4, d: 0.7, h: 0.71, name: "" }
+  ],
+  decks: [
+    { kind: "deck", name: "North deck", x: 0, z: 6, w: 5.4, d: 2.2 }
+  ],
+  steps: [
+    { x: 1.98, z: -0.15, rot: -1.5708, width: 1.2, count: 3, rise: 0.15, going: 0.28 }
+  ],
+  stumps: [],
+  roof: {
+    shape: "skillion",
+    pitch: 15,
+    eave: 0.3,
+    gable: 0.2,
+    high: "south",
+    rainfall: 1600,
+    fillWalls: true
+  },
+  sun: { date: "2026-06-21", time: "15:00", lat: -26.4811, lon: 152.871, tz: 10 },
+  materials: { wastage: 0.1 },
+  electrical: {
+    fittings: [
+      { kind: "board", x: 0.85, z: 1.15 },
+      { kind: "point", x: 3.2, z: 0.4 },
+      { kind: "point", x: 5.9, z: 0.4 },
+      { kind: "point", x: 5.5, z: 2.55 },
+      { kind: "point", x: 0.4, z: 3 },
+      { kind: "point", x: 0.45, z: 5.45 },
+      { kind: "point", x: 8.55, z: 0.45 },
+      { kind: "point", x: 8.5, z: 4.1 },
+      { kind: "light", x: 3, z: 1.8 },
+      { kind: "light", x: 7.6, z: 1.8 },
+      { kind: "light", x: 2.5, z: 4.85 },
+      { kind: "light", x: 7.2, z: 4.85 },
+      { kind: "switch", x: 1.2, z: 0.45 },
+      { kind: "switch", x: 3.5, z: 3.3 },
+      { kind: "switch", x: 6, z: 2.1 },
+      { kind: "switch", x: 5.8, z: 4.15 },
+      { kind: "data", x: 4.4, z: 2.7 },
+      { kind: "smoke", x: 3, z: 2.6 },
+      { kind: "smoke", x: 2.5, z: 4.15 },
+      { kind: "ev", x: 9.55, z: 1.3 }
+    ],
+    cables: [
+      { type: "power", a: [0.85, 1.15], b: [0.85, 0.4] },
+      { type: "power", a: [0.85, 0.4], b: [3.2, 0.4] },
+      { type: "power", a: [3.2, 0.4], b: [5.9, 0.4] },
+      { type: "power", a: [5.9, 0.4], b: [8.55, 0.4] },
+      { type: "power", a: [8.55, 0.4], b: [8.55, 0.45] },
+      { type: "power", a: [5.9, 0.4], b: [5.9, 2.55] },
+      { type: "power", a: [5.9, 2.55], b: [5.5, 2.55] },
+      { type: "power", a: [0.85, 1.15], b: [0.4, 1.15] },
+      { type: "power", a: [0.4, 1.15], b: [0.4, 3] },
+      { type: "power", a: [0.4, 3], b: [0.4, 5.45] },
+      { type: "power", a: [0.4, 5.45], b: [0.45, 5.45] },
+      { type: "power", a: [8.55, 0.45], b: [8.55, 4.1] },
+      { type: "power", a: [8.55, 4.1], b: [8.5, 4.1] },
+      { type: "lighting", a: [0.85, 1.15], b: [0.85, 1.8] },
+      { type: "lighting", a: [0.85, 1.8], b: [3, 1.8] },
+      { type: "lighting", a: [3, 1.8], b: [6, 1.8] },
+      { type: "lighting", a: [6, 1.8], b: [7.6, 1.8] },
+      { type: "lighting", a: [1.2, 0.45], b: [1.2, 1.8] },
+      { type: "lighting", a: [6, 1.8], b: [6, 2.1] },
+      { type: "lighting", a: [3, 1.8], b: [3.5, 1.8] },
+      { type: "lighting", a: [3.5, 1.8], b: [3.5, 4.85] },
+      { type: "lighting", a: [3.5, 4.85], b: [2.5, 4.85] },
+      { type: "lighting", a: [7.6, 1.8], b: [7.6, 4.85] },
+      { type: "lighting", a: [7.6, 4.85], b: [7.2, 4.85] },
+      { type: "data", a: [0.85, 1.15], b: [0.85, 2.7] },
+      { type: "data", a: [0.85, 2.7], b: [4.4, 2.7] },
+      { type: "submain", a: [0.85, 1.15], b: [0.85, 0.15] },
+      { type: "submain", a: [0.85, 0.15], b: [9.55, 0.15] },
+      { type: "submain", a: [9.55, 0.15], b: [9.55, 1.3] }
+    ]
+  },
+  plumbing: {
+    fixtures: [
+      { kind: "sink", x: 5, z: 0.55 },
+      { kind: "basin", x: 6.3, z: 5.45 },
+      { kind: "shower", x: 8.2, z: 4.5 },
+      { kind: "wc", x: 6.15, z: 4.25 },
+      { kind: "laundry", x: 8.4, z: 5.45 },
+      { kind: "hwu", x: 8.55, z: 3.95 },
+      { kind: "tank", x: -1.5, z: 4.8 }
+    ],
+    pipes: [
+      { type: "cold", a: [-1.5, 4.8], b: [-0.35, 4.8] },
+      { type: "cold", a: [-0.35, 4.8], b: [-0.35, 0.55] },
+      { type: "cold", a: [-0.35, 0.55], b: [5, 0.55] },
+      { type: "cold", a: [-0.35, 4.8], b: [6.3, 4.8] },
+      { type: "cold", a: [6.3, 4.8], b: [6.3, 5.45] },
+      { type: "cold", a: [6.3, 4.8], b: [8.2, 4.8] },
+      { type: "cold", a: [8.2, 4.8], b: [8.2, 4.5] },
+      { type: "cold", a: [8.2, 4.8], b: [8.55, 4.8] },
+      { type: "cold", a: [8.55, 4.8], b: [8.55, 3.95] },
+      { type: "cold", a: [6.3, 4.8], b: [6.15, 4.8] },
+      { type: "cold", a: [6.15, 4.8], b: [6.15, 4.25] },
+      { type: "cold", a: [8.55, 4.8], b: [8.4, 4.8] },
+      { type: "cold", a: [8.4, 4.8], b: [8.4, 5.45] },
+      { type: "hot", a: [8.55, 3.95], b: [8.7, 3.95] },
+      { type: "hot", a: [8.7, 3.95], b: [8.7, 5.45] },
+      { type: "hot", a: [8.7, 5.45], b: [8.4, 5.45] },
+      { type: "hot", a: [8.7, 3.95], b: [8.7, 4.5] },
+      { type: "hot", a: [8.7, 4.5], b: [8.2, 4.5] },
+      { type: "hot", a: [8.55, 3.95], b: [6.5, 3.95] },
+      { type: "hot", a: [6.5, 3.95], b: [6.5, 5.45] },
+      { type: "hot", a: [6.5, 5.45], b: [6.3, 5.45] },
+      { type: "hot", a: [8.55, 3.95], b: [8.55, 0.7] },
+      { type: "hot", a: [8.55, 0.7], b: [5, 0.7] },
+      { type: "hot", a: [5, 0.7], b: [5, 0.55] },
+      { type: "waste", a: [5, 0.55], b: [5, 0.2] },
+      { type: "waste", a: [5, 0.2], b: [9.4, 0.2] },
+      { type: "waste", a: [6.15, 4.25], b: [6.15, 5.7] },
+      { type: "waste", a: [6.15, 5.7], b: [9.4, 5.7] },
+      { type: "waste", a: [6.3, 5.45], b: [6.3, 5.7] },
+      { type: "waste", a: [8.2, 4.5], b: [9.4, 4.5] },
+      { type: "waste", a: [8.4, 5.45], b: [9.4, 5.45] },
+      { type: "waste", a: [9.4, 0.2], b: [9.4, 5.7] },
+      { type: "storm", a: [0.3, 6.35], b: [0.3, 4.8] },
+      { type: "storm", a: [0.3, 4.8], b: [-1.5, 4.8] },
+      { type: "storm", a: [4.5, -0.3], b: [-1.5, -0.3] },
+      { type: "storm", a: [-1.5, -0.3], b: [-1.5, 4.8] },
+      { type: "storm", a: [8.7, 6.35], b: [8.7, 6.7] },
+      { type: "storm", a: [8.7, 6.7], b: [-1.5, 6.7] },
+      { type: "storm", a: [-1.5, 6.7], b: [-1.5, 4.8] }
+    ]
+  }
+};
+
 // js/templates.js
 init_constants();
 init_geom();
@@ -43774,6 +44490,15 @@ function allPoints(plan) {
   for (const s of plan.steps || []) pts.push([s.x, s.z]);
   for (const f of plan.furniture || []) pts.push([f.x, f.z]);
   for (const f of plan.fittings || []) pts.push([f.x, f.z]);
+  for (const c of plan.cables || []) {
+    if (c.a) pts.push(c.a);
+    if (c.b) pts.push(c.b);
+  }
+  for (const f of plan.fixtures || []) pts.push([f.x, f.z]);
+  for (const p of plan.pipes || []) {
+    if (p.a) pts.push(p.a);
+    if (p.b) pts.push(p.b);
+  }
   for (const e of plan.equipment || []) pts.push([e.x, e.z]);
   for (const l of plan.labels || []) if (l.at) pts.push(l.at);
   return pts.filter((p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]));
@@ -43818,6 +44543,14 @@ function shiftPlan(plan, dx, dz) {
     move(c.a);
     move(c.b);
   }
+  for (const f of plan.fixtures || []) {
+    f.x += dx;
+    f.z += dz;
+  }
+  for (const p of plan.pipes || []) {
+    move(p.a);
+    move(p.b);
+  }
   for (const p of plan.pins || []) move(p);
 }
 function orientFrontToFall(plan, fall) {
@@ -43856,6 +44589,15 @@ function orientFrontToFall(plan, fall) {
     for (const c of plan.cables || []) {
       if (c.a) c.a = spin(c.a[0], c.a[1], turns);
       if (c.b) c.b = spin(c.b[0], c.b[1], turns);
+    }
+    for (const f of plan.fixtures || []) {
+      const p = spin(f.x, f.z, turns);
+      f.x = p[0];
+      f.z = p[1];
+    }
+    for (const p of plan.pipes || []) {
+      if (p.a) p.a = spin(p.a[0], p.a[1], turns);
+      if (p.b) p.b = spin(p.b[0], p.b[1], turns);
     }
     for (const p of plan.pins || []) {
       const n = spin(p[0], p[1], turns);
@@ -43955,13 +44697,17 @@ function fabshackPlan() {
   plan.decks = [{ id: uid("deck"), kind: "deck", name: "Outlook deck", x: 0, z: depth - 1.2, w: BAY * 4, d: 2.4 }];
   return skillion(plan, "north");
 }
+function servicesDemoPlan() {
+  return importPlanData(structuredClone(services_demo_default));
+}
 var TEMPLATES = {
   baseline: { id: "baseline", name: "Baseline", detail: "Belli Park, 9 m × 6 m", build: baselinePlan },
+  services: { id: "services", name: "Services", detail: "Cabling and plumbing, fully routed", build: servicesDemoPlan },
   mccarrs: { id: "mccarrs", name: "McCarrs Creek", detail: "60 m² skillion, cantilevered deck", build: mccarrsPlan },
   castello: { id: "castello", name: "Castello", detail: "60 m² split-level, raked to the fall", build: castelloPlan },
   fabshack: { id: "fabshack", name: "Fabshack", detail: "50 m², four 2.4 m bays", build: fabshackPlan }
 };
-var TEMPLATE_ORDER = ["baseline", "mccarrs", "castello", "fabshack"];
+var TEMPLATE_ORDER = ["baseline", "services", "mccarrs", "castello", "fabshack"];
 function applyWizard(input) {
   const key = TEMPLATES[input?.template] ? input.template : "baseline";
   const plan = TEMPLATES[key].build();
@@ -44001,6 +44747,7 @@ var ICONS = {
   roof: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 13 L12 5 L21 13"/><path d="M6 13 V19 H18 V13"/></svg>`,
   sun: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="9" r="3"/><path d="M12 2.8 v2 M12 13.2 v2 M5.4 9 H7.4 M16.6 9 h2 M7.2 4.2 l1.4 1.4 M16.8 4.2 l-1.4 1.4"/><path d="M4 19.2 h16"/></svg>`,
   electrical: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="7"/><path d="M9.2 9.4 v5.2 M14.8 9.4 v5.2"/></svg>`,
+  plumbing: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 8 h6 v8 H5z"/><path d="M11 12 h5 a3 3 0 0 1 0 6 H8"/><path d="M8 6 v2"/></svg>`,
   undo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 8 H5 v3"/><path d="M6 10 c2-4 12-4 14 3"/></svg>`,
   redo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M16 8 h3 v3"/><path d="M18 10 c-2-4 -12-4 -14 3"/></svg>`,
   furnish: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 13 h14 v6 H5z"/><path d="M7 13 V8 h10 v5"/><path d="M8 19 v2 M16 19 v2"/></svg>`,
@@ -44049,6 +44796,7 @@ function shellHtml() {
         <button type="button" class="tool" id="roof-btn" title="Roof">${ICONS.roof}<span>Roof</span></button>
         <button type="button" class="tool" id="sun-btn" title="Sun">${ICONS.sun}<span>Sun</span></button>
         <button type="button" class="tool" id="electrical-btn" title="Electrical">${ICONS.electrical}<span>Electrical</span></button>
+        <button type="button" class="tool" id="plumbing-btn" title="Plumbing">${ICONS.plumbing}<span>Plumbing</span></button>
         <button type="button" class="tool" id="gen-btn" title="Generate">${ICONS.gen}<span>Generate</span></button>
       </div>
       <div class="cluster view-cluster">
@@ -44086,6 +44834,7 @@ function shellHtml() {
       <button type="button" role="menuitem" data-f="open">Load</button>
       <button type="button" role="menuitem" data-f="save">Save</button>
       <button type="button" role="menuitem" data-f="wizard">Setup wizard</button>
+      <button type="button" role="menuitem" data-f="services">Services demonstration</button>
       <div class="file-sep" role="separator"></div>
       <button type="button" role="menuitem" data-f="glb">Download .glb</button>
       <p class="file-label">Sheet</p>
@@ -44288,13 +45037,22 @@ function materialsResultHtml(result, warnings) {
     ${result.roof ? roofOrderParagraphs(result.roof) : ""}
     <p class="solar-note">${escapeHtml(MATERIALS_NOTE)}</p>
     <p class="solar-note">${escapeHtml(MATERIALS_LIMIT)}</p>
-    ${electricalParagraphs(result.electrical)}`;
+    ${electricalParagraphs(result.electrical)}
+    ${plumbingParagraphs(result.plumbing)}`;
 }
-function electricalParagraphs(lines) {
+var ELECTRICAL_QTY = /^(Electrical|Power points|Lights|Switches|Switchboard|Data points|Smoke alarms|EV points|Cable|Power cable|Lighting cable|Data cable|Submain)\b/;
+var PLUMBING_QTY = /^(Plumbing|Kitchen sinks|Basins|Showers|WCs|Laundry tubs|Hot-water units|Tanks|Cold supply|Hot supply|Waste|Stormwater)\b/;
+function quantityParagraphs(lines, qty) {
   return (lines || []).map((line) => {
-    const note = !/^(Electrical|Power points|Lights|Switches|Switchboard|Cable)\b/.test(line);
+    const note = !qty.test(line);
     return `<p${note ? ' class="solar-note"' : ""}>${escapeHtml(line)}</p>`;
   }).join("");
+}
+function electricalParagraphs(lines) {
+  return quantityParagraphs(lines, ELECTRICAL_QTY);
+}
+function plumbingParagraphs(lines) {
+  return quantityParagraphs(lines, PLUMBING_QTY);
 }
 function electricalResultHtml(plan) {
   const lines = electricalOrderLines(plan);
@@ -44303,24 +45061,88 @@ function electricalResultHtml(plan) {
     <p>Lights 0</p>
     <p>Switches 0</p>
     <p>Switchboard 0</p>
+    <p>Data points 0</p>
+    <p>Smoke alarms 0</p>
+    <p>EV points 0</p>
     <p>Cable 0.00 m</p>
+    <p>Power cable 0.00 m</p>
+    <p>Lighting cable 0.00 m</p>
+    <p>Data cable 0.00 m</p>
+    <p>Submain 0.00 m</p>
     <p class="solar-note">${escapeHtml(ELECTRICAL_NOTE)}</p>`;
 }
-function electricalChip(id, label, on) {
+function placeChip(id, label, on) {
   return `<button type="button" class="chip${on ? " active" : ""}" data-place="${id}">${label}</button>`;
 }
-function electricalFormHtml(plan, tool) {
+function swatchChip(attr, id, label, on) {
+  return `<button type="button" class="chip${on ? " active" : ""}" ${attr}="${id}"><i class="swatch swatch-${id}"></i>${label}</button>`;
+}
+var FITTING_CHIP = {
+  point: "Power point",
+  light: "Light",
+  switch: "Switch",
+  board: "Board",
+  data: "Data",
+  smoke: "Smoke",
+  ev: "EV"
+};
+var CABLE_CHIP = { power: "Power", lighting: "Lighting", data: "Data", submain: "Submain" };
+function electricalFormHtml(plan, tool, cableType2 = "power", shown = true) {
+  const type = CABLE_TYPES.includes(cableType2) ? cableType2 : "power";
   return `<form class="pop-form" id="electrical-form" autocomplete="off">
     <p class="pop-title">Electrical</p>
+    <label class="keep"><input type="checkbox" name="showLayer"${shown ? " checked" : ""} /> Show cabling on the plan and in 3D</label>
     <div class="chips">
-      ${electricalChip("point", "Power point", tool === "point")}
-      ${electricalChip("light", "Light", tool === "light")}
-      ${electricalChip("switch", "Switch", tool === "switch")}
-      ${electricalChip("board", "Switchboard", tool === "board")}
-      ${electricalChip("cable", "Cable", tool === "cable")}
+      ${FITTING_KINDS.map((id) => placeChip(id, FITTING_CHIP[id], tool === id)).join("")}
+      ${placeChip("cable", "Cable", tool === "cable")}
     </div>
-    <p class="solar-note">Click the plan for a fitting. A cable run chains from click to click, like a wall.</p>
+    <div class="chips">
+      ${CABLE_TYPES.map((id) => swatchChip("data-cable", id, CABLE_CHIP[id], tool === "cable" && type === id)).join("")}
+    </div>
+    <p class="solar-note">Click the plan for a fitting. A ${escapeHtml(CABLE[type].label.toLowerCase())} chains from click to click, like a wall.</p>
     <div id="electrical-result" class="solar-result">${electricalResultHtml(plan)}</div>
+  </form>`;
+}
+function plumbingResultHtml(plan) {
+  const lines = plumbingOrderLines(plan);
+  if (lines.length) return plumbingParagraphs(lines);
+  return `<p>Kitchen sinks 0</p>
+    <p>Basins 0</p>
+    <p>Showers 0</p>
+    <p>WCs 0</p>
+    <p>Laundry tubs 0</p>
+    <p>Hot-water units 0</p>
+    <p>Tanks 0</p>
+    <p>Cold supply 0.00 m</p>
+    <p>Hot supply 0.00 m</p>
+    <p>Waste 0.00 m</p>
+    <p>Stormwater 0.00 m</p>
+    <p class="solar-note">${escapeHtml(PLUMBING_NOTE)}</p>`;
+}
+var FIXTURE_CHIP = {
+  sink: "Sink",
+  basin: "Basin",
+  shower: "Shower",
+  wc: "WC",
+  laundry: "Laundry",
+  hwu: "Hot water",
+  tank: "Tank"
+};
+var PIPE_CHIP = { cold: "Cold", hot: "Hot", waste: "Waste", storm: "Storm" };
+function plumbingFormHtml(plan, tool, pipeType2 = "cold", shown = true) {
+  const type = PIPE_TYPES.includes(pipeType2) ? pipeType2 : "cold";
+  return `<form class="pop-form" id="plumbing-form" autocomplete="off">
+    <p class="pop-title">Plumbing</p>
+    <label class="keep"><input type="checkbox" name="showLayer"${shown ? " checked" : ""} /> Show plumbing on the plan and in 3D</label>
+    <div class="chips">
+      ${FIXTURE_KINDS.map((id) => placeChip(id, FIXTURE_CHIP[id], tool === id)).join("")}
+      ${placeChip("pipe", "Pipe", tool === "pipe")}
+    </div>
+    <div class="chips">
+      ${PIPE_TYPES.map((id) => swatchChip("data-pipe", id, PIPE_CHIP[id], tool === "pipe" && type === id)).join("")}
+    </div>
+    <p class="solar-note">Click the plan for a fixture. A ${escapeHtml(PIPE[type].label.toLowerCase())} chains from click to click, like a cable.</p>
+    <div id="plumbing-result" class="solar-result">${plumbingResultHtml(plan)}</div>
   </form>`;
 }
 function roofOrderParagraphs(roof) {
@@ -44559,7 +45381,7 @@ function menuHtml(state, obj, splitT) {
     act("del", "Delete", `class="danger"`);
   } else if (sel.kind === "stump") {
     act("del", "Delete stump", `class="danger"`);
-  } else if (sel.kind === "fitting" || sel.kind === "cable") {
+  } else if (sel.kind === "fitting" || sel.kind === "cable" || sel.kind === "fixture" || sel.kind === "pipe") {
     act("del", "Delete", `class="danger"`);
   } else if (sel.kind === "equipment") {
     if (obj.kind === "array") {
@@ -44582,7 +45404,9 @@ function kickerFor(sel, obj) {
   if (sel.kind === "stump") return "Stump";
   if (sel.kind === "equipment") return EQUIP[obj.kind]?.label || "Equipment";
   if (sel.kind === "fitting") return FITTING[obj.kind]?.label || "Fitting";
-  if (sel.kind === "cable") return "Cable";
+  if (sel.kind === "cable") return CABLE[obj.type]?.label || "Cable";
+  if (sel.kind === "fixture") return FIXTURE[obj.kind]?.label || "Fixture";
+  if (sel.kind === "pipe") return PIPE[obj.type]?.label || "Pipe";
   const type = obj.type === "tank" ? "Blue-tongue" : FURN[obj.type]?.label || furnLabel(obj);
   return obj.locked ? `${type} · Locked` : type;
 }
@@ -44600,6 +45424,7 @@ init_sun();
 // js/store.js
 init_constants();
 init_electrical();
+init_plumbing();
 init_furniture();
 init_materials();
 init_power();
@@ -44619,6 +45444,8 @@ function createState() {
     equipment: [],
     fittings: [],
     cables: [],
+    fixtures: [],
+    pipes: [],
     power: defaultPower(),
     materials: defaultMaterials(),
     roof: defaultRoof(),
@@ -44630,6 +45457,10 @@ function createState() {
     furnish: "plant",
     view: "split",
     framing: false,
+    showElectrical: true,
+    showPlumbing: true,
+    cableType: "power",
+    pipeType: "cold",
     snap: SNAP,
     space: false,
     alt: false,
@@ -44660,6 +45491,8 @@ function snapshot(state) {
     equipment: (state.equipment || []).map((e) => ({ ...e })),
     fittings: cloneFittings(state.fittings),
     cables: cloneCables(state.cables),
+    fixtures: cloneFixtures(state.fixtures),
+    pipes: clonePipes(state.pipes),
     power: clonePower(state.power),
     materials: cloneMaterials(state.materials),
     roof: cloneRoof(state.roof),
@@ -44680,6 +45513,8 @@ function applySnapshot(state, s) {
   state.equipment = (s.equipment || []).map((e) => ({ ...e }));
   state.fittings = cloneFittings(s.fittings);
   state.cables = cloneCables(s.cables);
+  state.fixtures = cloneFixtures(s.fixtures);
+  state.pipes = clonePipes(s.pipes);
   state.power = clonePower(s.power);
   state.materials = cloneMaterials(s.materials);
   state.roof = cloneRoof(s.roof);
@@ -44863,7 +45698,11 @@ function mount(root) {
     state.sun = cloneSun(plan.sun);
     state.site = plan.site ? cloneSite(plan.site) : null;
     state.fittings = (plan.fittings || []).map((f) => ({ ...f }));
-    state.cables = (plan.cables || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b] }));
+    state.cables = (plan.cables || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b], type: cableType(c) }));
+    state.fixtures = (plan.fixtures || []).map((f) => ({ ...f }));
+    state.pipes = (plan.pipes || []).map((p) => ({ ...p, a: [...p.a], b: [...p.b], type: pipeType(p) }));
+    state.showElectrical = true;
+    state.showPlumbing = true;
     state.title = plan.title || "";
     if (plan.dimMode) state.dimMode = plan.dimMode;
     state.chain = null;
@@ -44966,10 +45805,18 @@ function mount(root) {
         return;
       }
       if (FITTING[state.tool]) {
+        state.showElectrical = true;
         commands.edit(() => commands.placeFitting(state.tool, world));
         return;
       }
-      if (state.tool === "cable") {
+      if (FIXTURE[state.tool]) {
+        state.showPlumbing = true;
+        commands.edit(() => commands.placeFixture(state.tool, world));
+        return;
+      }
+      if (state.tool === "cable" || state.tool === "pipe") {
+        if (state.tool === "cable") state.showElectrical = true;
+        else state.showPlumbing = true;
         const p = snapPt(world, g);
         if (!state.chain) {
           state.chain = [p];
@@ -44979,7 +45826,8 @@ function mount(root) {
           const end = snapPt(axisAlign(last, p), g);
           if (dist(last, end) >= g) {
             checkpoint(state);
-            commands.addCable(last, end);
+            if (state.tool === "pipe") commands.addPipe(last, end, state.pipeType);
+            else commands.addCable(last, end, state.cableType);
             state.chain.push(end);
             commit();
           }
@@ -45117,6 +45965,28 @@ function mount(root) {
         render();
         return;
       }
+      if (hit?.kind === "fixture") {
+        state.selection = { kind: "fixture", id: hit.id };
+        checkpoint(state);
+        dragging = { type: "move-fixture", id: hit.id };
+        render();
+        return;
+      }
+      if (hit?.kind === "pipe") {
+        const pipe = state.pipes.find((p) => p.id === hit.id);
+        state.selection = { kind: "pipe", id: hit.id };
+        checkpoint(state);
+        dragging = {
+          type: "move-pipe",
+          id: hit.id,
+          dx: world[0] - pipe.a[0],
+          dz: world[1] - pipe.a[1],
+          ox: pipe.b[0] - pipe.a[0],
+          oz: pipe.b[1] - pipe.a[1]
+        };
+        render();
+        return;
+      }
       if (hit?.kind === "wall") {
         state.selection = { kind: "wall", id: hit.id };
         render();
@@ -45164,7 +46034,7 @@ function mount(root) {
       if (state.chain) {
         const last = state.chain[state.chain.length - 1];
         const aligned = snapPt(axisAlign(last, world), g);
-        state.preview = state.tool === "cable" ? aligned : joinPoint(aligned, state.walls, g);
+        state.preview = state.tool === "cable" || state.tool === "pipe" ? aligned : joinPoint(aligned, state.walls, g);
         plan2d.draw();
         updateStatus();
         return;
@@ -45184,6 +46054,24 @@ function mount(root) {
         const p = snapPt([world[0] - dragging.dx, world[1] - dragging.dz], g);
         cable.a = p;
         cable.b = [p[0] + dragging.ox, p[1] + dragging.oz];
+        render();
+        return;
+      }
+      if (dragging?.type === "move-fixture") {
+        const fixture = state.fixtures.find((f) => f.id === dragging.id);
+        if (!fixture) return;
+        const p = snapPt(world, g);
+        fixture.x = p[0];
+        fixture.z = p[1];
+        render();
+        return;
+      }
+      if (dragging?.type === "move-pipe") {
+        const pipe = state.pipes.find((p2) => p2.id === dragging.id);
+        if (!pipe) return;
+        const p = snapPt([world[0] - dragging.dx, world[1] - dragging.dz], g);
+        pipe.a = p;
+        pipe.b = [p[0] + dragging.ox, p[1] + dragging.oz];
         render();
         return;
       }
@@ -45313,7 +46201,7 @@ function mount(root) {
       openMenu(client.x, client.y);
     },
     doubleClick(world, screen) {
-      if (["wall", "door", "window", "delete", "furnish", "deck", "steps", "stumps", "array", "battery", "inverter", "charger", "generator", "point", "light", "switch", "board", "cable"].includes(state.tool)) return false;
+      if (["wall", "door", "window", "delete", "furnish", "deck", "steps", "stumps", "array", "battery", "inverter", "charger", "generator", "cable", "pipe", ...Object.keys(FITTING), ...Object.keys(FIXTURE)].includes(state.tool)) return false;
       const hit = pick(world, screen);
       if (!hit || hit.kind === "handle") return false;
       state.selection = { kind: hit.kind, id: hit.id };
@@ -45359,7 +46247,9 @@ function mount(root) {
     else if (state.tool === "steps") extra = " · click to place steps";
     else if (state.tool === "stumps") extra = " · click to place a stump";
     else if (FITTING[state.tool]) extra = ` · click to place a ${FITTING[state.tool].label.toLowerCase()}`;
+    else if (FIXTURE[state.tool]) extra = ` · click to place a ${FIXTURE[state.tool].label.toLowerCase()}`;
     else if (state.tool === "cable") extra = " · click to run a cable";
+    else if (state.tool === "pipe") extra = " · click to run a pipe";
     else if (state.tool === "array") extra = " · drag the array rectangle";
     else if (EQUIP[state.tool]) extra = ` · click to place the ${EQUIP[state.tool].label.toLowerCase()}`;
     const solar = powerStatusLine(state.power, state.equipment, powerOpts());
@@ -45368,7 +46258,7 @@ function mount(root) {
     extra += sunNow.altitude > 0 ? ` · sun ${Math.round(sunNow.altitude)}°` : " · sun down";
     if (state.framing) extra += " · framing";
     if (state.note) extra += ` · ${state.note}`;
-    const summary = `${state.rooms.length} rooms · net ${fmtArea(net)} · GFA ${fmtArea(gfa)}${extra}`;
+    const summary = `${state.title ? `${state.title} · ` : ""}${state.rooms.length} rooms · net ${fmtArea(net)} · GFA ${fmtArea(gfa)}${extra}`;
     const toolName = {
       select: "Select",
       wall: "Wall",
@@ -45385,12 +46275,13 @@ function mount(root) {
       switch: "Switch",
       board: "Switchboard",
       cable: "Cable",
+      pipe: "Pipe",
       array: "Solar array",
       battery: "Battery",
       inverter: "Inverter",
       charger: "EV charger",
       generator: "Generator"
-    }[state.tool];
+    }[state.tool] || FITTING[state.tool]?.label || FIXTURE[state.tool]?.label;
     status.innerHTML = statusBarHtml({
       snap: state.snap.toFixed(2),
       dim: DIM_LABEL[state.dimMode] || "Centreline",
@@ -45440,7 +46331,11 @@ function mount(root) {
     $("#sun-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#sun-form"));
     $("#electrical-btn")?.classList.toggle(
       "active",
-      ["point", "light", "switch", "board", "cable"].includes(state.tool) || !pop.hidden && !!pop.querySelector("#electrical-form")
+      !!FITTING[state.tool] || state.tool === "cable" || !pop.hidden && !!pop.querySelector("#electrical-form")
+    );
+    $("#plumbing-btn")?.classList.toggle(
+      "active",
+      !!FIXTURE[state.tool] || state.tool === "pipe" || !pop.hidden && !!pop.querySelector("#plumbing-form")
     );
     root.querySelectorAll("[data-furn]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.furn === state.furnish);
@@ -45502,7 +46397,7 @@ function mount(root) {
   function hidePop() {
     pop.hidden = true;
     pop.innerHTML = "";
-    pop.classList.remove("solar-open", "materials-open", "roof-open", "sun-open", "electrical-open");
+    pop.classList.remove("solar-open", "materials-open", "roof-open", "sun-open", "electrical-open", "plumbing-open");
     syncTools();
   }
   function showPop(anchor, html, width = 320) {
@@ -45855,13 +46750,50 @@ function mount(root) {
   }
   function electricalPopover(anchor) {
     const plan = { fittings: state.fittings, cables: state.cables };
-    showPop(anchor, electricalFormHtml(plan, state.tool), 420);
+    showPop(anchor, electricalFormHtml(plan, state.tool, state.cableType, state.showElectrical !== false), 440);
     pop.classList.add("electrical-open");
     const form = pop.querySelector("#electrical-form");
     form.addEventListener("submit", (e) => e.preventDefault());
+    form.elements.showLayer?.addEventListener("change", (e) => {
+      state.showElectrical = !!e.target.checked;
+      render();
+    });
     form.addEventListener("click", (e) => {
+      const cable = e.target.closest("[data-cable]");
+      if (cable) {
+        state.cableType = cable.dataset.cable;
+        state.showElectrical = true;
+        setTool("cable");
+        return;
+      }
       const place = e.target.closest("[data-place]");
       if (!place) return;
+      state.showElectrical = true;
+      setTool(place.dataset.place);
+    });
+    syncTools();
+  }
+  function plumbingPopover(anchor) {
+    const plan = { fixtures: state.fixtures, pipes: state.pipes };
+    showPop(anchor, plumbingFormHtml(plan, state.tool, state.pipeType, state.showPlumbing !== false), 440);
+    pop.classList.add("plumbing-open");
+    const form = pop.querySelector("#plumbing-form");
+    form.addEventListener("submit", (e) => e.preventDefault());
+    form.elements.showLayer?.addEventListener("change", (e) => {
+      state.showPlumbing = !!e.target.checked;
+      render();
+    });
+    form.addEventListener("click", (e) => {
+      const pipe = e.target.closest("[data-pipe]");
+      if (pipe) {
+        state.pipeType = pipe.dataset.pipe;
+        state.showPlumbing = true;
+        setTool("pipe");
+        return;
+      }
+      const place = e.target.closest("[data-place]");
+      if (!place) return;
+      state.showPlumbing = true;
       setTool(place.dataset.place);
     });
     syncTools();
@@ -46002,6 +46934,14 @@ function mount(root) {
     closeFileMenu();
     openWizard();
   };
+  fileMenu.querySelector("[data-f=services]").onclick = () => {
+    closeFileMenu();
+    try {
+      loadPlan(servicesDemoPlan(), true);
+    } catch (err) {
+      showError(err.message || "Could not open the services demonstration");
+    }
+  };
   fileMenu.querySelector("[data-f=open]").onclick = () => {
     closeFileMenu();
     $("#file-in").click();
@@ -46056,8 +46996,8 @@ function mount(root) {
     const obj = selectedObj(state);
     if (!sel || !obj) return null;
     if (sel.kind === "furniture") return [obj.x, obj.z];
-    if (sel.kind === "stump" || sel.kind === "steps" || sel.kind === "fitting") return [obj.x, obj.z];
-    if (sel.kind === "cable") return [(obj.a[0] + obj.b[0]) / 2, (obj.a[1] + obj.b[1]) / 2];
+    if (sel.kind === "stump" || sel.kind === "steps" || sel.kind === "fitting" || sel.kind === "fixture") return [obj.x, obj.z];
+    if (sel.kind === "cable" || sel.kind === "pipe") return [(obj.a[0] + obj.b[0]) / 2, (obj.a[1] + obj.b[1]) / 2];
     if (sel.kind === "deck" || sel.kind === "equipment") {
       const d = sel.kind === "deck" ? normalizeDeck(obj) : obj;
       return [d.x + Math.abs(d.w) / 2, d.z + Math.abs(d.d) / 2];
@@ -46080,7 +47020,9 @@ function mount(root) {
     if (sel.kind === "steps") return `steps:${obj.id}`;
     if (sel.kind === "stump") return `stump:${obj.id}`;
     if (sel.kind === "fitting") return `fit:${obj.id}:${obj.kind}`;
-    if (sel.kind === "cable") return `cable:${obj.id}:${dist(obj.a, obj.b).toFixed(2)}`;
+    if (sel.kind === "cable") return `cable:${obj.id}:${obj.type}:${dist(obj.a, obj.b).toFixed(2)}`;
+    if (sel.kind === "fixture") return `fix:${obj.id}:${obj.kind}`;
+    if (sel.kind === "pipe") return `pipe:${obj.id}:${obj.type}:${dist(obj.a, obj.b).toFixed(2)}`;
     if (sel.kind === "equipment") return `eq:${obj.id}:${obj.kind}:${obj.mount}`;
     return "";
   }
@@ -46193,6 +47135,8 @@ function mount(root) {
     if (sel.kind === "stump") return inspField("size", "Size m", fieldValue(obj, "size"), true);
     if (sel.kind === "fitting") return `<p class="insp-read">${escapeHtml(FITTING[obj.kind]?.label || "Fitting")}</p>`;
     if (sel.kind === "cable") return `<p class="insp-read">${escapeHtml(fmt(dist(obj.a, obj.b)))}</p>`;
+    if (sel.kind === "fixture") return `<p class="insp-read">${escapeHtml(FIXTURE[obj.kind]?.label || "Fixture")}</p>`;
+    if (sel.kind === "pipe") return `<p class="insp-read">${escapeHtml(fmt(dist(obj.a, obj.b)))}</p>`;
     if (sel.kind === "equipment") {
       const bits = [nameField(obj.name || ""), inspField("w", "Width m", fieldValue(obj, "w")), inspField("d", "Depth m", fieldValue(obj, "d"))];
       if (obj.kind === "array") {
@@ -46431,6 +47375,7 @@ function mount(root) {
     if (e.target.closest("#roof-btn")) roofPopover(e.target.closest("#roof-btn"));
     if (e.target.closest("#sun-btn")) sunPopover(e.target.closest("#sun-btn"));
     if (e.target.closest("#electrical-btn")) electricalPopover(e.target.closest("#electrical-btn"));
+    if (e.target.closest("#plumbing-btn")) plumbingPopover(e.target.closest("#plumbing-btn"));
     if (e.target.closest("#furnish-btn")) setTool(state.tool === "furnish" ? "select" : "furnish");
     const furn = e.target.closest("[data-furn]");
     if (furn) {
@@ -46655,7 +47600,7 @@ function mount(root) {
         checkpoint(state);
         commands.removeFurniture(state.selection.id);
         commit();
-      } else if (["deck", "steps", "stump", "equipment", "fitting", "cable"].includes(state.selection?.kind)) {
+      } else if (["deck", "steps", "stump", "equipment", "fitting", "cable", "fixture", "pipe"].includes(state.selection?.kind)) {
         commands.deleteHit(state.selection);
       }
     }
@@ -46664,7 +47609,7 @@ function mount(root) {
   }
   document.addEventListener("pointerdown", (e) => {
     if (fileMenu && !fileMenu.hidden && !fileMenu.contains(e.target) && !e.target.closest("#file-btn")) closeFileMenu();
-    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #roof-btn, #sun-btn, #electrical-btn, #file-btn, [data-tool=room]")) hidePop();
+    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #roof-btn, #sun-btn, #electrical-btn, #plumbing-btn, #file-btn, [data-tool=room]")) hidePop();
     const menu = $("#ctx-menu");
     if (menu && !menu.hidden && !menu.contains(e.target) && !e.target.closest("#insp-more")) hideMenu();
   });

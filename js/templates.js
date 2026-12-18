@@ -2,6 +2,7 @@
 // The baseline is the Belli Park file. The other three are built here.
 
 import belliPark from "../plans/belli-park-6x9-plan.json" with { type: "json" };
+import servicesDemo from "../plans/services-demo.json" with { type: "json" };
 import { DOOR_H, DOOR_W } from "./constants.js";
 import { roomsToPlan } from "./generate.js";
 import { bounds, uid } from "./geom.js";
@@ -104,6 +105,15 @@ function allPoints(plan) {
   for (const s of plan.steps || []) pts.push([s.x, s.z]);
   for (const f of plan.furniture || []) pts.push([f.x, f.z]);
   for (const f of plan.fittings || []) pts.push([f.x, f.z]);
+  for (const c of plan.cables || []) {
+    if (c.a) pts.push(c.a);
+    if (c.b) pts.push(c.b);
+  }
+  for (const f of plan.fixtures || []) pts.push([f.x, f.z]);
+  for (const p of plan.pipes || []) {
+    if (p.a) pts.push(p.a);
+    if (p.b) pts.push(p.b);
+  }
   for (const e of plan.equipment || []) pts.push([e.x, e.z]);
   for (const l of plan.labels || []) if (l.at) pts.push(l.at);
   return pts.filter((p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]));
@@ -149,6 +159,14 @@ function shiftPlan(plan, dx, dz) {
     move(c.a);
     move(c.b);
   }
+  for (const f of plan.fixtures || []) {
+    f.x += dx;
+    f.z += dz;
+  }
+  for (const p of plan.pipes || []) {
+    move(p.a);
+    move(p.b);
+  }
   for (const p of plan.pins || []) move(p);
 }
 
@@ -189,6 +207,15 @@ function orientFrontToFall(plan, fall) {
     for (const c of plan.cables || []) {
       if (c.a) c.a = spin(c.a[0], c.a[1], turns);
       if (c.b) c.b = spin(c.b[0], c.b[1], turns);
+    }
+    for (const f of plan.fixtures || []) {
+      const p = spin(f.x, f.z, turns);
+      f.x = p[0];
+      f.z = p[1];
+    }
+    for (const p of plan.pipes || []) {
+      if (p.a) p.a = spin(p.a[0], p.a[1], turns);
+      if (p.b) p.b = spin(p.b[0], p.b[1], turns);
     }
     for (const p of plan.pins || []) {
       const n = spin(p[0], p[1], turns);
@@ -295,14 +322,19 @@ function fabshackPlan() {
   return skillion(plan, "north");
 }
 
+export function servicesDemoPlan() {
+  return importPlanData(structuredClone(servicesDemo));
+}
+
 export const TEMPLATES = {
   baseline: { id: "baseline", name: "Baseline", detail: "Belli Park, 9 m × 6 m", build: baselinePlan },
+  services: { id: "services", name: "Services", detail: "Cabling and plumbing, fully routed", build: servicesDemoPlan },
   mccarrs: { id: "mccarrs", name: "McCarrs Creek", detail: "60 m² skillion, cantilevered deck", build: mccarrsPlan },
   castello: { id: "castello", name: "Castello", detail: "60 m² split-level, raked to the fall", build: castelloPlan },
   fabshack: { id: "fabshack", name: "Fabshack", detail: "50 m², four 2.4 m bays", build: fabshackPlan },
 };
 
-export const TEMPLATE_ORDER = ["baseline", "mccarrs", "castello", "fabshack"];
+export const TEMPLATE_ORDER = ["baseline", "services", "mccarrs", "castello", "fabshack"];
 
 export function applyWizard(input) {
   const key = TEMPLATES[input?.template] ? input.template : "baseline";

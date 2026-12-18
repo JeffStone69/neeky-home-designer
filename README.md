@@ -72,13 +72,15 @@ The plan SVG and PDF include the estimate. It is a planning figure only. A licen
 
 ## Electrical
 
-**Electrical** places power points, lights, switches, and a switchboard on the plan, and draws cable runs from click to click. The materials list counts those fittings and adds the cable length. The same quantities are on the plan SVG and PDF. They are a planning estimate only. A licensed electrician has to confirm them before anything is bought or installed. The existing planning note on the materials list stays.
+**Electrical** places power points, lights, switches, a switchboard, data points, smoke alarms, and an EV point on the plan. Cable runs chain from click to click as power, lighting, data, or submain, each with its own colour. **Show cabling** hides or shows that layer on the plan and in 3D. The materials list counts the fittings and groups the cable length by type. The same quantities are on the plan SVG, PDF, and DXF, and in the materials JSON and CSV. They are a planning estimate only. A licensed electrician has to confirm them before anything is bought or installed. The existing planning note on the materials list stays.
+
+**Plumbing** places a kitchen sink, basin, shower, WC, laundry tub, hot-water unit, and a rainwater tank. Pipe runs chain the same way, as cold supply, hot supply, waste, or stormwater. **Show plumbing** hides or shows that layer on the plan and in 3D. The materials list counts the fixtures and groups the pipe length by type, without the wastage allowance, and says a licensed plumber has to confirm them. The same figures are on the sheet and in the materials export. **File → Services demonstration** opens a house with both layers already routed. The setup wizard can start from that plan too.
 
 ## Furniture
 
 Every room starts with a plant. Hide one from the status strip, or move it. **Furnish** places a sofa, bed, table, kitchen bench, robe, WC, extra plant, or a **Blue-tongue** tank.
 
-**Deck** drags an outdoor platform (the object menu can turn it into a veranda). **Steps** and **Stumps** are site layers, not walls. **File → Stump grid under house** drops posts on a 1.5 m grid along the wall centrelines. A sample is `plans/belli-park-6x9-plan.json` (6 m × 9 m at Belli Park, with a 2 m north deck).
+**Deck** drags an outdoor platform (the object menu can turn it into a veranda). **Steps** and **Stumps** are site layers, not walls. **File → Stump grid under house** drops posts on a 1.5 m grid along the wall centrelines. A sample is `plans/belli-park-6x9-plan.json` (6 m × 9 m at Belli Park, with a 2 m north deck). `plans/services-demo.json` is the cabling and plumbing demonstration.
 
 The tank is 1.80 × 0.60 m. It snaps to a wall, shows a lizard on the plan, and will not sit in a doorway. Delete furniture the same way as a wall: Delete tool or Backspace.
 

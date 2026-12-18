@@ -4,17 +4,63 @@ import { COLORS, WALL_HEIGHT, WALL_THICK } from "./constants.js";
 import { deckCorners, normalizeDeck } from "./elements.js";
 import { addFurniture3d } from "./furniture.js";
 import { bearerRuns, framingMembers } from "./framing.js";
+import { CABLE, FITTING_KINDS, cableType } from "./electrical.js";
+import { FIXTURE_KINDS, PIPE, pipeType } from "./plumbing.js";
 import { EQUIP } from "./power.js";
 import { roofModel } from "./roof.js";
 import { stepFlight } from "./site.js";
 
 const wallMat = new THREE.MeshLambertMaterial({ color: COLORS.wall3d, side: THREE.DoubleSide });
+const wallReveal = new THREE.MeshLambertMaterial({
+  color: COLORS.wall3d,
+  side: THREE.DoubleSide,
+  transparent: true,
+  opacity: 0.42,
+  depthWrite: false,
+});
 const wallSel = new THREE.MeshLambertMaterial({ color: COLORS.accent, side: THREE.DoubleSide });
 const floorMat = new THREE.MeshLambertMaterial({ color: COLORS.floor });
 const floorSel = new THREE.MeshLambertMaterial({ color: 0xb7cfc0 });
 const frameMat = new THREE.MeshLambertMaterial({ color: COLORS.frame });
 const doorMat = new THREE.MeshLambertMaterial({ color: 0xcbb79a });
 const roofMat = new THREE.MeshLambertMaterial({ color: 0x8a938c, side: THREE.DoubleSide });
+const roofGlass = new THREE.MeshLambertMaterial({
+  color: 0xc5cdc8,
+  side: THREE.DoubleSide,
+  transparent: true,
+  opacity: 0.14,
+  depthWrite: false,
+});
+const serviceMats = new Map();
+
+function serviceMat(color) {
+  let mat = serviceMats.get(color);
+  if (!mat) {
+    mat = new THREE.MeshBasicMaterial({ color });
+    serviceMats.set(color, mat);
+  }
+  return mat;
+}
+
+const FITTING_3D = {
+  point: { color: 0xc45c26, y: 0.4, box: [0.14, 0.14, 0.08] },
+  light: { color: 0xf0d36a, y: 2.48, sphere: 0.1 },
+  switch: { color: 0xf4f1ea, y: 1.15, box: [0.08, 0.14, 0.05] },
+  board: { color: 0x24342c, y: 1.4, box: [0.36, 0.55, 0.1] },
+  data: { color: 0x2a6f97, y: 0.42, box: [0.14, 0.12, 0.08] },
+  smoke: { color: 0xd64545, y: 2.58, sphere: 0.09 },
+  ev: { color: 0x6b3fa0, y: 1.15, box: [0.28, 0.42, 0.14] },
+};
+
+const FIXTURE_3D = {
+  sink: { color: 0x8aa0a8, y: 0.9, box: [0.6, 0.16, 0.45] },
+  basin: { color: 0xb7c4c8, y: 0.85, box: [0.42, 0.14, 0.34] },
+  shower: { color: 0x7eb8c9, y: 0.9, box: [0.8, 1.7, 0.8] },
+  wc: { color: 0xf7f4ec, y: 0.42, box: [0.46, 0.72, 0.68] },
+  laundry: { color: 0x8a8175, y: 0.55, box: [0.55, 0.32, 0.42] },
+  hwu: { color: 0xb5654a, y: 0.7, box: [0.48, 1.3, 0.48] },
+  tank: { color: 0x3d6b8a, y: 0.75, cylinder: [0.65, 1.5] },
+};
 const timber = new THREE.MeshLambertMaterial({ color: 0xc4a574 });
 const studMat = new THREE.MeshLambertMaterial({ color: 0x6b5344 });
 const rafterMat = new THREE.MeshLambertMaterial({ color: 0x8a6844 });
@@ -111,7 +157,7 @@ export function buildHouse(plan, selectedRoomId = null) {
     }
   }
 
-  function wallMesh(wall, openings, selected) {
+  function wallMesh(wall, openings, selected, reveal) {
     const dx = wall.b[0] - wall.a[0];
     const dz = wall.b[1] - wall.a[1];
     const len = Math.hypot(dx, dz);
@@ -143,7 +189,7 @@ export function buildHouse(plan, selectedRoomId = null) {
       steps: 1,
     });
     geo.translate(0, 0, -WALL_THICK / 2);
-    const mesh = new THREE.Mesh(geo, selected ? wallSel : wallMat);
+    const mesh = new THREE.Mesh(geo, selected ? wallSel : reveal ? wallReveal : wallMat);
     mesh.name = "wall";
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -173,11 +219,12 @@ export function buildHouse(plan, selectedRoomId = null) {
     house.add(mesh);
   }
 
-  function addRoof(modelPlan) {
+  function addRoof(modelPlan, glass) {
     const model = roofModel(modelPlan.walls, modelPlan.roof);
     if (!model) return;
     const yOf = (x, z) => model.height(x, z);
-    for (const quad of model.quads) addPoly(quad.map(([x, z]) => [x, yOf(x, z), z]), roofMat, "roof");
+    const surface = glass ? roofGlass : roofMat;
+    for (const quad of model.quads) addPoly(quad.map(([x, z]) => [x, yOf(x, z), z]), surface, "roof");
     if (!model.fillWalls) return;
     const { box } = model;
     const base = WALL_HEIGHT;
@@ -442,11 +489,80 @@ export function buildHouse(plan, selectedRoomId = null) {
     }
   }
 
+  function ignorePick(mesh) {
+    mesh.raycast = () => {};
+    return mesh;
+  }
+
+  function addRun(a, b, y, size, color, name) {
+    if (!a || !b) return;
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    if (len < 0.04) return;
+    const mesh = ignorePick(new THREE.Mesh(new THREE.BoxGeometry(len, size, size), serviceMat(color)));
+    mesh.name = name;
+    const dir = new THREE.Vector3(dx / len, 0, dz / len);
+    const side = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0));
+    if (side.lengthSq() < 1e-8) side.set(0, 0, 1);
+    side.normalize();
+    const up = new THREE.Vector3().crossVectors(side, dir).normalize();
+    mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(dir, up, side));
+    mesh.position.set((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2);
+    mesh.renderOrder = 3;
+    house.add(mesh);
+  }
+
+  function addMarker(x, z, spec, name) {
+    let mesh;
+    if (spec.sphere) {
+      mesh = new THREE.Mesh(new THREE.SphereGeometry(spec.sphere, 14, 10), serviceMat(spec.color));
+      mesh.position.set(x, spec.y, z);
+    } else if (spec.cylinder) {
+      mesh = new THREE.Mesh(new THREE.CylinderGeometry(spec.cylinder[0], spec.cylinder[0], spec.cylinder[1], 20), serviceMat(spec.color));
+      mesh.position.set(x, spec.cylinder[1] / 2, z);
+    } else {
+      const [w, h, d] = spec.box;
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), serviceMat(spec.color));
+      mesh.position.set(x, spec.y, z);
+    }
+    mesh.name = name;
+    mesh.renderOrder = 3;
+    ignorePick(mesh);
+    house.add(mesh);
+  }
+
+  function addServices(modelPlan) {
+    if (modelPlan.showElectrical === true) {
+      for (const cable of modelPlan.cables || []) {
+        const spec = CABLE[cableType(cable)];
+        addRun(cable.a, cable.b, spec.y, spec.size, spec.color, "cable");
+      }
+      for (const fitting of modelPlan.fittings || []) {
+        if (!FITTING_KINDS.includes(fitting.kind)) continue;
+        addMarker(Number(fitting.x), Number(fitting.z), FITTING_3D[fitting.kind], "fitting");
+      }
+    }
+    if (modelPlan.showPlumbing === true) {
+      for (const pipe of modelPlan.pipes || []) {
+        const spec = PIPE[pipeType(pipe)];
+        addRun(pipe.a, pipe.b, spec.y, spec.size, spec.color, "pipe");
+      }
+      for (const fixture of modelPlan.fixtures || []) {
+        if (!FIXTURE_KINDS.includes(fixture.kind)) continue;
+        addMarker(Number(fixture.x), Number(fixture.z), FIXTURE_3D[fixture.kind], "fixture");
+      }
+    }
+  }
+
   const stumps = plan.stumps || [];
   const drop = stumpDrop(plan);
+  const reveal =
+    (plan.showElectrical === true && ((plan.fittings || []).length > 0 || (plan.cables || []).length > 0)) ||
+    (plan.showPlumbing === true && ((plan.fixtures || []).length > 0 || (plan.pipes || []).length > 0));
   if (stumps.length) addStumps(stumps);
   for (const deck of plan.decks || []) addDeck(deck, drop);
-  if (!plan.framing) addRoof(plan);
+  if (!plan.framing) addRoof(plan, reveal);
   for (const step of plan.steps || []) addSteps(step);
   if (plan.framing) {
     addFrame(plan);
@@ -456,7 +572,7 @@ export function buildHouse(plan, selectedRoomId = null) {
   const selRoom = plan.selection?.kind === "room" ? plan.selection.id : selectedRoomId;
   for (const w of plan.walls) {
     const ops = plan.openings.filter((o) => o.wallId === w.id);
-    wallMesh(w, ops, w.id === selWall);
+    wallMesh(w, ops, w.id === selWall, reveal);
   }
   for (const r of plan.rooms) floorMesh(r, r.id === selRoom);
   const selEq = plan.selection?.kind === "equipment" ? plan.selection.id : null;
@@ -467,5 +583,6 @@ export function buildHouse(plan, selectedRoomId = null) {
     const piece = addFurniture3d(THREE, house, f, f.id === selFurn);
     if (piece) piece.name = "furniture";
   }
+  addServices(plan);
   return house;
 }

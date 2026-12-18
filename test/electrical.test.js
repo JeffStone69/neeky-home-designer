@@ -47,9 +47,9 @@ function wired() {
 }
 
 test("fitting counts and cable length come from the drawn layer", () => {
-  assert.deepEqual(FITTING_KINDS, ["point", "light", "switch", "board"]);
+  assert.deepEqual(FITTING_KINDS, ["point", "light", "switch", "board", "data", "smoke", "ev"]);
   const plan = wired();
-  assert.deepEqual(fittingCounts(plan.fittings), { point: 2, light: 1, switch: 1, board: 1 });
+  assert.deepEqual(fittingCounts(plan.fittings), { point: 2, light: 1, switch: 1, board: 1, data: 0, smoke: 0, ev: 0 });
   assert.equal(cableLength(plan.cables), 5);
   assert.equal(cableLength([{ a: [0, 0], b: [0, 0] }]), 0);
   assert.equal(cableLength([]), 0);
@@ -93,10 +93,10 @@ test("the SVG and PDF sheet carry the electrical quantities and the drawn runs",
   assert.match(pdf, /licensed electrician/);
   assert.match(pdf, /Planning estimate only/);
   const entities = planEntities(plan);
-  assert.equal(entities.filter((e) => e.kind === "line" && e.layer === "CABLES").length, 2);
+  assert.equal(entities.filter((e) => e.kind === "line" && e.layer === "CABLE-POWER").length, 2);
   assert.ok(entities.some((e) => e.kind === "text" && e.layer === "ELECTRICAL" && e.text === "PP"));
   assert.ok(entities.some((e) => e.kind === "text" && e.text === "SB"));
-  assert.match(toDxf(plan), /CABLES/);
+  assert.match(toDxf(plan), /CABLE-POWER/);
   assert.match(svg, /PP/);
 });
 
@@ -179,7 +179,7 @@ test("a newer schema and a bad electrical layer are rejected", () => {
         ...base,
         electrical: { fittings: [{ kind: "socket", x: 1, z: 1 }], cables: [] },
       }),
-    /power point, light, switch, or switchboard/,
+    /data point, smoke alarm, or EV point/,
   );
   assert.throws(
     () =>
