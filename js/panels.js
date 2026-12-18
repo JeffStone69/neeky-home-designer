@@ -136,6 +136,9 @@ export function shellHtml() {
       <button type="button" role="menuitem" data-f="pdf" data-scale="50">Plan PDF 1:50</button>
       <button type="button" role="menuitem" data-f="pdf" data-scale="100">Plan PDF 1:100</button>
       <button type="button" role="menuitem" data-f="dxf">DXF</button>
+      <p class="file-label">Materials</p>
+      <button type="button" role="menuitem" data-f="materials-json">Export JSON</button>
+      <button type="button" role="menuitem" data-f="materials-csv">Export CSV</button>
       <div class="file-sep" role="separator"></div>
       <button type="button" role="menuitem" data-f="stumps">Stump grid under house</button>
     </div>
@@ -583,6 +586,10 @@ export function materialsFormHtml(materials, resultHtml) {
     <p class="pop-title">Materials</p>
     <div class="solar-grid">
       <label class="span2">Wastage %<input name="wastagePct" inputmode="decimal" autocomplete="off" value="${escapeHtml(shown)}" /></label>
+    </div>
+    <div class="materials-export">
+      <button type="button" data-export="json">Export JSON</button>
+      <button type="button" data-export="csv">Export CSV</button>
     </div>
     <div id="materials-result" class="solar-result">${resultHtml || ""}</div>
   </form>`;

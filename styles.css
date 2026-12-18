@@ -478,6 +478,26 @@
   background: #ddd6c7;
 }
 
+.materials-export {
+  display: flex;
+  gap: 6px;
+}
+
+.materials-export button {
+  flex: 1;
+  border: 0;
+  background: var(--linen);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: 500 12px var(--font);
+  cursor: pointer;
+}
+
+.materials-export button:hover {
+  background: #ddd6c7;
+}
+
 .chip.active {
   background: var(--accent);
   color: var(--accent-fg);
