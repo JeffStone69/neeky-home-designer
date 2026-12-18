@@ -129,6 +129,39 @@ export function slopeGridY(x, z, plan) {
   return groundHeight(x, z, plan) + 0.02;
 }
 
+const STEP_RISE = 0.15;
+const STEP_GOING = 0.28;
+const STEP_COUNT = 3;
+const MAX_TREADS = 48;
+
+// Treads drawn in 3D. The saved step is unchanged. A flat site, or a plan
+// with no site, keeps the saved count. On a slope the same rise and going
+// continue until the last tread meets the ground on the run centreline.
+// The flight is not shortened when it already passes grade.
+export function stepFlight(step, plan) {
+  const rise = Number(step?.rise) > 0 ? Number(step.rise) : STEP_RISE;
+  const going = Number(step?.going) > 0 ? Number(step.going) : STEP_GOING;
+  const raw = Number(step?.count);
+  const count = raw > 0 ? raw : STEP_COUNT;
+  if (!hasSlope(plan?.site)) return { rise, going, count };
+  const x0 = Number(step?.x);
+  const z0 = Number(step?.z);
+  const ang = Number(step?.rot) || 0;
+  const runX = Math.cos(ang);
+  const runZ = Math.sin(ang);
+  const site = normalizeSite(plan.site);
+  const [fx, fz] = FALL_VECTOR[site.fall];
+  const slopeAlong = (runX * fx + runZ * fz) * Math.tan((site.grade * Math.PI) / 180);
+  const g0 = groundHeight(Number.isFinite(x0) ? x0 : 0, Number.isFinite(z0) ? z0 : 0, plan);
+  const drop = -g0;
+  const close = rise - going * slopeAlong;
+  if (!(drop > 0.02)) return { rise, going, count };
+  let needed = MAX_TREADS;
+  if (close > 0.01) needed = Math.ceil((drop - 0.02) / close - 1e-9);
+  const n = Math.min(MAX_TREADS, Math.max(Math.ceil(count - 1e-9), needed));
+  return { rise, going, count: n };
+}
+
 function skidPosts(box, clearance) {
   const alongX = box.w >= box.h;
   const size = 0.2;

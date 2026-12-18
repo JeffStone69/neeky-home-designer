@@ -57,7 +57,7 @@ Walls are centreline segments `{a:[x,z], b:[x,z]}`. Openings point at a wall by 
 v1.3 layers, all optional:
 
 - `decks`: axis-aligned rectangles `{kind: "deck"|"veranda", name, x, z, w, d}`. Origin is the minimum corner after normalising.
-- `steps`: `{x, z, rot, width, count, rise, going}`. `rot` is the run direction, radians, 0 = +X, π/2 = +Z (north).
+- `steps`: `{x, z, rot, width, count, rise, going}`. `rot` is the run direction, radians, 0 = +X, π/2 = +Z (north). On a slope the 3D flight keeps that rise and going and adds treads until the last one meets the ground. The saved count stays. A flat site or a missing site draws the saved count.
 - `stumps`: `{x, z, size, height}` posts. A 1.5 m grid on the wall centreline is the usual tiny-home footing.
 - `dimMode`: `centreline`, `inside`, or `outside`.
 - `title`: sheet title.

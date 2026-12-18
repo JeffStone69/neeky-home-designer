@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import * as THREE from "../js/vendor/three.module.js";
 import { bounds, normalizePlan } from "../js/geom.js";
+import { buildHouse } from "../js/house3d.js";
 import { footingName, materialsSheetLines, takeoff } from "../js/materials.js";
 import { wizardHtml } from "../js/panels.js";
 import { importPlanData, serializePlan } from "../js/schema.js";
-import { groundHeight, hasSlope, slopeGridY, stampStumpHeights } from "../js/site.js";
+import { groundHeight, hasSlope, slopeGridY, stampStumpHeights, stepFlight } from "../js/site.js";
 import { applyWizard, hasAccessDoor } from "../js/templates.js";
 
 const belli = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
@@ -200,6 +202,92 @@ test("materials list the differing stump heights and ignore wastage", () => {
     applyWizard({ template: "fabshack", foundation: "piers", grade: 10, fall: "west" }),
   );
   assert.ok(materialsSheetLines(piers).some((line) => line.startsWith("Piers ")));
+});
+
+function nose(step, flight) {
+  const ang = Number(step.rot) || 0;
+  const dist = flight.going * flight.count;
+  return [step.x + Math.cos(ang) * dist, step.z + Math.sin(ang) * dist];
+}
+
+function lowestStepBottom(plan) {
+  const house = buildHouse(plan);
+  const group = house.children.find((child) => child.name === "steps");
+  house.updateMatrixWorld(true);
+  let bottom = Infinity;
+  for (const mesh of group.children) {
+    const p = new THREE.Vector3();
+    mesh.getWorldPosition(p);
+    bottom = Math.min(bottom, p.y - mesh.geometry.parameters.height / 2);
+  }
+  return { n: group.children.length, bottom };
+}
+
+test("deck steps keep the saved flight on a flat site and on a legacy save", () => {
+  const file = normalizePlan(importPlanData(belli));
+  const stored = file.steps[0];
+  const legacy = stepFlight(stored, file);
+  assert.equal(file.site, null);
+  assert.equal(legacy.count, stored.count);
+  assert.equal(legacy.rise, stored.rise);
+  assert.equal(legacy.going, stored.going);
+  assert.equal(lowestStepBottom(file).n, stored.count);
+
+  const flat = normalizePlan(applyWizard({ template: "baseline", grade: 0, foundation: "stumps" }));
+  const flatFlight = stepFlight(flat.steps[0], flat);
+  assert.equal(flatFlight.count, flat.steps[0].count);
+  assert.equal(lowestStepBottom(flat).n, flat.steps[0].count);
+  const saved = serializePlan({ ...flat, rooms: [] });
+  assert.equal(saved.steps[0].count, flat.steps[0].count);
+});
+
+test("deck steps on a slope add treads at the same rise until they meet grade", () => {
+  const plan = normalizePlan(
+    applyWizard({
+      template: "baseline",
+      grade: 22,
+      fall: "east",
+      clearance: 0.45,
+      foundation: "stumps",
+    }),
+  );
+  const step = plan.steps[0];
+  const flight = stepFlight(step, plan);
+  assert.ok(flight.count > step.count);
+  assert.equal(flight.rise, step.rise);
+  assert.equal(flight.going, step.going);
+  assert.equal(plan.steps[0].count, step.count);
+  const [x, z] = nose(step, flight);
+  const ground = groundHeight(x, z, plan);
+  const bottom = -flight.rise * flight.count;
+  assert.ok(bottom <= ground + 0.02);
+  assert.ok(ground - bottom < flight.rise);
+  const drawn = lowestStepBottom(plan);
+  assert.equal(drawn.n, flight.count);
+  assert.ok(Math.abs(drawn.bottom - bottom) < 0.02);
+  assert.equal(takeoff(plan).footings.count > 0, true);
+
+  const downhill = {
+    x: 0,
+    z: 0,
+    rot: -Math.PI / 2,
+    width: 1.2,
+    count: 3,
+    rise: 0.05,
+    going: 0.4,
+  };
+  const steep = {
+    site: { grade: 25, fall: "south", clearance: 0.45, access: "south", foundation: "stumps" },
+    stumps: [
+      { x: 0, z: 0 },
+      { x: 0, z: -30 },
+    ],
+    walls: [],
+    steps: [downhill],
+  };
+  const capped = stepFlight(downhill, steep);
+  assert.equal(capped.count, 48);
+  assert.equal(capped.rise, 0.05);
 });
 
 test("the setup wizard offers skip and the four starters", () => {

@@ -35796,6 +35796,172 @@ var init_framing = __esm({
   }
 });
 
+// js/site.js
+function roundMm4(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function defaultSite() {
+  return {
+    grade: 0,
+    fall: "south",
+    clearance: DEFAULT_CLEARANCE,
+    access: "south",
+    foundation: "stumps"
+  };
+}
+function normalizeSite(raw) {
+  const d = defaultSite();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return d;
+  let grade = Number(raw.grade);
+  if (!Number.isFinite(grade)) grade = d.grade;
+  grade = Math.min(SITE_GRADE_MAX, Math.max(0, grade));
+  grade = Math.round(grade * 10) / 10;
+  let clearance = Number(raw.clearance);
+  if (!Number.isFinite(clearance)) clearance = d.clearance;
+  clearance = Math.min(3, Math.max(0, clearance));
+  clearance = roundMm4(clearance);
+  return {
+    grade,
+    fall: SITE_FALLS.includes(raw.fall) ? raw.fall : d.fall,
+    clearance,
+    access: SITE_FALLS.includes(raw.access) ? raw.access : d.access,
+    foundation: SITE_FOUNDATIONS.includes(raw.foundation) ? raw.foundation : d.foundation
+  };
+}
+function cloneSite(raw) {
+  if (raw == null) return null;
+  return normalizeSite(raw);
+}
+function uphillSide(fall) {
+  return UPHILL[fall] || UPHILL.south;
+}
+function hasSlope(site) {
+  if (!site || typeof site !== "object") return false;
+  const grade = Number(site.grade);
+  return Number.isFinite(grade) && grade > 0;
+}
+function stumpHeightAt(x, z, site, samples) {
+  const s = normalizeSite(site);
+  const slope = Math.tan(s.grade * Math.PI / 180);
+  if (!(slope > 0)) return roundMm4(s.clearance);
+  const [fx, fz] = FALL_VECTOR[s.fall] || FALL_VECTOR.south;
+  const ux = -fx;
+  const uz = -fz;
+  const pts = samples?.length ? samples : [[x, z]];
+  let extreme = -Infinity;
+  for (const p of pts) extreme = Math.max(extreme, p[0] * ux + p[1] * uz);
+  const drop = Math.max(0, extreme - (x * ux + z * uz)) * slope;
+  return roundMm4(s.clearance + drop);
+}
+function stampStumpHeights(stumps, site) {
+  const list = stumps || [];
+  if (!site || !list.length) return list.map((s) => ({ ...s }));
+  const samples = list.map((s) => [Number(s.x), Number(s.z)]);
+  return list.map((s) => ({
+    ...s,
+    height: stumpHeightAt(Number(s.x), Number(s.z), site, samples)
+  }));
+}
+function groundSamples(plan) {
+  const pts = [];
+  for (const s of plan?.stumps || []) {
+    const x = Number(s.x);
+    const z = Number(s.z);
+    if (Number.isFinite(x) && Number.isFinite(z)) pts.push([x, z]);
+  }
+  if (pts.length) return pts;
+  const box = bounds(plan?.walls || []);
+  if (!box) return [[0, 0]];
+  return [
+    [box.minX, box.minZ],
+    [box.maxX, box.minZ],
+    [box.maxX, box.maxZ],
+    [box.minX, box.maxZ]
+  ];
+}
+function groundHeight(x, z, plan) {
+  return -stumpHeightAt(x, z, plan?.site, groundSamples(plan));
+}
+function slopeGridY(x, z, plan) {
+  if (!hasSlope(plan?.site)) return 1e-3;
+  return groundHeight(x, z, plan) + 0.02;
+}
+function stepFlight(step, plan) {
+  const rise = Number(step?.rise) > 0 ? Number(step.rise) : STEP_RISE;
+  const going = Number(step?.going) > 0 ? Number(step.going) : STEP_GOING;
+  const raw = Number(step?.count);
+  const count = raw > 0 ? raw : STEP_COUNT;
+  if (!hasSlope(plan?.site)) return { rise, going, count };
+  const x0 = Number(step?.x);
+  const z0 = Number(step?.z);
+  const ang = Number(step?.rot) || 0;
+  const runX = Math.cos(ang);
+  const runZ = Math.sin(ang);
+  const site = normalizeSite(plan.site);
+  const [fx, fz] = FALL_VECTOR[site.fall];
+  const slopeAlong = (runX * fx + runZ * fz) * Math.tan(site.grade * Math.PI / 180);
+  const g0 = groundHeight(Number.isFinite(x0) ? x0 : 0, Number.isFinite(z0) ? z0 : 0, plan);
+  const drop = -g0;
+  const close = rise - going * slopeAlong;
+  if (!(drop > 0.02)) return { rise, going, count };
+  let needed = MAX_TREADS;
+  if (close > 0.01) needed = Math.ceil((drop - 0.02) / close - 1e-9);
+  const n = Math.min(MAX_TREADS, Math.max(Math.ceil(count - 1e-9), needed));
+  return { rise, going, count: n };
+}
+function skidPosts(box, clearance) {
+  const alongX = box.w >= box.h;
+  const size = 0.2;
+  const spacing = 2.4;
+  const out = [];
+  const push = (x, z) => out.push({ id: uid("stump"), x, z, size, height: clearance });
+  if (alongX) {
+    for (const z of [roundMm4(box.minZ), roundMm4(box.maxZ)]) {
+      for (const x of gridAxis(box.minX, box.maxX, spacing)) push(x, z);
+    }
+  } else {
+    for (const x of [roundMm4(box.minX), roundMm4(box.maxX)]) {
+      for (const z of gridAxis(box.minZ, box.maxZ, spacing)) push(x, z);
+    }
+  }
+  return out;
+}
+function postsForFoundation(box, site) {
+  const s = normalizeSite(site);
+  if (!box || s.foundation === "slab") return [];
+  if (s.foundation === "piers") return stumpGrid(box, { spacing: 3, size: 0.3, height: s.clearance });
+  if (s.foundation === "skids") return skidPosts(box, s.clearance);
+  return stumpGrid(box, { height: s.clearance });
+}
+var SITE_FALLS, SITE_FOUNDATIONS, SITE_GRADE_MAX, DEFAULT_CLEARANCE, FALL_VECTOR, UPHILL, STEP_RISE, STEP_GOING, STEP_COUNT, MAX_TREADS;
+var init_site = __esm({
+  "js/site.js"() {
+    init_constants();
+    init_elements();
+    init_geom();
+    SITE_FALLS = ["north", "south", "east", "west"];
+    SITE_FOUNDATIONS = ["stumps", "piers", "slab", "skids"];
+    SITE_GRADE_MAX = 25;
+    DEFAULT_CLEARANCE = STUMP_HEIGHT;
+    FALL_VECTOR = {
+      north: [0, 1],
+      south: [0, -1],
+      east: [1, 0],
+      west: [-1, 0]
+    };
+    UPHILL = {
+      north: "south",
+      south: "north",
+      east: "west",
+      west: "east"
+    };
+    STEP_RISE = 0.15;
+    STEP_GOING = 0.28;
+    STEP_COUNT = 3;
+    MAX_TREADS = 48;
+  }
+});
+
 // js/house3d.js
 function stumpDrop(plan) {
   const stumps = plan.stumps || [];
@@ -36057,9 +36223,10 @@ function buildHouse(plan, selectedRoomId = null) {
     g.position.set(step.x, 0, step.z);
     g.rotation.y = -(step.rot || 0);
     g.userData.stepId = step.id;
-    const rise = step.rise || 0.15;
-    const going = step.going || 0.28;
-    const count = step.count || 3;
+    const flight = stepFlight(step, plan);
+    const rise = flight.rise;
+    const going = flight.going;
+    const count = flight.count;
     const width = step.width || 1.2;
     for (let i = 0; i < count; i++) {
       const mesh = new Mesh(new BoxGeometry(Math.max(0.05, going - 0.01), Math.max(0.04, rise - 0.01), width), stepMat);
@@ -36230,6 +36397,7 @@ var init_house3d = __esm({
     init_framing();
     init_power();
     init_roof();
+    init_site();
     wallMat = new MeshLambertMaterial({ color: COLORS.wall3d, side: DoubleSide });
     wallSel = new MeshLambertMaterial({ color: COLORS.accent, side: DoubleSide });
     floorMat = new MeshLambertMaterial({ color: COLORS.floor });
@@ -36465,145 +36633,6 @@ var init_sun = __esm({
     DEG = 180 / Math.PI;
     MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
-  }
-});
-
-// js/site.js
-function roundMm5(n) {
-  return Math.round(n * 1e3) / 1e3;
-}
-function defaultSite() {
-  return {
-    grade: 0,
-    fall: "south",
-    clearance: DEFAULT_CLEARANCE,
-    access: "south",
-    foundation: "stumps"
-  };
-}
-function normalizeSite(raw) {
-  const d = defaultSite();
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return d;
-  let grade = Number(raw.grade);
-  if (!Number.isFinite(grade)) grade = d.grade;
-  grade = Math.min(SITE_GRADE_MAX, Math.max(0, grade));
-  grade = Math.round(grade * 10) / 10;
-  let clearance = Number(raw.clearance);
-  if (!Number.isFinite(clearance)) clearance = d.clearance;
-  clearance = Math.min(3, Math.max(0, clearance));
-  clearance = roundMm5(clearance);
-  return {
-    grade,
-    fall: SITE_FALLS.includes(raw.fall) ? raw.fall : d.fall,
-    clearance,
-    access: SITE_FALLS.includes(raw.access) ? raw.access : d.access,
-    foundation: SITE_FOUNDATIONS.includes(raw.foundation) ? raw.foundation : d.foundation
-  };
-}
-function cloneSite(raw) {
-  if (raw == null) return null;
-  return normalizeSite(raw);
-}
-function uphillSide(fall) {
-  return UPHILL[fall] || UPHILL.south;
-}
-function hasSlope(site) {
-  if (!site || typeof site !== "object") return false;
-  const grade = Number(site.grade);
-  return Number.isFinite(grade) && grade > 0;
-}
-function stumpHeightAt(x, z, site, samples) {
-  const s = normalizeSite(site);
-  const slope = Math.tan(s.grade * Math.PI / 180);
-  if (!(slope > 0)) return roundMm5(s.clearance);
-  const [fx, fz] = FALL_VECTOR[s.fall] || FALL_VECTOR.south;
-  const ux = -fx;
-  const uz = -fz;
-  const pts = samples?.length ? samples : [[x, z]];
-  let extreme = -Infinity;
-  for (const p of pts) extreme = Math.max(extreme, p[0] * ux + p[1] * uz);
-  const drop = Math.max(0, extreme - (x * ux + z * uz)) * slope;
-  return roundMm5(s.clearance + drop);
-}
-function stampStumpHeights(stumps, site) {
-  const list = stumps || [];
-  if (!site || !list.length) return list.map((s) => ({ ...s }));
-  const samples = list.map((s) => [Number(s.x), Number(s.z)]);
-  return list.map((s) => ({
-    ...s,
-    height: stumpHeightAt(Number(s.x), Number(s.z), site, samples)
-  }));
-}
-function groundSamples(plan) {
-  const pts = [];
-  for (const s of plan?.stumps || []) {
-    const x = Number(s.x);
-    const z = Number(s.z);
-    if (Number.isFinite(x) && Number.isFinite(z)) pts.push([x, z]);
-  }
-  if (pts.length) return pts;
-  const box = bounds(plan?.walls || []);
-  if (!box) return [[0, 0]];
-  return [
-    [box.minX, box.minZ],
-    [box.maxX, box.minZ],
-    [box.maxX, box.maxZ],
-    [box.minX, box.maxZ]
-  ];
-}
-function groundHeight(x, z, plan) {
-  return -stumpHeightAt(x, z, plan?.site, groundSamples(plan));
-}
-function slopeGridY(x, z, plan) {
-  if (!hasSlope(plan?.site)) return 1e-3;
-  return groundHeight(x, z, plan) + 0.02;
-}
-function skidPosts(box, clearance) {
-  const alongX = box.w >= box.h;
-  const size = 0.2;
-  const spacing = 2.4;
-  const out = [];
-  const push = (x, z) => out.push({ id: uid("stump"), x, z, size, height: clearance });
-  if (alongX) {
-    for (const z of [roundMm5(box.minZ), roundMm5(box.maxZ)]) {
-      for (const x of gridAxis(box.minX, box.maxX, spacing)) push(x, z);
-    }
-  } else {
-    for (const x of [roundMm5(box.minX), roundMm5(box.maxX)]) {
-      for (const z of gridAxis(box.minZ, box.maxZ, spacing)) push(x, z);
-    }
-  }
-  return out;
-}
-function postsForFoundation(box, site) {
-  const s = normalizeSite(site);
-  if (!box || s.foundation === "slab") return [];
-  if (s.foundation === "piers") return stumpGrid(box, { spacing: 3, size: 0.3, height: s.clearance });
-  if (s.foundation === "skids") return skidPosts(box, s.clearance);
-  return stumpGrid(box, { height: s.clearance });
-}
-var SITE_FALLS, SITE_FOUNDATIONS, SITE_GRADE_MAX, DEFAULT_CLEARANCE, FALL_VECTOR, UPHILL;
-var init_site = __esm({
-  "js/site.js"() {
-    init_constants();
-    init_elements();
-    init_geom();
-    SITE_FALLS = ["north", "south", "east", "west"];
-    SITE_FOUNDATIONS = ["stumps", "piers", "slab", "skids"];
-    SITE_GRADE_MAX = 25;
-    DEFAULT_CLEARANCE = STUMP_HEIGHT;
-    FALL_VECTOR = {
-      north: [0, 1],
-      south: [0, -1],
-      east: [1, 0],
-      west: [-1, 0]
-    };
-    UPHILL = {
-      north: "south",
-      south: "north",
-      east: "west",
-      west: "east"
-    };
   }
 });
 
@@ -40728,12 +40757,12 @@ var PLURAL = {
   bearer: "bearers",
   stump: "stumps"
 };
-function roundMm4(n) {
+function roundMm5(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function add(groups, kind, length, count = 1) {
   if (!(count > 0) || !(length > STOCK_MAX + 1e-9)) return;
-  const sized = roundMm4(length);
+  const sized = roundMm5(length);
   const key = `${kind}|${sized.toFixed(3)}`;
   const group = groups.get(key) || { kind, length: sized, count: 0 };
   group.count += count;

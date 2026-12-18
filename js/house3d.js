@@ -6,6 +6,7 @@ import { addFurniture3d } from "./furniture.js";
 import { bearerRuns, framingMembers } from "./framing.js";
 import { EQUIP } from "./power.js";
 import { roofModel } from "./roof.js";
+import { stepFlight } from "./site.js";
 
 const wallMat = new THREE.MeshLambertMaterial({ color: COLORS.wall3d, side: THREE.DoubleSide });
 const wallSel = new THREE.MeshLambertMaterial({ color: COLORS.accent, side: THREE.DoubleSide });
@@ -294,9 +295,10 @@ export function buildHouse(plan, selectedRoomId = null) {
     g.position.set(step.x, 0, step.z);
     g.rotation.y = -(step.rot || 0);
     g.userData.stepId = step.id;
-    const rise = step.rise || 0.15;
-    const going = step.going || 0.28;
-    const count = step.count || 3;
+    const flight = stepFlight(step, plan);
+    const rise = flight.rise;
+    const going = flight.going;
+    const count = flight.count;
     const width = step.width || 1.2;
     for (let i = 0; i < count; i++) {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.05, going - 0.01), Math.max(0.04, rise - 0.01), width), stepMat);

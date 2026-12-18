@@ -44,11 +44,9 @@ Plans autosave in this browser (`localStorage`, key `neeky-home-designer-v2`). A
 
 The status strip switches dimensions between **outside** faces, **inside** faces, and wall **centrelines**, and always shows gross floor area (outside faces). North is up on the plan.
 
-## Generate
-
 ## Setup
 
-The first visit, when this browser has no saved plan, opens the Setup Wizard. It asks for the slope (0° to 25°), which way the ground falls, the minimum clearance under the floor (0.45 m), the access side, and the foundation (stumps, piers, a slab, or skids). Then it starts from the Belli Park 9 m × 6 m plan, a 60 m² McCarrs Creek skillion with a cantilevered deck, a 60 m² Castello split-level, or a 50 m² Fabshack of four 2.4 m bays. **Skip** leaves the Family plan. **Plan file → Setup wizard** runs it again. The floor stays level. Stump heights follow the slope, and the 3D view draws the ground and the floor grid on that same plane.
+The first visit, when this browser has no saved plan, opens the Setup Wizard. It asks for the slope (0° to 25°), which way the ground falls, the minimum clearance under the floor (0.45 m), the access side, and the foundation (stumps, piers, a slab, or skids). Then it starts from the Belli Park 9 m × 6 m plan, a 60 m² McCarrs Creek skillion with a cantilevered deck, a 60 m² Castello split-level, or a 50 m² Fabshack of four 2.4 m bays. **Skip** leaves the Family plan. **Plan file → Setup wizard** runs it again. The floor stays level. Stump heights follow the slope, and the 3D view draws the ground and the floor grid on that same plane. Deck steps keep their riser and add treads until the last one meets that ground.
 
 ## Generate
 
