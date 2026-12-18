@@ -13,6 +13,11 @@ import { cloneMaterials, defaultMaterials } from "./materials.js";
 import { EQUIP_KINDS, MOUNTS, cleanEquipment, clonePower, defaultPower } from "./power.js";
 import { FITTING_KINDS } from "./electrical.js";
 import { ROOF_HIGHS, ROOF_SHAPES, cloneRoof, defaultRoof } from "./roof.js";
+import {
+  BASEMENT_EXTENDS,
+  BASEMENT_RAMPS,
+  cloneBasement,
+} from "./basement.js";
 import { SITE_FALLS, SITE_FOUNDATIONS, SITE_GRADE_MAX, cloneSite } from "./site.js";
 import { canonicalTime, cloneSun, defaultSun, sunDateOk } from "./sun.js";
 
@@ -314,6 +319,57 @@ export function validatePlan(data) {
       }
     }
   }
+  if (data.basement != null && (typeof data.basement !== "object" || Array.isArray(data.basement))) {
+    errors.push("Basement must be an object.");
+  } else if (data.basement) {
+    const size = (key, label) => {
+      if (data.basement[key] == null) return;
+      const n = Number(data.basement[key]);
+      if (!Number.isFinite(n) || n < 1 || n > 40) errors.push(`Basement ${label} must be from 1 to 40 m.`);
+    };
+    size("w", "width");
+    size("d", "depth");
+    for (const key of ["x", "z"]) {
+      if (data.basement[key] == null) continue;
+      const n = Number(data.basement[key]);
+      if (!Number.isFinite(n) || n < -500 || n > 500) errors.push(`Basement ${key} must be from -500 to 500 m.`);
+    }
+    if (data.basement.height != null) {
+      const height = Number(data.basement.height);
+      if (!Number.isFinite(height) || height < 2 || height > 4) {
+        errors.push("Basement height must be from 2 to 4 m.");
+      }
+    }
+    if (data.basement.extend != null && !BASEMENT_EXTENDS.includes(data.basement.extend)) {
+      errors.push("Basement extend must be none, north, south, east, or west.");
+    }
+    if (data.basement.ramp != null && !BASEMENT_RAMPS.includes(data.basement.ramp)) {
+      errors.push("Basement ramp must be north, south, east, or west.");
+    }
+    if (data.basement.rampWidth != null) {
+      const rampWidth = Number(data.basement.rampWidth);
+      if (!Number.isFinite(rampWidth) || rampWidth < 2.4 || rampWidth > 6) {
+        errors.push("Basement ramp width must be from 2.4 to 6 m.");
+      }
+    }
+    if (data.basement.bays != null) {
+      const bays = Number(data.basement.bays);
+      if (!Number.isInteger(bays) || bays < 0 || bays > 8) {
+        errors.push("Basement bays must be a whole number from 0 to 8.");
+      }
+    }
+    for (const key of ["stairX", "stairZ", "stairRot"]) {
+      if (data.basement[key] != null && !Number.isFinite(Number(data.basement[key]))) {
+        errors.push(`Basement ${key} is not a finite number.`);
+      }
+    }
+    if (data.basement.stairWidth != null) {
+      const stairWidth = Number(data.basement.stairWidth);
+      if (!Number.isFinite(stairWidth) || stairWidth < 0.7 || stairWidth > 1.5) {
+        errors.push("Basement stair width must be from 0.7 to 1.5 m.");
+      }
+    }
+  }
   if (data.equipment != null && !Array.isArray(data.equipment)) errors.push("Equipment must be a list.");
   (Array.isArray(data.equipment) ? data.equipment : []).forEach((e, i) => {
     if (!e || typeof e !== "object") {
@@ -400,6 +456,7 @@ export function serializePlan(state) {
     roof: cloneRoof(state.roof),
     sun: cloneSun(state.sun),
     ...(state.site ? { site: cloneSite(state.site) } : {}),
+    ...(state.basement ? { basement: cloneBasement(state.basement) } : {}),
     electrical: {
       fittings: (state.fittings || []).map((f) => ({
         kind: FITTING_KINDS.includes(f.kind) ? f.kind : "point",
@@ -524,6 +581,7 @@ export function deserializePlan(data) {
     roof: cloneRoof(data.roof),
     sun: cloneSun(data.sun),
     site: data.site ? cloneSite(data.site) : null,
+    basement: data.basement ? cloneBasement(data.basement) : null,
     fittings,
     cables,
     equipment,

@@ -238,6 +238,7 @@
 #gen-btn span,
 #solar-btn span,
 #materials-btn span,
+#basement-btn span,
 #furnish-btn span,
 #electrical-btn span {
   display: none;
@@ -247,6 +248,7 @@
   #gen-btn span,
   #solar-btn span,
   #materials-btn span,
+  #basement-btn span,
   #furnish-btn span,
   #electrical-btn span {
     display: inline;
@@ -352,7 +354,8 @@
 .popover.materials-open,
 .popover.roof-open,
 .popover.sun-open,
-.popover.electrical-open {
+.popover.electrical-open,
+.popover.basement-open {
   max-height: min(860px, calc(100dvh - 72px));
 }
 

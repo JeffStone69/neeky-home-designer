@@ -1,3 +1,4 @@
+import { basementModel, basementQuantities } from "./basement.js";
 import { APP_VERSION_LABEL } from "./constants.js";
 import { ELECTRICAL_NOTE, FITTING, electricalOrderLines } from "./electrical.js";
 import { FURN, furnLabel } from "./furniture.js";
@@ -38,6 +39,7 @@ export const ICONS = {
   gen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4 v3 M12 17 v3 M4 12 h3 M17 12 h3"/><circle cx="12" cy="12" r="4.5"/></svg>`,
   solar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="7" r="2.1"/><path d="M8 2.6 v1.5 M8 9.8 v1.4 M3.4 7 H4.9 M11.1 7 h1.5 M4.6 3.6 l1 1 M11.4 3.6 l-1 1"/><path d="M3 15.2 h18 l-1.4 4 H4.4 z"/></svg>`,
   materials: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 10 h16 M4 15 h16 M10 4 v16"/></svg>`,
+  basement: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 8 h16 v11 H4 z"/><path d="M4 14 h7 l3 4 h6"/><path d="M15 8 v4"/></svg>`,
   roof: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 13 L12 5 L21 13"/><path d="M6 13 V19 H18 V13"/></svg>`,
   sun: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="9" r="3"/><path d="M12 2.8 v2 M12 13.2 v2 M5.4 9 H7.4 M16.6 9 h2 M7.2 4.2 l1.4 1.4 M16.8 4.2 l-1.4 1.4"/><path d="M4 19.2 h16"/></svg>`,
   electrical: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="7"/><path d="M9.2 9.4 v5.2 M14.8 9.4 v5.2"/></svg>`,
@@ -88,6 +90,7 @@ export function shellHtml() {
         <button type="button" class="tool" id="furnish-btn" title="Furnish">${ICONS.furnish}<span>Furnish</span></button>
         <button type="button" class="tool" id="solar-btn" title="Solar">${ICONS.solar}<span>Solar</span></button>
         <button type="button" class="tool" id="materials-btn" title="Materials">${ICONS.materials}<span>Materials</span></button>
+        <button type="button" class="tool" id="basement-btn" title="Basement">${ICONS.basement}<span>Basement</span></button>
         <button type="button" class="tool" id="roof-btn" title="Roof">${ICONS.roof}<span>Roof</span></button>
         <button type="button" class="tool" id="sun-btn" title="Sun">${ICONS.sun}<span>Sun</span></button>
         <button type="button" class="tool" id="electrical-btn" title="Electrical">${ICONS.electrical}<span>Electrical</span></button>
@@ -100,6 +103,7 @@ export function shellHtml() {
           <button type="button" class="tool" data-view="model">3D</button>
           <button type="button" class="tool" data-view="top">Top</button>
           <button type="button" class="tool" id="framing-btn" title="Framing view" aria-pressed="false">Frame</button>
+          <button type="button" class="tool" id="basement-view-btn" title="Basement overlay" aria-pressed="true">Below</button>
         </div>
         <div class="group">
           <button type="button" class="tool" id="undo-btn" title="Undo">${ICONS.undo}</button>
@@ -341,6 +345,18 @@ function warningsBlock(warnings) {
   return (warnings || []).map((w) => `<p class="fit-warn">${escapeHtml(w.text)}</p>`).join("");
 }
 
+function basementParagraphs(q) {
+  if (!q) return "";
+  return `<p>Basement floor ${formatNum(q.floorM2)} m²</p>
+    <p>Basement slab ${formatNum(q.slabM3)} m³</p>
+    <p>Basement walls ${formatNum(q.wallM2)} m²</p>
+    <p>Basement ramp ${formatNum(q.rampM2)} m²</p>
+    <p>Yard extension ${formatNum(q.yardM2)} m²</p>
+    <p>Stair opening ${formatNum(q.stairM2)} m²</p>
+    <p>Parking bays ${q.bays}</p>
+    <p class="solar-note">Basement areas are net.</p>`;
+}
+
 function footingParagraphs(footings) {
   if (!footings) return "";
   if (footings.foundation === "slab") return "<p>Slab</p>";
@@ -360,6 +376,7 @@ export function materialsResultHtml(result, warnings) {
     <p>Cladding ${formatNum(result.claddingOrder)} m²</p>
     <p>Floor ${formatNum(result.floorArea)} m² · ${result.floorSheets} sheets</p>
     ${footingParagraphs(result.footings)}
+    ${basementParagraphs(result.basement)}
     ${cutBlock}
     ${(result.roof ? roofOrderParagraphs(result.roof) : "")}
     <p class="solar-note">${escapeHtml(MATERIALS_NOTE)}</p>
@@ -576,6 +593,69 @@ export function wizardHtml(site) {
       <button type="button" data-setup="skip">Skip</button>
       <button type="submit" data-setup="start">Start</button>
     </div>
+  </form>`;
+}
+
+function basementSideChips(attr, value, ids) {
+  return ids
+    .map((id) => {
+      const label = id === "none" ? "Offset" : id[0].toUpperCase() + id.slice(1);
+      return `<button type="button" class="chip${value === id ? " active" : ""}" data-${attr}="${id}">${label}</button>`;
+    })
+    .join("");
+}
+
+export function basementResultHtml(plan) {
+  const model = basementModel(plan);
+  const q = basementQuantities(plan);
+  if (!model || !q) {
+    return `<p>Off. An older plan without a basement is unchanged.</p>`;
+  }
+  return `<p>Floor ${formatNum(q.floorM2)} m² · walls ${formatNum(q.wallM2)} m²</p>
+    <p>Ramp ${formatNum(model.ramp.length)} m at 1:5 · door ${formatNum(model.ramp.doorH)} m</p>
+    <p>Yard ${formatNum(q.yardM2)} m² · bays ${q.bays} × 2.40 × 5.40 m</p>
+    <p>Stair ${model.stair.count} risers · opening ${formatNum(q.stairM2)} m²</p>
+    <p class="solar-note">Net areas. No wastage. The ramp meets the ground on the garage side. Below hides the plan overlay.</p>`;
+}
+
+export function basementFormHtml(basement, resultHtml) {
+  const b = basement || {
+    w: 7.2,
+    d: 8,
+    x: 0,
+    z: 0,
+    height: 2.4,
+    extend: "south",
+    ramp: "south",
+    rampWidth: 3,
+    bays: 1,
+    stairX: 0.35,
+    stairZ: 0.35,
+    stairRot: 0,
+    stairWidth: 0.9,
+  };
+  const deg = (b.stairRot * 180) / Math.PI;
+  return `<form class="pop-form" id="basement-form" autocomplete="off">
+    <p class="pop-title">Basement</p>
+    <label class="keep"><input type="checkbox" name="on"${basement ? " checked" : ""} /> Under-yard basement</label>
+    <div class="solar-grid">
+      ${solarInput("w", "Width m", formatNum(b.w))}
+      ${solarInput("d", "Depth m", formatNum(b.d))}
+      ${solarInput("x", "Offset X", formatNum(b.x))}
+      ${solarInput("z", "Offset Z", formatNum(b.z))}
+      ${solarInput("height", "Height m", formatNum(b.height))}
+      ${solarInput("rampWidth", "Door m", formatNum(b.rampWidth))}
+      ${solarInput("bays", "Bays", String(b.bays), true)}
+      ${solarInput("stairWidth", "Stair m", formatNum(b.stairWidth))}
+      ${solarInput("stairX", "Stair X", formatNum(b.stairX))}
+      ${solarInput("stairZ", "Stair Z", formatNum(b.stairZ))}
+      ${solarInput("stairDeg", "Stair °", formatNum(deg, Math.abs(deg % 1) < 1e-6 ? 0 : 1), true)}
+    </div>
+    <p class="solar-note">Yard extension. Offset keeps the corner you type.</p>
+    <div class="chips">${basementSideChips("extend", b.extend, ["none", "north", "south", "east", "west"])}</div>
+    <p class="solar-note">Garage entry.</p>
+    <div class="chips">${basementSideChips("ramp", b.ramp, ["north", "south", "east", "west"])}</div>
+    <div id="basement-result" class="solar-result">${resultHtml || ""}</div>
   </form>`;
 }
 

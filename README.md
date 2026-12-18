@@ -70,6 +70,10 @@ The plan SVG and PDF include the estimate. It is a planning figure only. A licen
 
 **Sun** sets a date, a clock time, and a latitude and longitude. The default is 15:00 on 21 June 2026 at Belli Park QLD (latitude -26.4811, longitude 152.8710, UTC+10). The plan draws the shadow of the walls and roof on flat ground, and a sun mark by the north arrow. The 3D view lights the house from that sun, so the same moment casts a shadow there too. The plan SVG and PDF include the shadow and the same planning note as Solar, Materials, and Roof.
 
+## Basement
+
+**Basement** adds an under-yard level. Width, depth, and an X/Z offset place the rectangle, or a compass extension fits it to the house and hangs the spare past the walls. The clear height starts at 2.4 m. A garage ramp drops in at 1:5 on the side you pick, meeting a sloping site or the yard on a flat one, with a door on that wall. Parking bays are marked at 2.4 m by 5.4 m. An internal stair runs up to the ground floor. **Below** ghosts that overlay on the plan. The same lines are on the SVG, PDF, and DXF. The materials list and the JSON and CSV bill add the floor, slab, walls, ramp, yard, stair opening, and bay count. Those areas are net. There is no price. An old plan with no basement is unchanged.
+
 ## Electrical
 
 **Electrical** places power points, lights, switches, and a switchboard on the plan, and draws cable runs from click to click. The materials list counts those fittings and adds the cable length. The same quantities are on the plan SVG and PDF. They are a planning estimate only. A licensed electrician has to confirm them before anything is bought or installed. The existing planning note on the materials list stays.
