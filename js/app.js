@@ -1,3 +1,4 @@
+import { basementForPlan, cloneBasement, fitBasement, placeStair } from "./basement.js";
 import { SNAP, SNAP_FINE, STORAGE_BACKUP_KEY, STORAGE_KEY } from "./constants.js";
 import { FITTING, cableType } from "./electrical.js";
 import { FIXTURE, pipeType } from "./plumbing.js";
@@ -44,6 +45,8 @@ import {
   shellHtml,
   electricalFormHtml,
   plumbingFormHtml,
+  basementFormHtml,
+  basementResultHtml,
   materialsFormHtml,
   materialsResultHtml,
   roofFormHtml,
@@ -64,6 +67,7 @@ import {
   TINY_HOME_APPLIANCES,
   belliParkQuotePower,
   clonePower,
+  formatNum,
   powerInspectorText,
   powerStatusLine,
   sizePower,
@@ -197,6 +201,7 @@ export function mount(root) {
     state.roof = cloneRoof(plan.roof);
     state.sun = cloneSun(plan.sun);
     state.site = plan.site ? cloneSite(plan.site) : null;
+    state.basement = plan.basement ? cloneBasement(plan.basement) : null;
     state.fittings = (plan.fittings || []).map((f) => ({ ...f }));
     state.cables = (plan.cables || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b], type: cableType(c) }));
     state.fixtures = (plan.fixtures || []).map((f) => ({ ...f }));
@@ -838,6 +843,7 @@ export function mount(root) {
       ["array", "battery", "inverter", "charger", "generator"].includes(state.tool) || (!pop.hidden && !!pop.querySelector("#solar-form")),
     );
     $("#materials-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#materials-form"));
+    $("#basement-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#basement-form"));
     $("#roof-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#roof-form"));
     $("#sun-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#sun-form"));
     $("#electrical-btn")?.classList.toggle(
@@ -855,6 +861,12 @@ export function mount(root) {
     if (framingBtn) {
       framingBtn.classList.toggle("active", !!state.framing);
       framingBtn.setAttribute("aria-pressed", state.framing ? "true" : "false");
+    }
+    const belowBtn = $("#basement-view-btn");
+    if (belowBtn) {
+      const on = state.showBasement !== false;
+      belowBtn.classList.toggle("active", on);
+      belowBtn.setAttribute("aria-pressed", on ? "true" : "false");
     }
     const toggle = $("#plants-toggle");
     if (toggle) {
@@ -912,7 +924,7 @@ export function mount(root) {
   function hidePop() {
     pop.hidden = true;
     pop.innerHTML = "";
-    pop.classList.remove("solar-open", "materials-open", "roof-open", "sun-open", "electrical-open", "plumbing-open");
+    pop.classList.remove("solar-open", "materials-open", "roof-open", "sun-open", "electrical-open", "plumbing-open", "basement-open");
     syncTools();
   }
 
@@ -1236,6 +1248,109 @@ export function mount(root) {
       setTool(place.dataset.place);
     });
     updateStatus();
+  }
+
+  function paintBasement(form, b) {
+    if (!b) return;
+    const set = (name, value) => {
+      const el = form.elements[name];
+      if (!el || document.activeElement === el) return;
+      el.value = value;
+    };
+    set("w", formatNum(b.w));
+    set("d", formatNum(b.d));
+    set("x", formatNum(b.x));
+    set("z", formatNum(b.z));
+    set("height", formatNum(b.height));
+    set("rampWidth", formatNum(b.rampWidth));
+    set("bays", String(b.bays));
+    set("stairWidth", formatNum(b.stairWidth));
+    set("stairX", formatNum(b.stairX));
+    set("stairZ", formatNum(b.stairZ));
+    const deg = (b.stairRot * 180) / Math.PI;
+    set("stairDeg", formatNum(deg, Math.abs(deg % 1) < 1e-6 ? 0 : 1));
+    form.querySelectorAll("[data-extend]").forEach((el) => el.classList.toggle("active", el.dataset.extend === b.extend));
+    form.querySelectorAll("[data-ramp]").forEach((el) => el.classList.toggle("active", el.dataset.ramp === b.ramp));
+  }
+
+  function readBasement(form, prev, field) {
+    if (!form.elements.on?.checked) return null;
+    if (!prev && field === "on") return basementForPlan(state.walls, state.site);
+    const base = prev || basementForPlan(state.walls, state.site);
+    const extend = form.querySelector("[data-extend].active")?.dataset.extend || base.extend;
+    const ramp = form.querySelector("[data-ramp].active")?.dataset.ramp || base.ramp;
+    let next = {
+      w: readNum(form, "w", base.w),
+      d: readNum(form, "d", base.d),
+      x: readNum(form, "x", base.x),
+      z: readNum(form, "z", base.z),
+      height: readNum(form, "height", base.height),
+      extend,
+      ramp,
+      rampWidth: readNum(form, "rampWidth", base.rampWidth),
+      bays: Math.round(readNum(form, "bays", base.bays)),
+      stairX: readNum(form, "stairX", base.stairX),
+      stairZ: readNum(form, "stairZ", base.stairZ),
+      stairRot: (readNum(form, "stairDeg", (base.stairRot * 180) / Math.PI) * Math.PI) / 180,
+      stairWidth: readNum(form, "stairWidth", base.stairWidth),
+    };
+    if (field === "x" || field === "z") next.extend = "none";
+    if (field === "extend" && next.extend !== "none") {
+      next.ramp = next.extend;
+      next = fitBasement(next, state.walls);
+      next = placeStair(next, state);
+    } else if ((field === "w" || field === "d") && next.extend !== "none") {
+      next = fitBasement(next, state.walls);
+    } else if (field === "ramp" || field === "height") {
+      next = placeStair(next, state);
+    }
+    return cloneBasement(next);
+  }
+
+  function basementPopover(anchor) {
+    const refreshResult = () => {
+      const el = pop.querySelector("#basement-result");
+      if (el) el.innerHTML = basementResultHtml(state);
+    };
+    showPop(anchor, basementFormHtml(state.basement, basementResultHtml(state)), 420);
+    pop.classList.add("basement-open");
+    const form = pop.querySelector("#basement-form");
+    let drafted = false;
+    const apply = (e) => {
+      const field = e?.target?.name || e?.target?.dataset?.extend || e?.target?.dataset?.ramp || "";
+      const prev = state.basement ? cloneBasement(state.basement) : null;
+      const next = readBasement(form, prev, field);
+      if (JSON.stringify(next) === JSON.stringify(prev)) {
+        refreshResult();
+        return;
+      }
+      if (!drafted) {
+        checkpoint(state);
+        drafted = true;
+      }
+      state.basement = next;
+      if (field === "on" || field === "extend" || field === "w" || field === "d" || field === "ramp" || field === "height") {
+        paintBasement(form, next);
+      }
+      refreshResult();
+      render();
+      if (field === "on" || field === "extend" || field === "ramp") {
+        plan2d.fit();
+        view3d?.fit(state);
+      }
+      persist.persist();
+    };
+    form.addEventListener("submit", (e) => e.preventDefault());
+    form.addEventListener("input", apply);
+    form.addEventListener("change", apply);
+    form.querySelectorAll("[data-extend], [data-ramp]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.extend ? "extend" : "ramp";
+        form.querySelectorAll(`[data-${key}]`).forEach((other) => other.classList.toggle("active", other === btn));
+        apply({ target: btn });
+      });
+    });
+    syncTools();
   }
 
   function materialsPopover(anchor) {
@@ -1929,9 +2044,14 @@ export function mount(root) {
       state.framing = !state.framing;
       render();
     }
+    if (e.target.closest("#basement-view-btn")) {
+      state.showBasement = state.showBasement === false;
+      render();
+    }
     if (e.target.closest("#gen-btn")) genPopover(e.target.closest("#gen-btn"));
     if (e.target.closest("#solar-btn")) solarPopover(e.target.closest("#solar-btn"));
     if (e.target.closest("#materials-btn")) materialsPopover(e.target.closest("#materials-btn"));
+    if (e.target.closest("#basement-btn")) basementPopover(e.target.closest("#basement-btn"));
     if (e.target.closest("#roof-btn")) roofPopover(e.target.closest("#roof-btn"));
     if (e.target.closest("#sun-btn")) sunPopover(e.target.closest("#sun-btn"));
     if (e.target.closest("#electrical-btn")) electricalPopover(e.target.closest("#electrical-btn"));
@@ -2176,7 +2296,7 @@ export function mount(root) {
 
   document.addEventListener("pointerdown", (e) => {
     if (fileMenu && !fileMenu.hidden && !fileMenu.contains(e.target) && !e.target.closest("#file-btn")) closeFileMenu();
-    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #roof-btn, #sun-btn, #electrical-btn, #plumbing-btn, #file-btn, [data-tool=room]")) hidePop();
+    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #basement-btn, #roof-btn, #sun-btn, #electrical-btn, #plumbing-btn, #file-btn, [data-tool=room]")) hidePop();
     const menu = $("#ctx-menu");
     if (menu && !menu.hidden && !menu.contains(e.target) && !e.target.closest("#insp-more")) hideMenu();
   });

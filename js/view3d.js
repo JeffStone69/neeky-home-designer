@@ -1,8 +1,9 @@
 import * as THREE from "./vendor/three.module.js";
 import { OrbitControls } from "./vendor/OrbitControls.js";
+import { basementCuts, basementModel, basementPoints } from "./basement.js";
 import { COLORS, MAJOR, MINOR, WALL_HEIGHT } from "./constants.js";
 import { elementPoints } from "./elements.js";
-import { sceneBounds } from "./geom.js";
+import { pointInPoly, sceneBounds } from "./geom.js";
 import { buildHouse, stumpDrop } from "./house3d.js";
 import { roofModel } from "./roof.js";
 import { groundHeight, hasSlope, slopeGridY } from "./site.js";
@@ -80,6 +81,7 @@ export function createView3D(canvas) {
   const house = new THREE.Group();
   scene.add(house);
   let slopeGround = null;
+  let cutGround = null;
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -151,44 +153,138 @@ export function createView3D(canvas) {
     mk(maj, 0x1c1917, sloped ? 0.45 : 0.12);
   }
 
+  function dropCut() {
+    if (!cutGround) return;
+    scene.remove(cutGround);
+    cutGround.geometry.dispose();
+    cutGround = null;
+  }
+
+  function growCut(poly) {
+    let minX = Infinity;
+    let minZ = Infinity;
+    let maxX = -Infinity;
+    let maxZ = -Infinity;
+    for (const p of poly) {
+      minX = Math.min(minX, p[0]);
+      minZ = Math.min(minZ, p[1]);
+      maxX = Math.max(maxX, p[0]);
+      maxZ = Math.max(maxZ, p[1]);
+    }
+    const m = 0.12;
+    return [
+      [minX - m, minZ - m],
+      [maxX + m, minZ - m],
+      [maxX + m, maxZ + m],
+      [minX - m, maxZ + m],
+    ];
+  }
+
+  function holedDisc(y, cuts) {
+    const shape = new THREE.Shape();
+    shape.absarc(0, 0, 90, 0, Math.PI * 2, false);
+    for (const poly of cuts) {
+      const hole = new THREE.Path();
+      const pts = growCut(poly).map((p) => [p[0], -p[1]]);
+      pts.forEach((p, i) => (i ? hole.lineTo(p[0], p[1]) : hole.moveTo(p[0], p[1])));
+      hole.closePath();
+      shape.holes.push(hole);
+    }
+    const geo = new THREE.ShapeGeometry(shape, 48);
+    const mesh = new THREE.Mesh(geo, groundMat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = y;
+    mesh.name = "ground";
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  function slopeGrid(plan, cuts) {
+    const b = planBox(plan) || { minX: -8, maxX: 8, minZ: -8, maxZ: 8, w: 16, h: 16 };
+    const pad = Math.max(8, (b.w + b.h) * 0.6);
+    const x0 = Math.floor(b.minX - pad);
+    const x1 = Math.ceil(b.maxX + pad);
+    const z0 = Math.floor(b.minZ - pad);
+    const z1 = Math.ceil(b.maxZ + pad);
+    const holes = cuts.map(growCut);
+    const step = 1;
+    const positions = [];
+    const y = (x, z) => groundHeight(x, z, plan);
+    for (let x = x0; x < x1; x += step) {
+      for (let z = z0; z < z1; z += step) {
+        const xB = Math.min(x1, x + step);
+        const zB = Math.min(z1, z + step);
+        if (holes.some((poly) => pointInPoly([(x + xB) / 2, (z + zB) / 2], poly))) continue;
+        positions.push(
+          x, y(x, z), z,
+          xB, y(xB, z), z,
+          xB, y(xB, zB), zB,
+          x, y(x, z), z,
+          xB, y(xB, zB), zB,
+          x, y(x, zB), zB,
+        );
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, groundMat);
+    mesh.name = "ground";
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
   function syncGround(plan) {
     if (slopeGround) {
       scene.remove(slopeGround);
       slopeGround.geometry.dispose();
       slopeGround = null;
     }
+    dropCut();
+    const cuts = basementCuts(plan);
     if (!hasSlope(plan.site)) {
-      ground.visible = true;
-      ground.position.y = -stumpDrop(plan) - 0.02;
+      if (!cuts.length) {
+        ground.visible = true;
+        ground.position.y = -stumpDrop(plan) - 0.02;
+        return;
+      }
+      ground.visible = false;
+      cutGround = holedDisc(-stumpDrop(plan) - 0.02, cuts);
+      scene.add(cutGround);
       return;
     }
     ground.visible = false;
-    const b = planBox(plan) || { minX: -8, maxX: 8, minZ: -8, maxZ: 8 };
-    const pad = Math.max(8, (b.w + b.h) * 0.6);
-    const x0 = b.minX - pad;
-    const x1 = b.maxX + pad;
-    const z0 = b.minZ - pad;
-    const z1 = b.maxZ + pad;
-    const y = (x, z) => groundHeight(x, z, plan);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute(
-      "position",
-      new THREE.Float32BufferAttribute(
-        [x0, y(x0, z0), z0, x1, y(x1, z0), z0, x1, y(x1, z1), z1, x0, y(x0, z1), z1],
-        3,
-      ),
-    );
-    geo.setIndex([0, 1, 2, 0, 2, 3]);
-    geo.computeVertexNormals();
-    slopeGround = new THREE.Mesh(geo, groundMat);
-    slopeGround.name = "ground";
-    slopeGround.receiveShadow = true;
-    scene.add(slopeGround);
+    if (!cuts.length) {
+      const b = planBox(plan) || { minX: -8, maxX: 8, minZ: -8, maxZ: 8 };
+      const pad = Math.max(8, (b.w + b.h) * 0.6);
+      const x0 = b.minX - pad;
+      const x1 = b.maxX + pad;
+      const z0 = b.minZ - pad;
+      const z1 = b.maxZ + pad;
+      const y = (x, z) => groundHeight(x, z, plan);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute(
+        "position",
+        new THREE.Float32BufferAttribute(
+          [x0, y(x0, z0), z0, x1, y(x1, z0), z0, x1, y(x1, z1), z1, x0, y(x0, z1), z1],
+          3,
+        ),
+      );
+      geo.setIndex([0, 1, 2, 0, 2, 3]);
+      geo.computeVertexNormals();
+      slopeGround = new THREE.Mesh(geo, groundMat);
+      slopeGround.name = "ground";
+      slopeGround.receiveShadow = true;
+      scene.add(slopeGround);
+      return;
+    }
+    cutGround = slopeGrid(plan, cuts);
+    scene.add(cutGround);
   }
 
   function planBox(plan) {
     const roofPts = roofModel(plan.walls, plan.roof)?.outline || [];
-    return sceneBounds(plan.walls, elementPoints(plan).concat(roofPts));
+    return sceneBounds(plan.walls, elementPoints(plan).concat(roofPts, basementPoints(plan)));
   }
 
   function placeSun(plan) {
@@ -251,7 +347,27 @@ export function createView3D(canvas) {
     let camY = span * 0.75;
     let camZ = cz + span * 0.95;
     let lookY = 0.4;
-    if (hasSlope(plan?.site)) {
+    const pit = basementModel(plan);
+    if (pit) {
+      const reach = Math.max(4, pit.ramp.length);
+      camY = Math.max(9, Math.min(14, reach * 0.55));
+      lookY = -1.4;
+      const along = reach * 0.38;
+      const aside = Math.max(7, pit.rect.w * 0.7);
+      if (pit.ramp.side === "north") {
+        camX = cx + aside;
+        camZ = pit.rect.maxZ + along;
+      } else if (pit.ramp.side === "east") {
+        camX = pit.rect.maxX + along;
+        camZ = cz - aside;
+      } else if (pit.ramp.side === "west") {
+        camX = pit.rect.minX - along;
+        camZ = cz - aside;
+      } else {
+        camX = cx + aside;
+        camZ = pit.rect.minZ - along;
+      }
+    } else if (hasSlope(plan?.site)) {
       camY = span * 0.48;
       lookY = 0.2;
       const fall = plan.site.fall;
@@ -272,7 +388,10 @@ export function createView3D(canvas) {
       }
     }
     camera.position.set(camX, camY, camZ);
-    controls.target.set(cx, lookY, cz);
+    const pitLook = basementModel(plan);
+    const lookX = pitLook ? pitLook.rect.x + pitLook.rect.w / 2 : cx;
+    const lookZ = pitLook ? pitLook.rect.z + pitLook.rect.d / 2 : cz;
+    controls.target.set(lookX, lookY, lookZ);
     controls.update();
   }
 

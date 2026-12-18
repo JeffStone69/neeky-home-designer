@@ -283,6 +283,7 @@
 #gen-btn span,
 #solar-btn span,
 #materials-btn span,
+#basement-btn span,
 #furnish-btn span,
 #electrical-btn span,
 #plumbing-btn span {
@@ -293,6 +294,7 @@
   #gen-btn span,
   #solar-btn span,
   #materials-btn span,
+  #basement-btn span,
   #furnish-btn span,
   #electrical-btn span,
   #plumbing-btn span {
@@ -400,7 +402,8 @@
 .popover.roof-open,
 .popover.sun-open,
 .popover.electrical-open,
-.popover.plumbing-open {
+.popover.plumbing-open,
+.popover.basement-open {
   max-height: min(860px, calc(100dvh - 72px));
 }
 
@@ -2529,6 +2532,738 @@ var init_power = __esm({
   }
 });
 
+// js/elements.js
+function normalizeDeck(d) {
+  const x = d.w < 0 ? d.x + d.w : d.x;
+  const z = d.d < 0 ? d.z + d.d : d.z;
+  return { ...d, x, z, w: Math.abs(d.w), d: Math.abs(d.d) };
+}
+function deckCorners(d) {
+  const r = normalizeDeck(d);
+  return [
+    [r.x, r.z],
+    [r.x + r.w, r.z],
+    [r.x + r.w, r.z + r.d],
+    [r.x, r.z + r.d]
+  ];
+}
+function pointInDeck(p, d) {
+  const r = normalizeDeck(d);
+  return p[0] >= r.x - 1e-6 && p[0] <= r.x + r.w + 1e-6 && p[1] >= r.z - 1e-6 && p[1] <= r.z + r.d + 1e-6;
+}
+function stepCorners(step) {
+  const ang = step.rot || 0;
+  const c = Math.cos(ang);
+  const s = Math.sin(ang);
+  const len = (step.count || 1) * (step.going || 0.28);
+  const hw = (step.width || 1.2) / 2;
+  const px2 = -s;
+  const pz2 = c;
+  const x = step.x;
+  const z = step.z;
+  return [
+    [x + px2 * hw, z + pz2 * hw],
+    [x - px2 * hw, z - pz2 * hw],
+    [x + c * len - px2 * hw, z + s * len - pz2 * hw],
+    [x + c * len + px2 * hw, z + s * len + pz2 * hw]
+  ];
+}
+function pointInStep(p, step) {
+  const pts = stepCorners(step);
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i][0];
+    const zi = pts[i][1];
+    const xj = pts[j][0];
+    const zj = pts[j][1];
+    const hit = zi > p[1] !== zj > p[1] && p[0] < (xj - xi) * (p[1] - zi) / (zj - zi + 1e-12) + xi;
+    if (hit) inside = !inside;
+  }
+  return inside;
+}
+function gridAxis(a, b, spacing) {
+  const start = Math.min(a, b);
+  const end = Math.max(a, b);
+  const out = [round3(start)];
+  let x = start;
+  while (x + spacing < end - 1e-6) {
+    x += spacing;
+    out.push(round3(x));
+  }
+  if (Math.abs(out[out.length - 1] - end) > 1e-3) out.push(round3(end));
+  return out;
+}
+function round3(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function stumpGrid(box, opts = {}) {
+  if (!box) return [];
+  const spacing = opts.spacing || STUMP_SPACING;
+  const size = opts.size || STUMP_SIZE;
+  const height = opts.height || STUMP_HEIGHT;
+  const xs = gridAxis(box.minX, box.maxX, spacing);
+  const zs = gridAxis(box.minZ, box.maxZ, spacing);
+  const out = [];
+  for (const z of zs) {
+    for (const x of xs) {
+      out.push({ id: uid("stump"), x, z, size, height });
+    }
+  }
+  return out;
+}
+function elementPoints(state) {
+  const pts = [];
+  for (const d of state.decks || []) pts.push(...deckCorners(d));
+  for (const s of state.steps || []) pts.push(...stepCorners(s));
+  for (const s of state.stumps || []) pts.push([s.x, s.z]);
+  for (const e of state.equipment || []) pts.push(...equipmentCorners(e));
+  for (const f of state.fittings || []) pts.push([f.x, f.z]);
+  for (const c of state.cables || []) {
+    if (c.a) pts.push(c.a);
+    if (c.b) pts.push(c.b);
+  }
+  for (const f of state.fixtures || []) pts.push([f.x, f.z]);
+  for (const p of state.pipes || []) {
+    if (p.a) pts.push(p.a);
+    if (p.b) pts.push(p.b);
+  }
+  return pts;
+}
+var init_elements = __esm({
+  "js/elements.js"() {
+    init_constants();
+    init_geom();
+    init_power();
+  }
+});
+
+// js/site.js
+function roundMm(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function defaultSite() {
+  return {
+    grade: 0,
+    fall: "south",
+    clearance: DEFAULT_CLEARANCE,
+    access: "south",
+    foundation: "stumps"
+  };
+}
+function normalizeSite(raw) {
+  const d = defaultSite();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return d;
+  let grade = Number(raw.grade);
+  if (!Number.isFinite(grade)) grade = d.grade;
+  grade = Math.min(SITE_GRADE_MAX, Math.max(0, grade));
+  grade = Math.round(grade * 10) / 10;
+  let clearance = Number(raw.clearance);
+  if (!Number.isFinite(clearance)) clearance = d.clearance;
+  clearance = Math.min(3, Math.max(0, clearance));
+  clearance = roundMm(clearance);
+  return {
+    grade,
+    fall: SITE_FALLS.includes(raw.fall) ? raw.fall : d.fall,
+    clearance,
+    access: SITE_FALLS.includes(raw.access) ? raw.access : d.access,
+    foundation: SITE_FOUNDATIONS.includes(raw.foundation) ? raw.foundation : d.foundation
+  };
+}
+function cloneSite(raw) {
+  if (raw == null) return null;
+  return normalizeSite(raw);
+}
+function uphillSide(fall) {
+  return UPHILL[fall] || UPHILL.south;
+}
+function hasSlope(site) {
+  if (!site || typeof site !== "object") return false;
+  const grade = Number(site.grade);
+  return Number.isFinite(grade) && grade > 0;
+}
+function stumpHeightAt(x, z, site, samples) {
+  const s = normalizeSite(site);
+  const slope = Math.tan(s.grade * Math.PI / 180);
+  if (!(slope > 0)) return roundMm(s.clearance);
+  const [fx, fz] = FALL_VECTOR[s.fall] || FALL_VECTOR.south;
+  const ux = -fx;
+  const uz = -fz;
+  const pts = samples?.length ? samples : [[x, z]];
+  let extreme = -Infinity;
+  for (const p of pts) extreme = Math.max(extreme, p[0] * ux + p[1] * uz);
+  const drop = Math.max(0, extreme - (x * ux + z * uz)) * slope;
+  return roundMm(s.clearance + drop);
+}
+function stampStumpHeights(stumps, site) {
+  const list = stumps || [];
+  if (!site || !list.length) return list.map((s) => ({ ...s }));
+  const samples = list.map((s) => [Number(s.x), Number(s.z)]);
+  return list.map((s) => ({
+    ...s,
+    height: stumpHeightAt(Number(s.x), Number(s.z), site, samples)
+  }));
+}
+function groundSamples(plan) {
+  const pts = [];
+  for (const s of plan?.stumps || []) {
+    const x = Number(s.x);
+    const z = Number(s.z);
+    if (Number.isFinite(x) && Number.isFinite(z)) pts.push([x, z]);
+  }
+  if (pts.length) return pts;
+  const box = bounds(plan?.walls || []);
+  if (!box) return [[0, 0]];
+  return [
+    [box.minX, box.minZ],
+    [box.maxX, box.minZ],
+    [box.maxX, box.maxZ],
+    [box.minX, box.maxZ]
+  ];
+}
+function groundHeight(x, z, plan) {
+  return -stumpHeightAt(x, z, plan?.site, groundSamples(plan));
+}
+function slopeGridY(x, z, plan) {
+  if (!hasSlope(plan?.site)) return 1e-3;
+  return groundHeight(x, z, plan) + 0.02;
+}
+function stepFlight(step, plan) {
+  const rise = Number(step?.rise) > 0 ? Number(step.rise) : STEP_RISE;
+  const going = Number(step?.going) > 0 ? Number(step.going) : STEP_GOING;
+  const raw = Number(step?.count);
+  const count = raw > 0 ? raw : STEP_COUNT;
+  if (!hasSlope(plan?.site)) return { rise, going, count };
+  const needed = treadsToGrade(step, plan);
+  const n = Math.min(MAX_TREADS, Math.max(Math.ceil(count - 1e-9), needed));
+  return { rise, going, count: n };
+}
+function treadsToGrade(step, plan) {
+  if (!hasSlope(plan?.site)) return 0;
+  const rise = Number(step?.rise) > 0 ? Number(step.rise) : STEP_RISE;
+  const going = Number(step?.going) > 0 ? Number(step.going) : STEP_GOING;
+  const x0 = Number.isFinite(Number(step?.x)) ? Number(step.x) : 0;
+  const z0 = Number.isFinite(Number(step?.z)) ? Number(step.z) : 0;
+  const ang = Number(step?.rot) || 0;
+  const runX = Math.cos(ang);
+  const runZ = Math.sin(ang);
+  if (-groundHeight(x0, z0, plan) <= 0.02) return 0;
+  for (let n = 1; n < MAX_TREADS; n++) {
+    const ground = groundHeight(x0 + runX * going * n, z0 + runZ * going * n, plan);
+    if (-rise * n <= ground + 0.02) return n;
+  }
+  return MAX_TREADS;
+}
+function skidPosts(box, clearance) {
+  const alongX = box.w >= box.h;
+  const size = 0.2;
+  const spacing = 2.4;
+  const out = [];
+  const push = (x, z) => out.push({ id: uid("stump"), x, z, size, height: clearance });
+  if (alongX) {
+    for (const z of [roundMm(box.minZ), roundMm(box.maxZ)]) {
+      for (const x of gridAxis(box.minX, box.maxX, spacing)) push(x, z);
+    }
+  } else {
+    for (const x of [roundMm(box.minX), roundMm(box.maxX)]) {
+      for (const z of gridAxis(box.minZ, box.maxZ, spacing)) push(x, z);
+    }
+  }
+  return out;
+}
+function postsForFoundation(box, site) {
+  const s = normalizeSite(site);
+  if (!box || s.foundation === "slab") return [];
+  if (s.foundation === "piers") return stumpGrid(box, { spacing: 3, size: 0.3, height: s.clearance });
+  if (s.foundation === "skids") return skidPosts(box, s.clearance);
+  return stumpGrid(box, { height: s.clearance });
+}
+var SITE_FALLS, SITE_FOUNDATIONS, SITE_GRADE_MAX, DEFAULT_CLEARANCE, FALL_VECTOR, UPHILL, STEP_RISE, STEP_GOING, STEP_COUNT, MAX_TREADS;
+var init_site = __esm({
+  "js/site.js"() {
+    init_constants();
+    init_elements();
+    init_geom();
+    SITE_FALLS = ["north", "south", "east", "west"];
+    SITE_FOUNDATIONS = ["stumps", "piers", "slab", "skids"];
+    SITE_GRADE_MAX = 25;
+    DEFAULT_CLEARANCE = STUMP_HEIGHT;
+    FALL_VECTOR = {
+      north: [0, 1],
+      south: [0, -1],
+      east: [1, 0],
+      west: [-1, 0]
+    };
+    UPHILL = {
+      north: "south",
+      south: "north",
+      east: "west",
+      west: "east"
+    };
+    STEP_RISE = 0.15;
+    STEP_GOING = 0.28;
+    STEP_COUNT = 3;
+    MAX_TREADS = 48;
+  }
+});
+
+// js/basement.js
+function roundMm2(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function roundRot(n) {
+  return Math.round(n * 1e6) / 1e6;
+}
+function clamp2(n, lo, hi) {
+  return Math.min(hi, Math.max(lo, n));
+}
+function defaultBasement() {
+  return {
+    w: 7.2,
+    d: 8,
+    x: 0,
+    z: 0,
+    height: DEFAULT_HEIGHT,
+    extend: "south",
+    ramp: "south",
+    rampWidth: 3,
+    bays: 1,
+    stairX: 0.35,
+    stairZ: 0.35,
+    stairRot: 0,
+    stairWidth: STAIR_WIDTH
+  };
+}
+function normalizeBasement(raw) {
+  const d = defaultBasement();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return d;
+  const num = (v, fallback) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const w = roundMm2(clamp2(num(raw.w, d.w), SIZE_MIN, SIZE_MAX));
+  const depth = roundMm2(clamp2(num(raw.d, d.d), SIZE_MIN, SIZE_MAX));
+  const height = roundMm2(clamp2(num(raw.height, d.height), HEIGHT_MIN, HEIGHT_MAX));
+  const rampWidth = roundMm2(clamp2(num(raw.rampWidth, d.rampWidth), RAMP_W_MIN, RAMP_W_MAX));
+  let bays = Math.round(num(raw.bays, d.bays));
+  if (!Number.isFinite(bays)) bays = d.bays;
+  bays = clamp2(bays, 0, BAYS_MAX);
+  const stairWidth = roundMm2(clamp2(num(raw.stairWidth, d.stairWidth), STAIR_W_MIN, STAIR_W_MAX));
+  return {
+    w,
+    d: depth,
+    x: roundMm2(clamp2(num(raw.x, d.x), -OFFSET_LIMIT, OFFSET_LIMIT)),
+    z: roundMm2(clamp2(num(raw.z, d.z), -OFFSET_LIMIT, OFFSET_LIMIT)),
+    height,
+    extend: BASEMENT_EXTENDS.includes(raw.extend) ? raw.extend : d.extend,
+    ramp: BASEMENT_RAMPS.includes(raw.ramp) ? raw.ramp : d.ramp,
+    rampWidth,
+    bays,
+    stairX: roundMm2(clamp2(num(raw.stairX, d.stairX), 0, w)),
+    stairZ: roundMm2(clamp2(num(raw.stairZ, d.stairZ), 0, depth)),
+    stairRot: roundRot(num(raw.stairRot, d.stairRot)),
+    stairWidth
+  };
+}
+function cloneBasement(raw) {
+  if (raw == null) return null;
+  return normalizeBasement(raw);
+}
+function basementRect(basement) {
+  const b = normalizeBasement(basement);
+  return {
+    x: b.x,
+    z: b.z,
+    w: b.w,
+    d: b.d,
+    minX: b.x,
+    minZ: b.z,
+    maxX: roundMm2(b.x + b.w),
+    maxZ: roundMm2(b.z + b.d)
+  };
+}
+function houseBox(walls) {
+  return dimensionBox(walls || [], "outside");
+}
+function fitBasement(basement, walls) {
+  const b = normalizeBasement(basement);
+  const box = houseBox(walls);
+  if (!box || b.extend === "none" || !(box.w > 0.05) || !(box.h > 0.05)) return b;
+  const extraW = b.w - box.w;
+  const extraD = b.d - box.h;
+  let x = b.x;
+  let z = b.z;
+  if (b.extend === "east") {
+    x = box.minX;
+    z = box.minZ - extraD / 2;
+  } else if (b.extend === "west") {
+    x = box.maxX - b.w;
+    z = box.minZ - extraD / 2;
+  } else if (b.extend === "north") {
+    z = box.minZ;
+    x = box.minX - extraW / 2;
+  } else {
+    z = box.maxZ - b.d;
+    x = box.minX - extraW / 2;
+  }
+  return normalizeBasement({ ...b, x, z });
+}
+function baysThatFit(basement) {
+  const b = normalizeBasement(basement);
+  const along2 = b.ramp === "east" || b.ramp === "west" ? b.d : b.w;
+  const deep = b.ramp === "east" || b.ramp === "west" ? b.w : b.d;
+  const span = along2 - BAY_INSET * 2;
+  const depth = deep - BAY_INSET * 2;
+  if (depth < BAY_D - 1e-6 || span < BAY_W - 1e-6) return 0;
+  return Math.min(BAYS_MAX, Math.floor((span + 1e-6) / BAY_W));
+}
+function basementForPlan(walls, site) {
+  const extend = hasSlope(site) ? normalizeSite(site).fall : "south";
+  const box = houseBox(walls);
+  let w = 7.2;
+  let depth = 8;
+  if (box && box.w > 0.5 && box.h > 0.5) {
+    if (extend === "east" || extend === "west") {
+      w = Math.max(box.w + 3, BAY_D + BAY_INSET * 2);
+      depth = Math.max(box.h, BAY_W + BAY_INSET * 2);
+    } else {
+      w = Math.max(box.w, BAY_W * 2 + BAY_INSET * 2);
+      depth = Math.max(box.h + 3, BAY_D + BAY_INSET * 2);
+    }
+  }
+  const fitted = fitBasement(
+    { ...defaultBasement(), w, d: depth, extend, ramp: extend, bays: 2 },
+    walls || []
+  );
+  const count = baysThatFit(fitted);
+  const placed = normalizeBasement({ ...fitted, bays: count > 0 ? Math.min(2, count) : 1 });
+  return normalizeBasement({ ...placed, ...placeStair(placed, { walls: walls || [], site: site || null }) });
+}
+function basementLevels(basement, plan) {
+  const rect2 = basementRect(basement);
+  const b = normalizeBasement(basement);
+  const samples = [
+    [rect2.minX, rect2.minZ],
+    [rect2.maxX, rect2.minZ],
+    [rect2.maxX, rect2.maxZ],
+    [rect2.minX, rect2.maxZ]
+  ];
+  let high = -Infinity;
+  for (const p of samples) high = Math.max(high, groundHeight(p[0], p[1], plan));
+  if (!Number.isFinite(high)) high = -0.45;
+  const ceilingY = Math.min(-SOFFIT, high - SOIL_COVER);
+  const floorY = ceilingY - b.height;
+  return {
+    ceilingY: roundMm2(ceilingY),
+    floorY: roundMm2(floorY),
+    height: b.height,
+    slab: SLAB_THICK
+  };
+}
+function rectOf(minX, minZ, maxX, maxZ) {
+  return {
+    minX,
+    minZ,
+    maxX,
+    maxZ,
+    x: minX,
+    z: minZ,
+    w: roundMm2(maxX - minX),
+    d: roundMm2(maxZ - minZ)
+  };
+}
+function yardStrips(basement, walls) {
+  const rect2 = basementRect(basement);
+  const house = houseBox(walls);
+  if (!house) return [rect2];
+  const ix0 = Math.max(rect2.minX, house.minX);
+  const iz0 = Math.max(rect2.minZ, house.minZ);
+  const ix1 = Math.min(rect2.maxX, house.maxX);
+  const iz1 = Math.min(rect2.maxZ, house.maxZ);
+  if (!(ix1 > ix0 + 1e-6 && iz1 > iz0 + 1e-6)) return [rect2];
+  const strips = [];
+  const push = (minX, minZ, maxX, maxZ) => {
+    if (maxX - minX > 1e-4 && maxZ - minZ > 1e-4) strips.push(rectOf(minX, minZ, maxX, maxZ));
+  };
+  push(rect2.minX, rect2.minZ, ix0, rect2.maxZ);
+  push(ix1, rect2.minZ, rect2.maxX, rect2.maxZ);
+  push(ix0, rect2.minZ, ix1, iz0);
+  push(ix0, iz1, ix1, rect2.maxZ);
+  return strips;
+}
+function parkingBays(basement) {
+  const b = normalizeBasement(basement);
+  if (!(b.bays > 0)) return [];
+  const alongRamp = b.ramp === "north" || b.ramp === "south";
+  const span = (alongRamp ? b.w : b.d) - BAY_INSET * 2;
+  const depth = (alongRamp ? b.d : b.w) - BAY_INSET * 2;
+  if (depth < BAY_D - 1e-6 || span < BAY_W - 1e-6) return [];
+  const fit = Math.min(b.bays, Math.floor((span + 1e-6) / BAY_W));
+  if (!(fit > 0)) return [];
+  const start = (span - fit * BAY_W) / 2;
+  const out = [];
+  for (let i = 0; i < fit; i++) {
+    if (alongRamp) {
+      const x = roundMm2(b.x + BAY_INSET + start + i * BAY_W);
+      const z = b.ramp === "south" ? roundMm2(b.z + BAY_INSET) : roundMm2(b.z + b.d - BAY_INSET - BAY_D);
+      out.push({ x, z, w: BAY_W, d: BAY_D });
+    } else {
+      const z = roundMm2(b.z + BAY_INSET + start + i * BAY_W);
+      const x = b.ramp === "west" ? roundMm2(b.x + BAY_INSET) : roundMm2(b.x + b.w - BAY_INSET - BAY_D);
+      out.push({ x, z, w: BAY_D, d: BAY_W });
+    }
+  }
+  return out;
+}
+function sidePoint(rect2, side) {
+  const cx = rect2.x + rect2.w / 2;
+  const cz = rect2.z + rect2.d / 2;
+  if (side === "south") return { x: cx, z: rect2.minZ };
+  if (side === "north") return { x: cx, z: rect2.maxZ };
+  if (side === "east") return { x: rect2.maxX, z: cz };
+  return { x: rect2.minX, z: cz };
+}
+function rampModel(basement, plan) {
+  const b = normalizeBasement(basement);
+  const rect2 = basementRect(b);
+  const levels = basementLevels(b, plan);
+  const side = b.ramp;
+  const sideLen = side === "north" || side === "south" ? rect2.w : rect2.d;
+  const width = roundMm2(Math.min(b.rampWidth, Math.max(0.6, sideLen - 0.4)));
+  const outward = OUTWARD[side];
+  const door = sidePoint(rect2, side);
+  const g0 = groundHeight(door.x, door.z, plan);
+  const g1 = groundHeight(door.x + outward[0], door.z + outward[1], plan);
+  const gSlope = g1 - g0;
+  const drop = g0 - levels.floorY;
+  let length;
+  if (drop <= 0.05) length = 1.2;
+  else {
+    const denom = RAMP_SLOPE - gSlope;
+    length = denom > 0.02 ? drop / denom : drop / RAMP_SLOPE;
+  }
+  length = roundMm2(Math.min(40, Math.max(0.6, length)));
+  const along2 = side === "north" || side === "south" ? [1, 0] : [0, 1];
+  const half = width / 2;
+  const x0 = door.x - along2[0] * half;
+  const z0 = door.z - along2[1] * half;
+  const x1 = door.x + along2[0] * half;
+  const z1 = door.z + along2[1] * half;
+  const ox = outward[0] * length;
+  const oz = outward[1] * length;
+  const doorH = roundMm2(Math.min(GARAGE_DOOR_H, Math.max(1.2, b.height - 0.2)));
+  return {
+    side,
+    width,
+    length,
+    slope: RAMP_SLOPE,
+    drop: roundMm2(Math.max(0, drop)),
+    doorH,
+    floorY: levels.floorY,
+    ceilingY: levels.ceilingY,
+    door: [
+      [roundMm2(x0), roundMm2(z0)],
+      [roundMm2(x1), roundMm2(z1)]
+    ],
+    polygon: [
+      [roundMm2(x0), roundMm2(z0)],
+      [roundMm2(x1), roundMm2(z1)],
+      [roundMm2(x1 + ox), roundMm2(z1 + oz)],
+      [roundMm2(x0 + ox), roundMm2(z0 + oz)]
+    ]
+  };
+}
+function totalRise(basement, plan) {
+  const b = normalizeBasement(basement);
+  const levels = basementLevels(b, plan);
+  return roundMm2(Math.max(b.height, -levels.floorY));
+}
+function stairFlight(basement, plan) {
+  const b = normalizeBasement(basement);
+  const total = totalRise(b, plan);
+  const count = Math.max(2, Math.ceil(total / STAIR_RISE_MAX - 1e-9));
+  const rise = total / count;
+  const run = roundMm2((count - 1) * STAIR_GOING);
+  return {
+    x: roundMm2(b.x + b.stairX),
+    z: roundMm2(b.z + b.stairZ),
+    rot: b.stairRot,
+    width: b.stairWidth,
+    rise,
+    going: STAIR_GOING,
+    count,
+    run,
+    total
+  };
+}
+function placeStair(basement, plan) {
+  const b = normalizeBasement(basement);
+  const flight = stairFlight({ ...b, stairX: 0, stairZ: 0 }, plan);
+  const house = houseBox(plan?.walls);
+  const margin = 0.35;
+  const width = b.stairWidth;
+  const across = b.ramp === "east" || b.ramp === "west";
+  const stairRot = across ? Math.PI / 2 : 0;
+  let worldX = b.x + margin;
+  let worldZ = b.z + margin;
+  if (house) {
+    if (stairRot === 0) {
+      worldX = house.minX + 0.45;
+      worldZ = b.ramp === "north" ? house.minZ + margin + width / 2 : house.maxZ - margin - width / 2;
+    } else {
+      worldZ = house.minZ + 0.45;
+      worldX = b.ramp === "west" ? house.minX + margin + width / 2 : house.maxX - margin - width / 2;
+    }
+  } else if (b.ramp === "south") {
+    worldZ = b.z + b.d - margin - width;
+  } else if (b.ramp === "west") {
+    worldX = b.x + b.w - margin - width;
+  }
+  if (house && stairRot === 0) {
+    const minX = house.minX + 0.3;
+    const maxX = house.maxX - 0.3 - flight.run;
+    if (maxX >= minX) worldX = clamp2(worldX, minX, maxX);
+  }
+  if (house && stairRot !== 0) {
+    const minZ = house.minZ + 0.3;
+    const maxZ = house.maxZ - 0.3 - flight.run;
+    if (maxZ >= minZ) worldZ = clamp2(worldZ, minZ, maxZ);
+  }
+  if (stairRot === 0 && worldX + flight.run > b.x + b.w - 0.05) {
+    worldX = b.x + b.w - flight.run - 0.05;
+  }
+  if (stairRot !== 0 && worldZ + flight.run > b.z + b.d - 0.05) {
+    worldZ = b.z + b.d - flight.run - 0.05;
+  }
+  return normalizeBasement({
+    ...b,
+    stairX: clamp2(worldX - b.x, 0, b.w),
+    stairZ: clamp2(worldZ - b.z, 0, b.d),
+    stairRot
+  });
+}
+function stairCorners(stair) {
+  return stepCorners({
+    x: stair.x,
+    z: stair.z,
+    rot: stair.rot,
+    count: 1,
+    going: stair.run || STAIR_GOING,
+    width: stair.width
+  });
+}
+function rectCorners(rect2) {
+  return [
+    [rect2.minX, rect2.minZ],
+    [rect2.maxX, rect2.minZ],
+    [rect2.maxX, rect2.maxZ],
+    [rect2.minX, rect2.maxZ]
+  ];
+}
+function basementModel(plan) {
+  const raw = plan?.basement;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const spec = normalizeBasement(raw);
+  const rect2 = basementRect(spec);
+  const levels = basementLevels(spec, plan);
+  const ramp = rampModel(spec, plan);
+  const stair = stairFlight(spec, plan);
+  const bays = parkingBays(spec);
+  const yard = yardStrips(spec, plan?.walls || []);
+  return { spec, rect: rect2, levels, ramp, stair, bays, yard };
+}
+function basementPoints(plan) {
+  const model = basementModel(plan);
+  if (!model) return [];
+  return [...rectCorners(model.rect), ...model.ramp.polygon, ...stairCorners(model.stair)];
+}
+function basementCuts(plan) {
+  const model = basementModel(plan);
+  if (!model) return [];
+  return [rectCorners(model.rect), model.ramp.polygon];
+}
+function meanWallHeight(rect2, floorY, plan) {
+  const pts = rectCorners(rect2);
+  let sum = 0;
+  for (const p of pts) sum += Math.max(0, groundHeight(p[0], p[1], plan) - floorY);
+  return sum / pts.length;
+}
+function basementQuantities(plan) {
+  const model = basementModel(plan);
+  if (!model) return null;
+  const floorM2 = model.rect.w * model.rect.d;
+  const peri = 2 * (model.rect.w + model.rect.d);
+  const doorM2 = model.ramp.width * model.ramp.doorH;
+  const wallH = meanWallHeight(model.rect, model.levels.floorY, plan);
+  const wallM2 = Math.max(0, peri * wallH - doorM2);
+  const rampM2 = model.ramp.width * model.ramp.length * Math.hypot(1, model.ramp.slope);
+  const yardM2 = model.yard.reduce((sum, strip) => sum + strip.w * strip.d, 0);
+  const stairM2 = model.stair.width * model.stair.run;
+  const q = (n) => roundMm2(n);
+  return {
+    floorM2: q(floorM2),
+    slabM3: q(floorM2 * SLAB_THICK),
+    wallM2: q(wallM2),
+    rampM2: q(rampM2),
+    yardM2: q(yardM2),
+    stairM2: q(stairM2),
+    doorM2: q(doorM2),
+    bays: model.bays.length,
+    height: model.spec.height
+  };
+}
+function basementOrderLines(q) {
+  if (!q) return [];
+  return [
+    `Basement floor ${formatNum(q.floorM2)} m2`,
+    `Basement slab ${formatNum(q.slabM3)} m3`,
+    `Basement walls ${formatNum(q.wallM2)} m2`,
+    `Basement ramp ${formatNum(q.rampM2)} m2`,
+    `Yard extension ${formatNum(q.yardM2)} m2`,
+    `Stair opening ${formatNum(q.stairM2)} m2`,
+    `Parking bays ${q.bays}`,
+    "Basement areas are net."
+  ];
+}
+var BASEMENT_EXTENDS, BASEMENT_RAMPS, BAY_W, BAY_D, BAY_INSET, DEFAULT_HEIGHT, SLAB_THICK, SOIL_COVER, SOFFIT, RAMP_SLOPE, GARAGE_DOOR_H, STAIR_WIDTH, STAIR_GOING, STAIR_RISE_MAX, SIZE_MIN, SIZE_MAX, HEIGHT_MIN, HEIGHT_MAX, RAMP_W_MIN, RAMP_W_MAX, BAYS_MAX, STAIR_W_MIN, STAIR_W_MAX, OFFSET_LIMIT, OUTWARD;
+var init_basement = __esm({
+  "js/basement.js"() {
+    init_elements();
+    init_geom();
+    init_power();
+    init_site();
+    BASEMENT_EXTENDS = ["none", "north", "south", "east", "west"];
+    BASEMENT_RAMPS = ["north", "south", "east", "west"];
+    BAY_W = 2.4;
+    BAY_D = 5.4;
+    BAY_INSET = 0.3;
+    DEFAULT_HEIGHT = 2.4;
+    SLAB_THICK = 0.15;
+    SOIL_COVER = 0.3;
+    SOFFIT = 0.2;
+    RAMP_SLOPE = 0.2;
+    GARAGE_DOOR_H = 2.1;
+    STAIR_WIDTH = 0.9;
+    STAIR_GOING = 0.25;
+    STAIR_RISE_MAX = 0.19;
+    SIZE_MIN = 1;
+    SIZE_MAX = 40;
+    HEIGHT_MIN = 2;
+    HEIGHT_MAX = 4;
+    RAMP_W_MIN = 2.4;
+    RAMP_W_MAX = 6;
+    BAYS_MAX = 8;
+    STAIR_W_MIN = 0.7;
+    STAIR_W_MAX = 1.5;
+    OFFSET_LIMIT = 500;
+    OUTWARD = {
+      north: [0, 1],
+      south: [0, -1],
+      east: [1, 0],
+      west: [-1, 0]
+    };
+  }
+});
+
 // js/electrical.js
 function cableType(cable) {
   return CABLE_TYPES.includes(cable?.type) ? cable.type : "power";
@@ -2745,111 +3480,6 @@ var init_plumbing = __esm({
       hwu: "Hot-water units",
       tank: "Tanks"
     };
-  }
-});
-
-// js/elements.js
-function normalizeDeck(d) {
-  const x = d.w < 0 ? d.x + d.w : d.x;
-  const z = d.d < 0 ? d.z + d.d : d.z;
-  return { ...d, x, z, w: Math.abs(d.w), d: Math.abs(d.d) };
-}
-function deckCorners(d) {
-  const r = normalizeDeck(d);
-  return [
-    [r.x, r.z],
-    [r.x + r.w, r.z],
-    [r.x + r.w, r.z + r.d],
-    [r.x, r.z + r.d]
-  ];
-}
-function pointInDeck(p, d) {
-  const r = normalizeDeck(d);
-  return p[0] >= r.x - 1e-6 && p[0] <= r.x + r.w + 1e-6 && p[1] >= r.z - 1e-6 && p[1] <= r.z + r.d + 1e-6;
-}
-function stepCorners(step) {
-  const ang = step.rot || 0;
-  const c = Math.cos(ang);
-  const s = Math.sin(ang);
-  const len = (step.count || 1) * (step.going || 0.28);
-  const hw = (step.width || 1.2) / 2;
-  const px2 = -s;
-  const pz2 = c;
-  const x = step.x;
-  const z = step.z;
-  return [
-    [x + px2 * hw, z + pz2 * hw],
-    [x - px2 * hw, z - pz2 * hw],
-    [x + c * len - px2 * hw, z + s * len - pz2 * hw],
-    [x + c * len + px2 * hw, z + s * len + pz2 * hw]
-  ];
-}
-function pointInStep(p, step) {
-  const pts = stepCorners(step);
-  let inside = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const xi = pts[i][0];
-    const zi = pts[i][1];
-    const xj = pts[j][0];
-    const zj = pts[j][1];
-    const hit = zi > p[1] !== zj > p[1] && p[0] < (xj - xi) * (p[1] - zi) / (zj - zi + 1e-12) + xi;
-    if (hit) inside = !inside;
-  }
-  return inside;
-}
-function gridAxis(a, b, spacing) {
-  const start = Math.min(a, b);
-  const end = Math.max(a, b);
-  const out = [round3(start)];
-  let x = start;
-  while (x + spacing < end - 1e-6) {
-    x += spacing;
-    out.push(round3(x));
-  }
-  if (Math.abs(out[out.length - 1] - end) > 1e-3) out.push(round3(end));
-  return out;
-}
-function round3(n) {
-  return Math.round(n * 1e3) / 1e3;
-}
-function stumpGrid(box, opts = {}) {
-  if (!box) return [];
-  const spacing = opts.spacing || STUMP_SPACING;
-  const size = opts.size || STUMP_SIZE;
-  const height = opts.height || STUMP_HEIGHT;
-  const xs = gridAxis(box.minX, box.maxX, spacing);
-  const zs = gridAxis(box.minZ, box.maxZ, spacing);
-  const out = [];
-  for (const z of zs) {
-    for (const x of xs) {
-      out.push({ id: uid("stump"), x, z, size, height });
-    }
-  }
-  return out;
-}
-function elementPoints(state) {
-  const pts = [];
-  for (const d of state.decks || []) pts.push(...deckCorners(d));
-  for (const s of state.steps || []) pts.push(...stepCorners(s));
-  for (const s of state.stumps || []) pts.push([s.x, s.z]);
-  for (const e of state.equipment || []) pts.push(...equipmentCorners(e));
-  for (const f of state.fittings || []) pts.push([f.x, f.z]);
-  for (const c of state.cables || []) {
-    if (c.a) pts.push(c.a);
-    if (c.b) pts.push(c.b);
-  }
-  for (const f of state.fixtures || []) pts.push([f.x, f.z]);
-  for (const p of state.pipes || []) {
-    if (p.a) pts.push(p.a);
-    if (p.b) pts.push(p.b);
-  }
-  return pts;
-}
-var init_elements = __esm({
-  "js/elements.js"() {
-    init_constants();
-    init_geom();
-    init_power();
   }
 });
 
@@ -3577,10 +4207,10 @@ function finite2(v, fallback) {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
-function clamp2(n, lo, hi) {
+function clamp3(n, lo, hi) {
   return Math.min(hi, Math.max(lo, n));
 }
-function roundMm(n) {
+function roundMm3(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function defaultRoof() {
@@ -3599,11 +4229,11 @@ function normalizeRoof(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return d;
   return {
     shape: raw.shape === "gable" ? "gable" : "skillion",
-    pitch: clamp2(finite2(raw.pitch, d.pitch), 0, 60),
-    eave: clamp2(finite2(raw.eave, d.eave), 0, 2),
-    gable: clamp2(finite2(raw.gable, d.gable), 0, 2),
+    pitch: clamp3(finite2(raw.pitch, d.pitch), 0, 60),
+    eave: clamp3(finite2(raw.eave, d.eave), 0, 2),
+    gable: clamp3(finite2(raw.gable, d.gable), 0, 2),
     high: ROOF_HIGHS.includes(raw.high) ? raw.high : d.high,
-    rainfall: clamp2(finite2(raw.rainfall, d.rainfall), 0, 1e4),
+    rainfall: clamp3(finite2(raw.rainfall, d.rainfall), 0, 1e4),
     fillWalls: raw.fillWalls === false ? false : true
   };
 }
@@ -3642,15 +4272,15 @@ function roofModel(walls, roof) {
   const slopeAxis = spec.shape === "gable" ? box.w >= box.h ? "z" : "x" : spec.high === "east" || spec.high === "west" ? "x" : "z";
   const span = slopeAxis === "z" ? box.h : box.w;
   const cross = slopeAxis === "z" ? box.w : box.h;
-  const along2 = roundMm(cross + 2 * spec.gable);
-  const run = roundMm(span + 2 * spec.eave);
+  const along2 = roundMm3(cross + 2 * spec.gable);
+  const run = roundMm3(span + 2 * spec.eave);
   const pitchRad = spec.pitch * Math.PI / 180;
   const cos = Math.cos(pitchRad) || 1;
   const tan = Math.tan(pitchRad);
   const fillRaw = spec.fillWalls === false || !(tan > 0) ? 0 : spec.shape === "gable" ? 0.5 * span * span * tan : cross * span * tan + span * span * tan;
-  const fillWallArea = roundMm(fillRaw);
-  const slope = roundMm(run / cos);
-  const area2 = roundMm(slope * along2);
+  const fillWallArea = roundMm3(fillRaw);
+  const slope = roundMm3(run / cos);
+  const area2 = roundMm3(slope * along2);
   const eavePad = slopeAxis === "z" ? spec.eave : spec.gable;
   const vergePad = slopeAxis === "z" ? spec.gable : spec.eave;
   const minX = box.minX - vergePad;
@@ -3667,9 +4297,9 @@ function roofModel(walls, roof) {
   let quads;
   let ridge = null;
   if (spec.shape === "gable") {
-    const halfRun = roundMm(span / 2 + spec.eave);
-    const halfSlope = roundMm(halfRun / cos);
-    const halfArea = roundMm(halfSlope * along2);
+    const halfRun = roundMm3(span / 2 + spec.eave);
+    const halfSlope = roundMm3(halfRun / cos);
+    const halfArea = roundMm3(halfSlope * along2);
     if (slopeAxis === "z") {
       const midZ = (box.minZ + box.maxZ) / 2;
       planes = [
@@ -3729,7 +4359,7 @@ function roofModel(walls, roof) {
   const sheetCount2 = (along2 > 1e-6 ? Math.ceil(along2 / COVER_WIDTH - 1e-9) : 0) * planes.length;
   const gutters = planes.map((plane) => ({ face: plane.face, length: plane.along }));
   const gutterLength = gutters.reduce((sum, gutter) => sum + gutter.length, 0);
-  const catchment = roundMm(along2 * run);
+  const catchment = roundMm3(along2 * run);
   const heightSpec = { shape: spec.shape, slopeAxis, high: spec.high, box, tan };
   return {
     shape: spec.shape,
@@ -3847,7 +4477,7 @@ function normalizeWastage(value) {
   if (!Number.isFinite(n)) return DEFAULT_WASTAGE;
   return Math.min(1, Math.max(0, n));
 }
-function roundMm2(n) {
+function roundMm4(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function orderCount(count, wastage) {
@@ -3860,11 +4490,11 @@ function sheetCount(area2, wastage) {
 }
 function splitToStock(length) {
   const parts = [];
-  let left = roundMm2(length);
+  let left = roundMm4(length);
   if (!(left > 0)) return parts;
   while (left > MAX_STOCK + 1e-9) {
     parts.push(MAX_STOCK);
-    left = roundMm2(left - MAX_STOCK);
+    left = roundMm4(left - MAX_STOCK);
   }
   if (left > 1e-6) parts.push(left);
   return parts;
@@ -3929,10 +4559,10 @@ function platePieces(length, doors) {
   const pieces = [];
   let cursor = 0;
   for (const gap of merged) {
-    if (gap.a - cursor > 1e-4) pieces.push(roundMm2(gap.a - cursor));
+    if (gap.a - cursor > 1e-4) pieces.push(roundMm4(gap.a - cursor));
     cursor = gap.b;
   }
-  if (length - cursor > 1e-4) pieces.push(roundMm2(length - cursor));
+  if (length - cursor > 1e-4) pieces.push(roundMm4(length - cursor));
   return pieces;
 }
 function memberCuts(kind, length, count, wastage) {
@@ -4099,7 +4729,8 @@ function takeoff(plan, opts = {}) {
     roof: roofed.section,
     electrical: electricalOrderLines(plan),
     plumbing: plumbingOrderLines(plan),
-    footings: footingSchedule(plan)
+    footings: footingSchedule(plan),
+    basement: basementQuantities(plan)
   };
 }
 function footingSheetLines(footings) {
@@ -4119,7 +4750,8 @@ function cutLabel(cut) {
 }
 function materialsSheetLines(plan) {
   const walls = plan?.walls || [];
-  if (!walls.some((wall) => wallLen(wall) > 1e-6)) return [];
+  const basementLines = basementOrderLines(basementQuantities(plan));
+  if (!walls.some((wall) => wallLen(wall) > 1e-6)) return basementLines;
   const r = takeoff(plan);
   const pct = r.wastage * 100;
   const lines = [
@@ -4133,7 +4765,8 @@ function materialsSheetLines(plan) {
     ...footingSheetLines(r.footings),
     "Cut list",
     ...r.cuts.map(cutLabel),
-    ...roofOrderLines(r.roof)
+    ...roofOrderLines(r.roof),
+    ...basementOrderLines(r.basement)
   ];
   lines.push(...wrapWords(MATERIALS_NOTE, 40));
   lines.push(...wrapWords(MATERIALS_LIMIT, 40));
@@ -4144,6 +4777,7 @@ function materialsSheetLines(plan) {
 var STUD_SPACING, SHEET_W, SHEET_H, STOCK_LENGTHS, DEFAULT_WASTAGE, MATERIALS_NOTE, MATERIALS_LIMIT, SHEET_AREA, MAX_STOCK;
 var init_materials = __esm({
   "js/materials.js"() {
+    init_basement();
     init_constants();
     init_electrical();
     init_plumbing();
@@ -4162,177 +4796,8 @@ var init_materials = __esm({
   }
 });
 
-// js/site.js
-function roundMm3(n) {
-  return Math.round(n * 1e3) / 1e3;
-}
-function defaultSite() {
-  return {
-    grade: 0,
-    fall: "south",
-    clearance: DEFAULT_CLEARANCE,
-    access: "south",
-    foundation: "stumps"
-  };
-}
-function normalizeSite(raw) {
-  const d = defaultSite();
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return d;
-  let grade = Number(raw.grade);
-  if (!Number.isFinite(grade)) grade = d.grade;
-  grade = Math.min(SITE_GRADE_MAX, Math.max(0, grade));
-  grade = Math.round(grade * 10) / 10;
-  let clearance = Number(raw.clearance);
-  if (!Number.isFinite(clearance)) clearance = d.clearance;
-  clearance = Math.min(3, Math.max(0, clearance));
-  clearance = roundMm3(clearance);
-  return {
-    grade,
-    fall: SITE_FALLS.includes(raw.fall) ? raw.fall : d.fall,
-    clearance,
-    access: SITE_FALLS.includes(raw.access) ? raw.access : d.access,
-    foundation: SITE_FOUNDATIONS.includes(raw.foundation) ? raw.foundation : d.foundation
-  };
-}
-function cloneSite(raw) {
-  if (raw == null) return null;
-  return normalizeSite(raw);
-}
-function uphillSide(fall) {
-  return UPHILL[fall] || UPHILL.south;
-}
-function hasSlope(site) {
-  if (!site || typeof site !== "object") return false;
-  const grade = Number(site.grade);
-  return Number.isFinite(grade) && grade > 0;
-}
-function stumpHeightAt(x, z, site, samples) {
-  const s = normalizeSite(site);
-  const slope = Math.tan(s.grade * Math.PI / 180);
-  if (!(slope > 0)) return roundMm3(s.clearance);
-  const [fx, fz] = FALL_VECTOR[s.fall] || FALL_VECTOR.south;
-  const ux = -fx;
-  const uz = -fz;
-  const pts = samples?.length ? samples : [[x, z]];
-  let extreme = -Infinity;
-  for (const p of pts) extreme = Math.max(extreme, p[0] * ux + p[1] * uz);
-  const drop = Math.max(0, extreme - (x * ux + z * uz)) * slope;
-  return roundMm3(s.clearance + drop);
-}
-function stampStumpHeights(stumps, site) {
-  const list = stumps || [];
-  if (!site || !list.length) return list.map((s) => ({ ...s }));
-  const samples = list.map((s) => [Number(s.x), Number(s.z)]);
-  return list.map((s) => ({
-    ...s,
-    height: stumpHeightAt(Number(s.x), Number(s.z), site, samples)
-  }));
-}
-function groundSamples(plan) {
-  const pts = [];
-  for (const s of plan?.stumps || []) {
-    const x = Number(s.x);
-    const z = Number(s.z);
-    if (Number.isFinite(x) && Number.isFinite(z)) pts.push([x, z]);
-  }
-  if (pts.length) return pts;
-  const box = bounds(plan?.walls || []);
-  if (!box) return [[0, 0]];
-  return [
-    [box.minX, box.minZ],
-    [box.maxX, box.minZ],
-    [box.maxX, box.maxZ],
-    [box.minX, box.maxZ]
-  ];
-}
-function groundHeight(x, z, plan) {
-  return -stumpHeightAt(x, z, plan?.site, groundSamples(plan));
-}
-function slopeGridY(x, z, plan) {
-  if (!hasSlope(plan?.site)) return 1e-3;
-  return groundHeight(x, z, plan) + 0.02;
-}
-function stepFlight(step, plan) {
-  const rise = Number(step?.rise) > 0 ? Number(step.rise) : STEP_RISE;
-  const going = Number(step?.going) > 0 ? Number(step.going) : STEP_GOING;
-  const raw = Number(step?.count);
-  const count = raw > 0 ? raw : STEP_COUNT;
-  if (!hasSlope(plan?.site)) return { rise, going, count };
-  const needed = treadsToGrade(step, plan);
-  const n = Math.min(MAX_TREADS, Math.max(Math.ceil(count - 1e-9), needed));
-  return { rise, going, count: n };
-}
-function treadsToGrade(step, plan) {
-  if (!hasSlope(plan?.site)) return 0;
-  const rise = Number(step?.rise) > 0 ? Number(step.rise) : STEP_RISE;
-  const going = Number(step?.going) > 0 ? Number(step.going) : STEP_GOING;
-  const x0 = Number.isFinite(Number(step?.x)) ? Number(step.x) : 0;
-  const z0 = Number.isFinite(Number(step?.z)) ? Number(step.z) : 0;
-  const ang = Number(step?.rot) || 0;
-  const runX = Math.cos(ang);
-  const runZ = Math.sin(ang);
-  if (-groundHeight(x0, z0, plan) <= 0.02) return 0;
-  for (let n = 1; n < MAX_TREADS; n++) {
-    const ground = groundHeight(x0 + runX * going * n, z0 + runZ * going * n, plan);
-    if (-rise * n <= ground + 0.02) return n;
-  }
-  return MAX_TREADS;
-}
-function skidPosts(box, clearance) {
-  const alongX = box.w >= box.h;
-  const size = 0.2;
-  const spacing = 2.4;
-  const out = [];
-  const push = (x, z) => out.push({ id: uid("stump"), x, z, size, height: clearance });
-  if (alongX) {
-    for (const z of [roundMm3(box.minZ), roundMm3(box.maxZ)]) {
-      for (const x of gridAxis(box.minX, box.maxX, spacing)) push(x, z);
-    }
-  } else {
-    for (const x of [roundMm3(box.minX), roundMm3(box.maxX)]) {
-      for (const z of gridAxis(box.minZ, box.maxZ, spacing)) push(x, z);
-    }
-  }
-  return out;
-}
-function postsForFoundation(box, site) {
-  const s = normalizeSite(site);
-  if (!box || s.foundation === "slab") return [];
-  if (s.foundation === "piers") return stumpGrid(box, { spacing: 3, size: 0.3, height: s.clearance });
-  if (s.foundation === "skids") return skidPosts(box, s.clearance);
-  return stumpGrid(box, { height: s.clearance });
-}
-var SITE_FALLS, SITE_FOUNDATIONS, SITE_GRADE_MAX, DEFAULT_CLEARANCE, FALL_VECTOR, UPHILL, STEP_RISE, STEP_GOING, STEP_COUNT, MAX_TREADS;
-var init_site = __esm({
-  "js/site.js"() {
-    init_constants();
-    init_elements();
-    init_geom();
-    SITE_FALLS = ["north", "south", "east", "west"];
-    SITE_FOUNDATIONS = ["stumps", "piers", "slab", "skids"];
-    SITE_GRADE_MAX = 25;
-    DEFAULT_CLEARANCE = STUMP_HEIGHT;
-    FALL_VECTOR = {
-      north: [0, 1],
-      south: [0, -1],
-      east: [1, 0],
-      west: [-1, 0]
-    };
-    UPHILL = {
-      north: "south",
-      south: "north",
-      east: "west",
-      west: "east"
-    };
-    STEP_RISE = 0.15;
-    STEP_GOING = 0.28;
-    STEP_COUNT = 3;
-    MAX_TREADS = 48;
-  }
-});
-
 // js/framing.js
-function roundMm4(n) {
+function roundMm5(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function stations(length, spacing) {
@@ -4341,7 +4806,7 @@ function stations(length, spacing) {
   const out = [];
   for (let i = 0; i < n; i++) {
     const d = i === n - 1 ? length : Math.min(length, i * spacing);
-    const v = roundMm4(d);
+    const v = roundMm5(d);
     if (!out.length || Math.abs(out[out.length - 1] - v) > 1e-4) out.push(v);
   }
   return out;
@@ -4367,10 +4832,10 @@ function platePieces2(length, doors) {
   const pieces = [];
   let cursor = 0;
   for (const gap of merged) {
-    if (gap.a - cursor > 1e-4) pieces.push({ start: cursor, end: gap.a, length: roundMm4(gap.a - cursor) });
+    if (gap.a - cursor > 1e-4) pieces.push({ start: cursor, end: gap.a, length: roundMm5(gap.a - cursor) });
     cursor = gap.b;
   }
-  if (length - cursor > 1e-4) pieces.push({ start: cursor, end: length, length: roundMm4(length - cursor) });
+  if (length - cursor > 1e-4) pieces.push({ start: cursor, end: length, length: roundMm5(length - cursor) });
   return pieces;
 }
 function along(wall, dist2, length) {
@@ -4379,12 +4844,12 @@ function along(wall, dist2, length) {
 }
 function jackStation(edge, span, length, grid) {
   const hit = grid.some((d2) => Math.abs(d2 - edge) < 0.02);
-  if (!hit) return roundMm4(edge);
+  if (!hit) return roundMm5(edge);
   const centre = (span.a + span.b) / 2;
   const outside = edge <= centre ? -1 : 1;
   let d = edge + outside * JACK_NUDGE;
   if (d < 0.02 || d > length - 0.02) d = edge - outside * JACK_NUDGE;
-  return roundMm4(Math.min(length, Math.max(0, d)));
+  return roundMm5(Math.min(length, Math.max(0, d)));
 }
 function bearerRuns(stumps) {
   const rows = /* @__PURE__ */ new Map();
@@ -4495,7 +4960,7 @@ function pushTopPlate(plates, a, b, y0, y1, role) {
     role,
     a: [a[0], a[1]],
     b: [b[0], b[1]],
-    length: roundMm4(length),
+    length: roundMm5(length),
     rot: Math.atan2(dz, dx),
     y0,
     y1
@@ -5077,7 +5542,7 @@ function generateUUID() {
   const uuid = _lut[d0 & 255] + _lut[d0 >> 8 & 255] + _lut[d0 >> 16 & 255] + _lut[d0 >> 24 & 255] + "-" + _lut[d1 & 255] + _lut[d1 >> 8 & 255] + "-" + _lut[d1 >> 16 & 15 | 64] + _lut[d1 >> 24 & 255] + "-" + _lut[d2 & 63 | 128] + _lut[d2 >> 8 & 255] + "-" + _lut[d2 >> 16 & 255] + _lut[d2 >> 24 & 255] + _lut[d3 & 255] + _lut[d3 >> 8 & 255] + _lut[d3 >> 16 & 255] + _lut[d3 >> 24 & 255];
   return uuid.toLowerCase();
 }
-function clamp3(value, min, max) {
+function clamp4(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 function euclideanModulo(n, m) {
@@ -5398,7 +5863,7 @@ function _generateTables() {
 }
 function toHalfFloat(val) {
   if (Math.abs(val) > 65504) console.warn("THREE.DataUtils.toHalfFloat(): Value out of range.");
-  val = clamp3(val, -65504, 65504);
+  val = clamp4(val, -65504, 65504);
   _tables.floatView[0] = val;
   const f = _tables.uint32View[0];
   const e = f >> 23 & 511;
@@ -13361,7 +13826,7 @@ var init_three_module = __esm({
       DEG2RAD,
       RAD2DEG,
       generateUUID,
-      clamp: clamp3,
+      clamp: clamp4,
       euclideanModulo,
       mapLinear,
       inverseLerp,
@@ -13585,7 +14050,7 @@ var init_three_module = __esm({
         const denominator = Math.sqrt(this.lengthSq() * v.lengthSq());
         if (denominator === 0) return Math.PI / 2;
         const theta = this.dot(v) / denominator;
-        return Math.acos(clamp3(theta, -1, 1));
+        return Math.acos(clamp4(theta, -1, 1));
       }
       distanceTo(v) {
         return Math.sqrt(this.distanceToSquared(v));
@@ -15120,7 +15585,7 @@ var init_three_module = __esm({
         return this.normalize();
       }
       angleTo(q) {
-        return 2 * Math.acos(Math.abs(clamp3(this.dot(q), -1, 1)));
+        return 2 * Math.acos(Math.abs(clamp4(this.dot(q), -1, 1)));
       }
       rotateTowards(q, step) {
         const angle2 = this.angleTo(q);
@@ -15589,7 +16054,7 @@ var init_three_module = __esm({
         const denominator = Math.sqrt(this.lengthSq() * v.lengthSq());
         if (denominator === 0) return Math.PI / 2;
         const theta = this.dot(v) / denominator;
-        return Math.acos(clamp3(theta, -1, 1));
+        return Math.acos(clamp4(theta, -1, 1));
       }
       distanceTo(v) {
         return Math.sqrt(this.distanceToSquared(v));
@@ -17182,7 +17647,7 @@ var init_three_module = __esm({
         const m31 = te[2], m32 = te[6], m33 = te[10];
         switch (order) {
           case "XYZ":
-            this._y = Math.asin(clamp3(m13, -1, 1));
+            this._y = Math.asin(clamp4(m13, -1, 1));
             if (Math.abs(m13) < 0.9999999) {
               this._x = Math.atan2(-m23, m33);
               this._z = Math.atan2(-m12, m11);
@@ -17192,7 +17657,7 @@ var init_three_module = __esm({
             }
             break;
           case "YXZ":
-            this._x = Math.asin(-clamp3(m23, -1, 1));
+            this._x = Math.asin(-clamp4(m23, -1, 1));
             if (Math.abs(m23) < 0.9999999) {
               this._y = Math.atan2(m13, m33);
               this._z = Math.atan2(m21, m22);
@@ -17202,7 +17667,7 @@ var init_three_module = __esm({
             }
             break;
           case "ZXY":
-            this._x = Math.asin(clamp3(m32, -1, 1));
+            this._x = Math.asin(clamp4(m32, -1, 1));
             if (Math.abs(m32) < 0.9999999) {
               this._y = Math.atan2(-m31, m33);
               this._z = Math.atan2(-m12, m22);
@@ -17212,7 +17677,7 @@ var init_three_module = __esm({
             }
             break;
           case "ZYX":
-            this._y = Math.asin(-clamp3(m31, -1, 1));
+            this._y = Math.asin(-clamp4(m31, -1, 1));
             if (Math.abs(m31) < 0.9999999) {
               this._x = Math.atan2(m32, m33);
               this._z = Math.atan2(m21, m11);
@@ -17222,7 +17687,7 @@ var init_three_module = __esm({
             }
             break;
           case "YZX":
-            this._z = Math.asin(clamp3(m21, -1, 1));
+            this._z = Math.asin(clamp4(m21, -1, 1));
             if (Math.abs(m21) < 0.9999999) {
               this._x = Math.atan2(-m23, m22);
               this._y = Math.atan2(-m31, m11);
@@ -17232,7 +17697,7 @@ var init_three_module = __esm({
             }
             break;
           case "XZY":
-            this._z = Math.asin(-clamp3(m12, -1, 1));
+            this._z = Math.asin(-clamp4(m12, -1, 1));
             if (Math.abs(m12) < 0.9999999) {
               this._x = Math.atan2(m32, m22);
               this._y = Math.atan2(m13, m11);
@@ -18268,8 +18733,8 @@ var init_three_module = __esm({
       }
       setHSL(h, s, l, colorSpace = ColorManagement.workingColorSpace) {
         h = euclideanModulo(h, 1);
-        s = clamp3(s, 0, 1);
-        l = clamp3(l, 0, 1);
+        s = clamp4(s, 0, 1);
+        l = clamp4(l, 0, 1);
         if (s === 0) {
           this.r = this.g = this.b = l;
         } else {
@@ -18391,7 +18856,7 @@ var init_three_module = __esm({
       }
       getHex(colorSpace = SRGBColorSpace) {
         ColorManagement.fromWorkingColorSpace(_color.copy(this), colorSpace);
-        return Math.round(clamp3(_color.r * 255, 0, 255)) * 65536 + Math.round(clamp3(_color.g * 255, 0, 255)) * 256 + Math.round(clamp3(_color.b * 255, 0, 255));
+        return Math.round(clamp4(_color.r * 255, 0, 255)) * 65536 + Math.round(clamp4(_color.g * 255, 0, 255)) * 256 + Math.round(clamp4(_color.b * 255, 0, 255));
       }
       getHexString(colorSpace = SRGBColorSpace) {
         return ("000000" + this.getHex(colorSpace).toString(16)).slice(-6);
@@ -26785,13 +27250,13 @@ void main() {
           vec.crossVectors(tangents[i - 1], tangents[i]);
           if (vec.length() > Number.EPSILON) {
             vec.normalize();
-            const theta = Math.acos(clamp3(tangents[i - 1].dot(tangents[i]), -1, 1));
+            const theta = Math.acos(clamp4(tangents[i - 1].dot(tangents[i]), -1, 1));
             normals[i].applyMatrix4(mat.makeRotationAxis(vec, theta));
           }
           binormals[i].crossVectors(tangents[i], normals[i]);
         }
         if (closed === true) {
-          let theta = Math.acos(clamp3(normals[0].dot(normals[segments]), -1, 1));
+          let theta = Math.acos(clamp4(normals[0].dot(normals[segments]), -1, 1));
           theta /= segments;
           if (tangents[0].dot(vec.crossVectors(normals[0], normals[segments])) > 0) {
             theta = -theta;
@@ -27600,7 +28065,7 @@ void main() {
           phiLength
         };
         segments = Math.floor(segments);
-        phiLength = clamp3(phiLength, 0, Math.PI * 2);
+        phiLength = clamp4(phiLength, 0, Math.PI * 2);
         const indices = [];
         const vertices = [];
         const uvs = [];
@@ -29694,7 +30159,7 @@ void main() {
         this.ior = 1.5;
         Object.defineProperty(this, "reflectivity", {
           get: function() {
-            return clamp3(2.5 * (this.ior - 1) / (this.ior + 1), 0, 1);
+            return clamp4(2.5 * (this.ior - 1) / (this.ior + 1), 0, 1);
           },
           set: function(reflectivity) {
             this.ior = (1 + 0.4 * reflectivity) / (1 - 0.4 * reflectivity);
@@ -35052,7 +35517,7 @@ void main() {
           this.phi = 0;
         } else {
           this.theta = Math.atan2(x, z);
-          this.phi = Math.acos(clamp3(y / this.radius, -1, 1));
+          this.phi = Math.acos(clamp4(y / this.radius, -1, 1));
         }
         return this;
       }
@@ -35271,7 +35736,7 @@ void main() {
         const startEnd_startP = _startEnd.dot(_startP);
         let t = startEnd_startP / startEnd2;
         if (clampToLine) {
-          t = clamp3(t, 0, 1);
+          t = clamp4(t, 0, 1);
         }
         return t;
       }
@@ -36380,6 +36845,13 @@ function buildHouse(plan, selectedRoomId = null) {
       else shape.lineTo(p[0], p[1]);
     });
     shape.closePath();
+    const shaft = stairShaft(room2);
+    if (shaft) {
+      const hole = new Path();
+      shaft.forEach((p, i) => i === 0 ? hole.moveTo(p[0], p[1]) : hole.lineTo(p[0], p[1]));
+      hole.closePath();
+      shape.holes.push(hole);
+    }
     const geo = new ShapeGeometry(shape);
     geo.rotateX(-Math.PI / 2);
     const mesh = new Mesh(geo, selected ? floorSel : floorMat);
@@ -36710,9 +37182,152 @@ function buildHouse(plan, selectedRoomId = null) {
       }
     }
   }
+  function ringArea(pts) {
+    let area2 = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const q = pts[(i + 1) % pts.length];
+      area2 += p[0] * q[1] - q[0] * p[1];
+    }
+    return area2;
+  }
+  function stairShaft(room2) {
+    const model = basementModel(plan);
+    if (!model) return null;
+    let pts = stairCorners(model.stair);
+    if (!pts.every((p) => pointInPoly(p, room2.points))) return null;
+    if (ringArea(room2.points) * ringArea(pts) > 0) pts = [...pts].reverse();
+    return pts;
+  }
+  function addBasement() {
+    const model = basementModel(plan);
+    if (!model) return;
+    const { rect: rect2, levels, ramp, stair, bays } = model;
+    const floorY = levels.floorY;
+    const slab = new Mesh(new BoxGeometry(rect2.w, 0.15, rect2.d), basementFloorMat);
+    slab.name = "basement";
+    slab.position.set(rect2.x + rect2.w / 2, floorY - 0.075, rect2.z + rect2.d / 2);
+    slab.receiveShadow = true;
+    slab.castShadow = true;
+    house.add(slab);
+    const yAt = (x, z) => Math.max(floorY + 0.08, groundHeight(x, z, plan));
+    const addRun2 = (x0, z0, x1, z1) => {
+      if (Math.hypot(x1 - x0, z1 - z0) < 0.05) return;
+      addPoly(
+        [
+          [x0, floorY, z0],
+          [x1, floorY, z1],
+          [x1, yAt(x1, z1), z1],
+          [x0, yAt(x0, z0), z0]
+        ],
+        retainMat,
+        "basement"
+      );
+    };
+    const door = ramp.door;
+    const edge = {
+      south: [rect2.minX, rect2.minZ, rect2.maxX, rect2.minZ],
+      north: [rect2.minX, rect2.maxZ, rect2.maxX, rect2.maxZ],
+      east: [rect2.maxX, rect2.minZ, rect2.maxX, rect2.maxZ],
+      west: [rect2.minX, rect2.minZ, rect2.minX, rect2.maxZ]
+    }[ramp.side];
+    const [ax, az, bx, bz] = edge;
+    const horizontal = ramp.side === "north" || ramp.side === "south";
+    const door0 = horizontal ? door[0][0] : door[0][1];
+    const door1 = horizontal ? door[1][0] : door[1][1];
+    const span0 = horizontal ? ax : az;
+    const span1 = horizontal ? bx : bz;
+    const lo = Math.min(door0, door1);
+    const hi = Math.max(door0, door1);
+    const at = (t) => horizontal ? [t, az] : [ax, t];
+    const cut = (t0, t1) => {
+      if (t1 - t0 < 0.05) return;
+      const p = at(t0);
+      const q = at(t1);
+      addRun2(p[0], p[1], q[0], q[1]);
+    };
+    cut(Math.min(span0, span1), lo);
+    cut(hi, Math.max(span0, span1));
+    const head = floorY + ramp.doorH;
+    const gA = groundHeight(door[0][0], door[0][1], plan);
+    const gB = groundHeight(door[1][0], door[1][1], plan);
+    if (gA > head + 0.05 || gB > head + 0.05) {
+      addPoly(
+        [
+          [door[0][0], head, door[0][1]],
+          [door[1][0], head, door[1][1]],
+          [door[1][0], Math.max(head, gB), door[1][1]],
+          [door[0][0], Math.max(head, gA), door[0][1]]
+        ],
+        retainMat,
+        "basement"
+      );
+    }
+    const wide = Math.hypot(door[1][0] - door[0][0], door[1][1] - door[0][1]);
+    const leaf = new Mesh(new BoxGeometry(Math.max(0.2, wide), ramp.doorH, 0.06), doorMat);
+    leaf.name = "basement-door";
+    leaf.position.set((door[0][0] + door[1][0]) / 2, floorY + ramp.doorH / 2, (door[0][1] + door[1][1]) / 2);
+    leaf.rotation.y = -Math.atan2(door[1][1] - door[0][1], door[1][0] - door[0][0]);
+    leaf.castShadow = true;
+    house.add(leaf);
+    const poly = ramp.polygon;
+    const groundAt = (p) => groundHeight(p[0], p[1], plan);
+    addPoly(
+      [
+        [poly[0][0], floorY, poly[0][1]],
+        [poly[1][0], floorY, poly[1][1]],
+        [poly[2][0], groundAt(poly[2]), poly[2][1]],
+        [poly[3][0], groundAt(poly[3]), poly[3][1]]
+      ],
+      rampMat,
+      "basement-ramp"
+    );
+    const kerb = (i, j) => {
+      const a = poly[i];
+      const b = poly[j];
+      const ga = groundAt(a);
+      const gb = groundAt(b);
+      const bottomA = i < 2 ? floorY : ga;
+      const bottomB = j < 2 ? floorY : gb;
+      addPoly(
+        [
+          [a[0], bottomA, a[1]],
+          [b[0], bottomB, b[1]],
+          [b[0], Math.max(bottomB, gb), b[1]],
+          [a[0], Math.max(bottomA, ga), a[1]]
+        ],
+        retainMat,
+        "basement-ramp"
+      );
+    };
+    kerb(0, 3);
+    kerb(1, 2);
+    for (const bay of bays) {
+      const pad = new Mesh(new BoxGeometry(Math.max(0.2, bay.w - 0.08), 0.02, Math.max(0.2, bay.d - 0.08)), bayMat);
+      pad.name = "basement-bay";
+      pad.position.set(bay.x + bay.w / 2, floorY + 0.02, bay.z + bay.d / 2);
+      pad.receiveShadow = true;
+      house.add(pad);
+    }
+    const flight = new Group();
+    flight.name = "basement-stair";
+    flight.position.set(stair.x, 0, stair.z);
+    flight.rotation.y = -(stair.rot || 0);
+    for (let i = 0; i < stair.count; i++) {
+      const tread = new Mesh(
+        new BoxGeometry(Math.max(0.05, stair.going - 0.01), Math.max(0.04, stair.rise - 0.01), stair.width),
+        stepMat
+      );
+      tread.position.set(stair.going * (i + 0.5), floorY + stair.rise * (i + 0.5), 0);
+      tread.castShadow = true;
+      flight.add(tread);
+    }
+    house.add(flight);
+  }
   const stumps = plan.stumps || [];
   const drop = stumpDrop(plan);
   const reveal = plan.showElectrical === true && ((plan.fittings || []).length > 0 || (plan.cables || []).length > 0) || plan.showPlumbing === true && ((plan.fixtures || []).length > 0 || (plan.pipes || []).length > 0);
+  addBasement();
   if (stumps.length) addStumps(stumps);
   for (const deck of plan.decks || []) addDeck(deck, drop);
   if (!plan.framing) addRoof(plan, reveal);
@@ -36739,15 +37354,17 @@ function buildHouse(plan, selectedRoomId = null) {
   addServices(plan);
   return house;
 }
-var wallMat, wallReveal, wallSel, floorMat, floorSel, frameMat, doorMat, roofMat, roofGlass, serviceMats, FITTING_3D, FIXTURE_3D, timber, studMat, rafterMat, stumpMat, bearerMat, stepMat;
+var wallMat, wallReveal, wallSel, floorMat, floorSel, frameMat, doorMat, roofMat, roofGlass, serviceMats, FITTING_3D, FIXTURE_3D, timber, studMat, rafterMat, stumpMat, bearerMat, stepMat, basementFloorMat, retainMat, rampMat, bayMat;
 var init_house3d = __esm({
   "js/house3d.js"() {
     init_three_module();
+    init_basement();
     init_constants();
     init_elements();
     init_furniture();
     init_framing();
     init_electrical();
+    init_geom();
     init_plumbing();
     init_power();
     init_roof();
@@ -36798,6 +37415,10 @@ var init_house3d = __esm({
     stumpMat = new MeshLambertMaterial({ color: 7033668 });
     bearerMat = new MeshLambertMaterial({ color: 6047286 });
     stepMat = new MeshLambertMaterial({ color: 14273462 });
+    basementFloorMat = new MeshLambertMaterial({ color: 12761254 });
+    retainMat = new MeshLambertMaterial({ color: 14143942, side: DoubleSide });
+    rampMat = new MeshLambertMaterial({ color: 9274484, side: DoubleSide });
+    bayMat = new MeshLambertMaterial({ color: 8362636 });
   }
 });
 
@@ -36806,7 +37427,7 @@ function finite3(v, fallback) {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
-function clamp4(n, lo, hi) {
+function clamp5(n, lo, hi) {
   return Math.min(hi, Math.max(lo, n));
 }
 function wrap360(deg) {
@@ -36846,9 +37467,9 @@ function normalizeSun(raw) {
   return {
     date: sunDateOk(raw.date) ? String(raw.date).trim() : d.date,
     time: canonicalTime(raw.time) || d.time,
-    lat: clamp4(finite3(raw.lat, d.lat), -90, 90),
-    lon: clamp4(finite3(raw.lon, d.lon), -180, 180),
-    tz: clamp4(finite3(raw.tz, d.tz), -12, 14)
+    lat: clamp5(finite3(raw.lat, d.lat), -90, 90),
+    lon: clamp5(finite3(raw.lon, d.lon), -180, 180),
+    tz: clamp5(finite3(raw.tz, d.tz), -12, 14)
   };
 }
 function cloneSun(raw) {
@@ -37885,6 +38506,7 @@ function createView3D(canvas) {
   const house = new Group();
   scene.add(house);
   let slopeGround = null;
+  let cutGround = null;
   const raycaster = new Raycaster();
   const pointer = new Vector2();
   let onRoomClick = null;
@@ -37951,43 +38573,145 @@ function createView3D(canvas) {
     mk(min, 1841431, sloped ? 0.2 : 0.05);
     mk(maj, 1841431, sloped ? 0.45 : 0.12);
   }
+  function dropCut() {
+    if (!cutGround) return;
+    scene.remove(cutGround);
+    cutGround.geometry.dispose();
+    cutGround = null;
+  }
+  function growCut(poly) {
+    let minX = Infinity;
+    let minZ = Infinity;
+    let maxX = -Infinity;
+    let maxZ = -Infinity;
+    for (const p of poly) {
+      minX = Math.min(minX, p[0]);
+      minZ = Math.min(minZ, p[1]);
+      maxX = Math.max(maxX, p[0]);
+      maxZ = Math.max(maxZ, p[1]);
+    }
+    const m = 0.12;
+    return [
+      [minX - m, minZ - m],
+      [maxX + m, minZ - m],
+      [maxX + m, maxZ + m],
+      [minX - m, maxZ + m]
+    ];
+  }
+  function holedDisc(y, cuts) {
+    const shape = new Shape();
+    shape.absarc(0, 0, 90, 0, Math.PI * 2, false);
+    for (const poly of cuts) {
+      const hole = new Path();
+      const pts = growCut(poly).map((p) => [p[0], -p[1]]);
+      pts.forEach((p, i) => i ? hole.lineTo(p[0], p[1]) : hole.moveTo(p[0], p[1]));
+      hole.closePath();
+      shape.holes.push(hole);
+    }
+    const geo = new ShapeGeometry(shape, 48);
+    const mesh = new Mesh(geo, groundMat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = y;
+    mesh.name = "ground";
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+  function slopeGrid(plan, cuts) {
+    const b = planBox(plan) || { minX: -8, maxX: 8, minZ: -8, maxZ: 8, w: 16, h: 16 };
+    const pad = Math.max(8, (b.w + b.h) * 0.6);
+    const x0 = Math.floor(b.minX - pad);
+    const x1 = Math.ceil(b.maxX + pad);
+    const z0 = Math.floor(b.minZ - pad);
+    const z1 = Math.ceil(b.maxZ + pad);
+    const holes = cuts.map(growCut);
+    const step = 1;
+    const positions = [];
+    const y = (x, z) => groundHeight(x, z, plan);
+    for (let x = x0; x < x1; x += step) {
+      for (let z = z0; z < z1; z += step) {
+        const xB = Math.min(x1, x + step);
+        const zB = Math.min(z1, z + step);
+        if (holes.some((poly) => pointInPoly([(x + xB) / 2, (z + zB) / 2], poly))) continue;
+        positions.push(
+          x,
+          y(x, z),
+          z,
+          xB,
+          y(xB, z),
+          z,
+          xB,
+          y(xB, zB),
+          zB,
+          x,
+          y(x, z),
+          z,
+          xB,
+          y(xB, zB),
+          zB,
+          x,
+          y(x, zB),
+          zB
+        );
+      }
+    }
+    const geo = new BufferGeometry();
+    geo.setAttribute("position", new Float32BufferAttribute(positions, 3));
+    geo.computeVertexNormals();
+    const mesh = new Mesh(geo, groundMat);
+    mesh.name = "ground";
+    mesh.receiveShadow = true;
+    return mesh;
+  }
   function syncGround(plan) {
     if (slopeGround) {
       scene.remove(slopeGround);
       slopeGround.geometry.dispose();
       slopeGround = null;
     }
+    dropCut();
+    const cuts = basementCuts(plan);
     if (!hasSlope(plan.site)) {
-      ground.visible = true;
-      ground.position.y = -stumpDrop(plan) - 0.02;
+      if (!cuts.length) {
+        ground.visible = true;
+        ground.position.y = -stumpDrop(plan) - 0.02;
+        return;
+      }
+      ground.visible = false;
+      cutGround = holedDisc(-stumpDrop(plan) - 0.02, cuts);
+      scene.add(cutGround);
       return;
     }
     ground.visible = false;
-    const b = planBox(plan) || { minX: -8, maxX: 8, minZ: -8, maxZ: 8 };
-    const pad = Math.max(8, (b.w + b.h) * 0.6);
-    const x0 = b.minX - pad;
-    const x1 = b.maxX + pad;
-    const z0 = b.minZ - pad;
-    const z1 = b.maxZ + pad;
-    const y = (x, z) => groundHeight(x, z, plan);
-    const geo = new BufferGeometry();
-    geo.setAttribute(
-      "position",
-      new Float32BufferAttribute(
-        [x0, y(x0, z0), z0, x1, y(x1, z0), z0, x1, y(x1, z1), z1, x0, y(x0, z1), z1],
-        3
-      )
-    );
-    geo.setIndex([0, 1, 2, 0, 2, 3]);
-    geo.computeVertexNormals();
-    slopeGround = new Mesh(geo, groundMat);
-    slopeGround.name = "ground";
-    slopeGround.receiveShadow = true;
-    scene.add(slopeGround);
+    if (!cuts.length) {
+      const b = planBox(plan) || { minX: -8, maxX: 8, minZ: -8, maxZ: 8 };
+      const pad = Math.max(8, (b.w + b.h) * 0.6);
+      const x0 = b.minX - pad;
+      const x1 = b.maxX + pad;
+      const z0 = b.minZ - pad;
+      const z1 = b.maxZ + pad;
+      const y = (x, z) => groundHeight(x, z, plan);
+      const geo = new BufferGeometry();
+      geo.setAttribute(
+        "position",
+        new Float32BufferAttribute(
+          [x0, y(x0, z0), z0, x1, y(x1, z0), z0, x1, y(x1, z1), z1, x0, y(x0, z1), z1],
+          3
+        )
+      );
+      geo.setIndex([0, 1, 2, 0, 2, 3]);
+      geo.computeVertexNormals();
+      slopeGround = new Mesh(geo, groundMat);
+      slopeGround.name = "ground";
+      slopeGround.receiveShadow = true;
+      scene.add(slopeGround);
+      return;
+    }
+    cutGround = slopeGrid(plan, cuts);
+    scene.add(cutGround);
   }
   function planBox(plan) {
     const roofPts = roofModel(plan.walls, plan.roof)?.outline || [];
-    return sceneBounds(plan.walls, elementPoints(plan).concat(roofPts));
+    return sceneBounds(plan.walls, elementPoints(plan).concat(roofPts, basementPoints(plan)));
   }
   function placeSun(plan) {
     const pos = sunPosition(plan.sun);
@@ -38047,7 +38771,27 @@ function createView3D(canvas) {
     let camY = span * 0.75;
     let camZ = cz + span * 0.95;
     let lookY = 0.4;
-    if (hasSlope(plan?.site)) {
+    const pit = basementModel(plan);
+    if (pit) {
+      const reach = Math.max(4, pit.ramp.length);
+      camY = Math.max(9, Math.min(14, reach * 0.55));
+      lookY = -1.4;
+      const along2 = reach * 0.38;
+      const aside = Math.max(7, pit.rect.w * 0.7);
+      if (pit.ramp.side === "north") {
+        camX = cx + aside;
+        camZ = pit.rect.maxZ + along2;
+      } else if (pit.ramp.side === "east") {
+        camX = pit.rect.maxX + along2;
+        camZ = cz - aside;
+      } else if (pit.ramp.side === "west") {
+        camX = pit.rect.minX - along2;
+        camZ = cz - aside;
+      } else {
+        camX = cx + aside;
+        camZ = pit.rect.minZ - along2;
+      }
+    } else if (hasSlope(plan?.site)) {
       camY = span * 0.48;
       lookY = 0.2;
       const fall = plan.site.fall;
@@ -38066,7 +38810,10 @@ function createView3D(canvas) {
       }
     }
     camera.position.set(camX, camY, camZ);
-    controls.target.set(cx, lookY, cz);
+    const pitLook = basementModel(plan);
+    const lookX = pitLook ? pitLook.rect.x + pitLook.rect.w / 2 : cx;
+    const lookZ = pitLook ? pitLook.rect.z + pitLook.rect.d / 2 : cz;
+    controls.target.set(lookX, lookY, lookZ);
     controls.update();
   }
   function topView(plan) {
@@ -38196,6 +38943,7 @@ var init_view3d = __esm({
   "js/view3d.js"() {
     init_three_module();
     init_OrbitControls();
+    init_basement();
     init_constants();
     init_elements();
     init_geom();
@@ -38208,6 +38956,7 @@ var init_view3d = __esm({
 });
 
 // js/app.js
+init_basement();
 init_constants();
 init_electrical();
 init_plumbing();
@@ -39278,12 +40027,12 @@ var PLURAL = {
   bearer: "bearers",
   stump: "stumps"
 };
-function roundMm5(n) {
+function roundMm6(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function add(groups, kind, length, count = 1) {
   if (!(count > 0) || !(length > STOCK_MAX + 1e-9)) return;
-  const sized = roundMm5(length);
+  const sized = roundMm6(length);
   const key = `${kind}|${sized.toFixed(3)}`;
   const group = groups.get(key) || { kind, length: sized, count: 0 };
   group.count += count;
@@ -39448,6 +40197,16 @@ function pushRoof(items, roof) {
   items.push(item("roof", "downpipe", "Downpipe", whole(roof.downpipes), "each"));
   items.push(item("roof", "rain", "Rain", whole(roof.litres), "L"));
 }
+function pushBasement(items, q) {
+  if (!q) return;
+  items.push(item("basement", "floor", "Basement floor", metres(q.floorM2), "m2"));
+  items.push(item("basement", "slab", "Basement floor slab", metres(q.slabM3), "m3"));
+  items.push(item("basement", "wall", "Basement wall", metres(q.wallM2), "m2"));
+  items.push(item("basement", "ramp", "Basement ramp", metres(q.rampM2), "m2"));
+  items.push(item("basement", "yard", "Yard extension", metres(q.yardM2), "m2"));
+  items.push(item("basement", "stair", "Stair opening", metres(q.stairM2), "m2"));
+  items.push(item("basement", "bay", "Parking bay", whole(q.bays), "each"));
+}
 function pushElectrical(items, plan) {
   const counts = fittingCounts(plan?.fittings);
   for (const kind of FITTING_KINDS) {
@@ -39513,6 +40272,7 @@ function materialsBill(plan) {
     );
   }
   pushRoof(items, result.roof);
+  pushBasement(items, result.basement);
   pushElectrical(items, plan);
   pushPlumbing(items, plan);
   const foundation = result.footings?.foundation || plan?.site?.foundation || null;
@@ -41513,6 +42273,7 @@ function houseGlb(plan) {
 }
 
 // js/export-sheet.js
+init_basement();
 init_constants();
 init_elements();
 init_geom();
@@ -41531,6 +42292,38 @@ function planEntities(state) {
   const line = (layer, a, b) => entities.push({ kind: "line", layer, a: [...a], b: [...b] });
   const poly = (layer, pts) => entities.push({ kind: "poly", layer, pts: pts.map((p) => [...p]) });
   const text = (layer, at, value, h = 0.18) => entities.push({ kind: "text", layer, at: [...at], text: String(value), h });
+  const basement = basementModel(state);
+  if (basement) {
+    poly("BASEMENT", rectCorners(basement.rect));
+    text("BASEMENT", [basement.rect.x + basement.rect.w / 2, basement.rect.z + basement.rect.d / 2], "Basement", 0.28);
+    for (const strip of basement.yard) poly("YARD", rectCorners(strip));
+    for (const bay of basement.bays) {
+      poly("BAY", [
+        [bay.x, bay.z],
+        [bay.x + bay.w, bay.z],
+        [bay.x + bay.w, bay.z + bay.d],
+        [bay.x, bay.z + bay.d]
+      ]);
+    }
+    poly("RAMP", basement.ramp.polygon);
+    const rampMid = basement.ramp.polygon.reduce((acc, p) => [acc[0] + p[0] / 4, acc[1] + p[1] / 4], [0, 0]);
+    text("RAMP", rampMid, "Ramp", 0.2);
+    const stairPts = stairCorners(basement.stair);
+    poly("STAIR", stairPts);
+    const steps = basement.stair.count;
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const a = [
+        stairPts[0][0] + (stairPts[3][0] - stairPts[0][0]) * t,
+        stairPts[0][1] + (stairPts[3][1] - stairPts[0][1]) * t
+      ];
+      const b = [
+        stairPts[1][0] + (stairPts[2][0] - stairPts[1][0]) * t,
+        stairPts[1][1] + (stairPts[2][1] - stairPts[1][1]) * t
+      ];
+      line("STAIR", a, b);
+    }
+  }
   const shadow = planShadow(state.walls, state.roof, state.sun);
   if (shadow) poly("SHADOW", shadow);
   const roof = roofModel(state.walls, state.roof);
@@ -41756,6 +42549,25 @@ function layoutSheet(state, opts = {}) {
   for (const e of entities) {
     if (e.kind === "poly" && e.layer === "ROOF") strokeClosed(e.pts.map(map), "#6b6459", 0.35);
     else if (e.kind === "line" && e.layer === "ROOF") stroke([map(e.a), map(e.b)], "#6b6459", 0.3);
+  }
+  for (const e of entities) {
+    if (e.kind === "poly" && (e.layer === "BASEMENT" || e.layer === "YARD")) {
+      const pts = e.pts.map(map);
+      if (e.layer === "BASEMENT") fill2(pts, "#e7eeea");
+      stroke([...pts, pts[0]], "#2f5d50", 0.35, [1.8, 1.1]);
+    } else if (e.kind === "poly" && e.layer === "RAMP") {
+      const pts = e.pts.map(map);
+      fill2(pts, "#e7e1d4");
+      stroke([...pts, pts[0]], "#6b6459", 0.35, [1.4, 0.9]);
+    } else if (e.kind === "poly" && e.layer === "BAY") {
+      stroke([...e.pts.map(map), map(e.pts[0])], "#2f5d50", 0.25, [0.8, 0.6]);
+    } else if (e.kind === "poly" && e.layer === "STAIR") {
+      const pts = e.pts.map(map);
+      fill2(pts, "#efe6d6");
+      strokeClosed(pts, "#6b6459", 0.3);
+    } else if (e.kind === "line" && e.layer === "STAIR") {
+      stroke([map(e.a), map(e.b)], "#6b6459", 0.2);
+    }
   }
   for (const e of entities) {
     if (e.kind === "line" && e.layer === "WALLS") {
@@ -42048,6 +42860,7 @@ init_power();
 init_electrical();
 init_plumbing();
 init_roof();
+init_basement();
 init_site();
 init_sun();
 var PlanError = class extends Error {
@@ -42363,6 +43176,57 @@ function validatePlan(data) {
       }
     }
   }
+  if (data.basement != null && (typeof data.basement !== "object" || Array.isArray(data.basement))) {
+    errors.push("Basement must be an object.");
+  } else if (data.basement) {
+    const size = (key, label) => {
+      if (data.basement[key] == null) return;
+      const n = Number(data.basement[key]);
+      if (!Number.isFinite(n) || n < 1 || n > 40) errors.push(`Basement ${label} must be from 1 to 40 m.`);
+    };
+    size("w", "width");
+    size("d", "depth");
+    for (const key of ["x", "z"]) {
+      if (data.basement[key] == null) continue;
+      const n = Number(data.basement[key]);
+      if (!Number.isFinite(n) || n < -500 || n > 500) errors.push(`Basement ${key} must be from -500 to 500 m.`);
+    }
+    if (data.basement.height != null) {
+      const height = Number(data.basement.height);
+      if (!Number.isFinite(height) || height < 2 || height > 4) {
+        errors.push("Basement height must be from 2 to 4 m.");
+      }
+    }
+    if (data.basement.extend != null && !BASEMENT_EXTENDS.includes(data.basement.extend)) {
+      errors.push("Basement extend must be none, north, south, east, or west.");
+    }
+    if (data.basement.ramp != null && !BASEMENT_RAMPS.includes(data.basement.ramp)) {
+      errors.push("Basement ramp must be north, south, east, or west.");
+    }
+    if (data.basement.rampWidth != null) {
+      const rampWidth = Number(data.basement.rampWidth);
+      if (!Number.isFinite(rampWidth) || rampWidth < 2.4 || rampWidth > 6) {
+        errors.push("Basement ramp width must be from 2.4 to 6 m.");
+      }
+    }
+    if (data.basement.bays != null) {
+      const bays = Number(data.basement.bays);
+      if (!Number.isInteger(bays) || bays < 0 || bays > 8) {
+        errors.push("Basement bays must be a whole number from 0 to 8.");
+      }
+    }
+    for (const key of ["stairX", "stairZ", "stairRot"]) {
+      if (data.basement[key] != null && !Number.isFinite(Number(data.basement[key]))) {
+        errors.push(`Basement ${key} is not a finite number.`);
+      }
+    }
+    if (data.basement.stairWidth != null) {
+      const stairWidth = Number(data.basement.stairWidth);
+      if (!Number.isFinite(stairWidth) || stairWidth < 0.7 || stairWidth > 1.5) {
+        errors.push("Basement stair width must be from 0.7 to 1.5 m.");
+      }
+    }
+  }
   if (data.equipment != null && !Array.isArray(data.equipment)) errors.push("Equipment must be a list.");
   (Array.isArray(data.equipment) ? data.equipment : []).forEach((e, i) => {
     if (!e || typeof e !== "object") {
@@ -42448,6 +43312,7 @@ function serializePlan(state) {
     roof: cloneRoof(state.roof),
     sun: cloneSun(state.sun),
     ...state.site ? { site: cloneSite(state.site) } : {},
+    ...state.basement ? { basement: cloneBasement(state.basement) } : {},
     electrical: {
       fittings: (state.fittings || []).map((f) => ({
         kind: FITTING_KINDS.includes(f.kind) ? f.kind : "point",
@@ -42599,6 +43464,7 @@ function deserializePlan(data) {
     roof: cloneRoof(data.roof),
     sun: cloneSun(data.sun),
     site: data.site ? cloneSite(data.site) : null,
+    basement: data.basement ? cloneBasement(data.basement) : null,
     fittings,
     cables,
     fixtures,
@@ -42648,6 +43514,7 @@ function exportSheet(state, kind, scale) {
 }
 
 // js/plan2d.js
+init_basement();
 init_constants();
 init_electrical();
 init_plumbing();
@@ -42999,6 +43866,109 @@ function createPlan2D(canvas, getState, actions) {
     }
     ctx.restore();
   }
+  function hatchStrip(rect2, cam) {
+    const pts = rectCorners(rect2);
+    polyScreen(pts, cam);
+    ctx.save();
+    ctx.clip();
+    ctx.beginPath();
+    const step = 0.45;
+    const span = rect2.w + rect2.d;
+    for (let x = rect2.minX - span; x < rect2.maxX + span; x += step) {
+      const a = toScreen([x, rect2.minZ], cam);
+      const b = toScreen([x + span, rect2.maxZ], cam);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    ctx.strokeStyle = "rgba(47, 93, 80, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+  function drawBasement(cam) {
+    const model = basementModel(getState());
+    if (!model) return;
+    const footprint = rectCorners(model.rect);
+    polyScreen(footprint, cam);
+    ctx.fillStyle = "rgba(47, 93, 80, 0.08)";
+    ctx.fill();
+    for (const strip of model.yard) hatchStrip(strip, cam);
+    ctx.setLineDash([7, 5]);
+    ctx.strokeStyle = COLORS.accent;
+    ctx.lineWidth = 1.6;
+    polyScreen(footprint, cam);
+    ctx.stroke();
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = "#6b6459";
+    ctx.lineWidth = 1.2;
+    polyScreen(model.ramp.polygon, cam);
+    ctx.fillStyle = "rgba(166, 138, 96, 0.28)";
+    ctx.fill();
+    ctx.stroke();
+    const door = model.ramp.door;
+    ctx.setLineDash([]);
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 2.4;
+    const da = toScreen(door[0], cam);
+    const db = toScreen(door[1], cam);
+    ctx.beginPath();
+    ctx.moveTo(da.x, da.y);
+    ctx.lineTo(db.x, db.y);
+    ctx.stroke();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = COLORS.accent;
+    ctx.lineWidth = 1.1;
+    for (const bay of model.bays) {
+      polyScreen(
+        [
+          [bay.x, bay.z],
+          [bay.x + bay.w, bay.z],
+          [bay.x + bay.w, bay.z + bay.d],
+          [bay.x, bay.z + bay.d]
+        ],
+        cam
+      );
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    const stairPts = stairCorners(model.stair);
+    polyScreen(stairPts, cam);
+    ctx.fillStyle = "rgba(232, 224, 208, 0.85)";
+    ctx.fill();
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    const n = model.stair.count;
+    for (let i = 1; i < n; i++) {
+      const t = i / n;
+      const a = [
+        stairPts[0][0] + (stairPts[3][0] - stairPts[0][0]) * t,
+        stairPts[0][1] + (stairPts[3][1] - stairPts[0][1]) * t
+      ];
+      const b = [
+        stairPts[1][0] + (stairPts[2][0] - stairPts[1][0]) * t,
+        stairPts[1][1] + (stairPts[2][1] - stairPts[1][1]) * t
+      ];
+      const sa = toScreen(a, cam);
+      const sb = toScreen(b, cam);
+      ctx.beginPath();
+      ctx.moveTo(sa.x, sa.y);
+      ctx.lineTo(sb.x, sb.y);
+      ctx.stroke();
+    }
+    if (cam.zoom * Math.min(model.rect.w, model.rect.d) > 22) {
+      const mid = toScreen([model.rect.x + model.rect.w / 2, model.rect.z + model.rect.d / 2], cam);
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = "500 12px IBM Plex Sans, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("Basement", mid.x, mid.y);
+      const rampAt = model.ramp.polygon.reduce((acc, p) => [acc[0] + p[0] / 4, acc[1] + p[1] / 4], [0, 0]);
+      const rs = toScreen(rampAt, cam);
+      ctx.fillStyle = COLORS.muted;
+      ctx.fillText("Ramp", rs.x, rs.y);
+    }
+  }
   function drawShadow(cam) {
     const s = getState();
     const poly = planShadow(s.walls, s.roof, s.sun);
@@ -43162,6 +44132,7 @@ function createPlan2D(canvas, getState, actions) {
     canvas.dataset.camZ = String(cam.z);
     drawGrid(cam);
     drawShadow(cam);
+    if (s.showBasement !== false) drawBasement(cam);
     if (!s.framing) drawRoof(cam);
     for (const d of s.decks || []) {
       const on = s.selection?.kind === "deck" && s.selection.id === d.id;
@@ -43347,7 +44318,7 @@ function createPlan2D(canvas, getState, actions) {
     drawDimensions(cam, s.dimMode);
     drawNorth();
     drawSunRose();
-    if (!s.walls.length && !s.chain && !(s.decks || []).length) {
+    if (!s.walls.length && !s.chain && !(s.decks || []).length && !s.basement) {
       ctx.fillStyle = COLORS.muted;
       ctx.font = "500 16px IBM Plex Sans, sans-serif";
       ctx.textAlign = "center";
@@ -43366,7 +44337,7 @@ function createPlan2D(canvas, getState, actions) {
         Math.min(box.maxZ + pad, Math.max(box.minZ - pad, p[1]))
       ]);
     }
-    const b = sceneBounds(s.walls, elementPoints(s).concat(roofPts, shadow));
+    const b = sceneBounds(s.walls, elementPoints(s).concat(roofPts, shadow, basementPoints(s)));
     if (!b) {
       actions.setCamera2d({ x: 6, z: 5, zoom: 42 });
       return;
@@ -43582,6 +44553,7 @@ function createPlan2D(canvas, getState, actions) {
 }
 
 // js/panels.js
+init_basement();
 init_constants();
 init_electrical();
 init_plumbing();
@@ -44744,6 +45716,7 @@ var ICONS = {
   gen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4 v3 M12 17 v3 M4 12 h3 M17 12 h3"/><circle cx="12" cy="12" r="4.5"/></svg>`,
   solar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="7" r="2.1"/><path d="M8 2.6 v1.5 M8 9.8 v1.4 M3.4 7 H4.9 M11.1 7 h1.5 M4.6 3.6 l1 1 M11.4 3.6 l-1 1"/><path d="M3 15.2 h18 l-1.4 4 H4.4 z"/></svg>`,
   materials: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 10 h16 M4 15 h16 M10 4 v16"/></svg>`,
+  basement: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 8 h16 v11 H4 z"/><path d="M4 14 h7 l3 4 h6"/><path d="M15 8 v4"/></svg>`,
   roof: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 13 L12 5 L21 13"/><path d="M6 13 V19 H18 V13"/></svg>`,
   sun: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="9" r="3"/><path d="M12 2.8 v2 M12 13.2 v2 M5.4 9 H7.4 M16.6 9 h2 M7.2 4.2 l1.4 1.4 M16.8 4.2 l-1.4 1.4"/><path d="M4 19.2 h16"/></svg>`,
   electrical: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="7"/><path d="M9.2 9.4 v5.2 M14.8 9.4 v5.2"/></svg>`,
@@ -44793,6 +45766,7 @@ function shellHtml() {
         <button type="button" class="tool" id="furnish-btn" title="Furnish">${ICONS.furnish}<span>Furnish</span></button>
         <button type="button" class="tool" id="solar-btn" title="Solar">${ICONS.solar}<span>Solar</span></button>
         <button type="button" class="tool" id="materials-btn" title="Materials">${ICONS.materials}<span>Materials</span></button>
+        <button type="button" class="tool" id="basement-btn" title="Basement">${ICONS.basement}<span>Basement</span></button>
         <button type="button" class="tool" id="roof-btn" title="Roof">${ICONS.roof}<span>Roof</span></button>
         <button type="button" class="tool" id="sun-btn" title="Sun">${ICONS.sun}<span>Sun</span></button>
         <button type="button" class="tool" id="electrical-btn" title="Electrical">${ICONS.electrical}<span>Electrical</span></button>
@@ -44806,6 +45780,7 @@ function shellHtml() {
           <button type="button" class="tool" data-view="model">3D</button>
           <button type="button" class="tool" data-view="top">Top</button>
           <button type="button" class="tool" id="framing-btn" title="Framing view" aria-pressed="false">Frame</button>
+          <button type="button" class="tool" id="basement-view-btn" title="Basement overlay" aria-pressed="true">Below</button>
         </div>
         <div class="group">
           <button type="button" class="tool" id="undo-btn" title="Undo">${ICONS.undo}</button>
@@ -45017,6 +45992,17 @@ function solarFormHtml(power, resultHtml) {
 function warningsBlock(warnings) {
   return (warnings || []).map((w) => `<p class="fit-warn">${escapeHtml(w.text)}</p>`).join("");
 }
+function basementParagraphs(q) {
+  if (!q) return "";
+  return `<p>Basement floor ${formatNum(q.floorM2)} m²</p>
+    <p>Basement slab ${formatNum(q.slabM3)} m³</p>
+    <p>Basement walls ${formatNum(q.wallM2)} m²</p>
+    <p>Basement ramp ${formatNum(q.rampM2)} m²</p>
+    <p>Yard extension ${formatNum(q.yardM2)} m²</p>
+    <p>Stair opening ${formatNum(q.stairM2)} m²</p>
+    <p>Parking bays ${q.bays}</p>
+    <p class="solar-note">Basement areas are net.</p>`;
+}
 function footingParagraphs(footings) {
   if (!footings) return "";
   if (footings.foundation === "slab") return "<p>Slab</p>";
@@ -45033,6 +46019,7 @@ function materialsResultHtml(result, warnings) {
     <p>Cladding ${formatNum(result.claddingOrder)} m²</p>
     <p>Floor ${formatNum(result.floorArea)} m² · ${result.floorSheets} sheets</p>
     ${footingParagraphs(result.footings)}
+    ${basementParagraphs(result.basement)}
     ${cutBlock}
     ${result.roof ? roofOrderParagraphs(result.roof) : ""}
     <p class="solar-note">${escapeHtml(MATERIALS_NOTE)}</p>
@@ -45288,6 +46275,64 @@ function wizardHtml(site) {
     </div>
   </form>`;
 }
+function basementSideChips(attr, value, ids) {
+  return ids.map((id) => {
+    const label = id === "none" ? "Offset" : id[0].toUpperCase() + id.slice(1);
+    return `<button type="button" class="chip${value === id ? " active" : ""}" data-${attr}="${id}">${label}</button>`;
+  }).join("");
+}
+function basementResultHtml(plan) {
+  const model = basementModel(plan);
+  const q = basementQuantities(plan);
+  if (!model || !q) {
+    return `<p>Off. An older plan without a basement is unchanged.</p>`;
+  }
+  return `<p>Floor ${formatNum(q.floorM2)} m² · walls ${formatNum(q.wallM2)} m²</p>
+    <p>Ramp ${formatNum(model.ramp.length)} m at 1:5 · door ${formatNum(model.ramp.doorH)} m</p>
+    <p>Yard ${formatNum(q.yardM2)} m² · bays ${q.bays} × 2.40 × 5.40 m</p>
+    <p>Stair ${model.stair.count} risers · opening ${formatNum(q.stairM2)} m²</p>
+    <p class="solar-note">Net areas. No wastage. The ramp meets the ground on the garage side. Below hides the plan overlay.</p>`;
+}
+function basementFormHtml(basement, resultHtml) {
+  const b = basement || {
+    w: 7.2,
+    d: 8,
+    x: 0,
+    z: 0,
+    height: 2.4,
+    extend: "south",
+    ramp: "south",
+    rampWidth: 3,
+    bays: 1,
+    stairX: 0.35,
+    stairZ: 0.35,
+    stairRot: 0,
+    stairWidth: 0.9
+  };
+  const deg = b.stairRot * 180 / Math.PI;
+  return `<form class="pop-form" id="basement-form" autocomplete="off">
+    <p class="pop-title">Basement</p>
+    <label class="keep"><input type="checkbox" name="on"${basement ? " checked" : ""} /> Under-yard basement</label>
+    <div class="solar-grid">
+      ${solarInput("w", "Width m", formatNum(b.w))}
+      ${solarInput("d", "Depth m", formatNum(b.d))}
+      ${solarInput("x", "Offset X", formatNum(b.x))}
+      ${solarInput("z", "Offset Z", formatNum(b.z))}
+      ${solarInput("height", "Height m", formatNum(b.height))}
+      ${solarInput("rampWidth", "Door m", formatNum(b.rampWidth))}
+      ${solarInput("bays", "Bays", String(b.bays), true)}
+      ${solarInput("stairWidth", "Stair m", formatNum(b.stairWidth))}
+      ${solarInput("stairX", "Stair X", formatNum(b.stairX))}
+      ${solarInput("stairZ", "Stair Z", formatNum(b.stairZ))}
+      ${solarInput("stairDeg", "Stair °", formatNum(deg, Math.abs(deg % 1) < 1e-6 ? 0 : 1), true)}
+    </div>
+    <p class="solar-note">Yard extension. Offset keeps the corner you type.</p>
+    <div class="chips">${basementSideChips("extend", b.extend, ["none", "north", "south", "east", "west"])}</div>
+    <p class="solar-note">Garage entry.</p>
+    <div class="chips">${basementSideChips("ramp", b.ramp, ["north", "south", "east", "west"])}</div>
+    <div id="basement-result" class="solar-result">${resultHtml || ""}</div>
+  </form>`;
+}
 function materialsFormHtml(materials, resultHtml) {
   const pct = (materials?.wastage ?? 0.1) * 100;
   const shown = formatNum(pct, pct % 1 ? 1 : 0);
@@ -45429,6 +46474,7 @@ init_furniture();
 init_materials();
 init_power();
 init_roof();
+init_basement();
 init_site();
 init_sun();
 function createState() {
@@ -45451,6 +46497,8 @@ function createState() {
     roof: defaultRoof(),
     sun: defaultSun(),
     site: null,
+    basement: null,
+    showBasement: true,
     title: "",
     dimMode: "centreline",
     tool: "wall",
@@ -45498,6 +46546,7 @@ function snapshot(state) {
     roof: cloneRoof(state.roof),
     sun: cloneSun(state.sun),
     site: cloneSite(state.site),
+    basement: cloneBasement(state.basement),
     title: state.title || ""
   };
 }
@@ -45520,6 +46569,7 @@ function applySnapshot(state, s) {
   state.roof = cloneRoof(s.roof);
   state.sun = cloneSun(s.sun);
   state.site = cloneSite(s.site);
+  state.basement = cloneBasement(s.basement);
   state.title = s.title || "";
 }
 function checkpoint(state) {
@@ -45697,6 +46747,7 @@ function mount(root) {
     state.roof = cloneRoof(plan.roof);
     state.sun = cloneSun(plan.sun);
     state.site = plan.site ? cloneSite(plan.site) : null;
+    state.basement = plan.basement ? cloneBasement(plan.basement) : null;
     state.fittings = (plan.fittings || []).map((f) => ({ ...f }));
     state.cables = (plan.cables || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b], type: cableType(c) }));
     state.fixtures = (plan.fixtures || []).map((f) => ({ ...f }));
@@ -46327,6 +47378,7 @@ function mount(root) {
       ["array", "battery", "inverter", "charger", "generator"].includes(state.tool) || !pop.hidden && !!pop.querySelector("#solar-form")
     );
     $("#materials-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#materials-form"));
+    $("#basement-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#basement-form"));
     $("#roof-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#roof-form"));
     $("#sun-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#sun-form"));
     $("#electrical-btn")?.classList.toggle(
@@ -46344,6 +47396,12 @@ function mount(root) {
     if (framingBtn) {
       framingBtn.classList.toggle("active", !!state.framing);
       framingBtn.setAttribute("aria-pressed", state.framing ? "true" : "false");
+    }
+    const belowBtn = $("#basement-view-btn");
+    if (belowBtn) {
+      const on = state.showBasement !== false;
+      belowBtn.classList.toggle("active", on);
+      belowBtn.setAttribute("aria-pressed", on ? "true" : "false");
     }
     const toggle = $("#plants-toggle");
     if (toggle) {
@@ -46397,7 +47455,7 @@ function mount(root) {
   function hidePop() {
     pop.hidden = true;
     pop.innerHTML = "";
-    pop.classList.remove("solar-open", "materials-open", "roof-open", "sun-open", "electrical-open", "plumbing-open");
+    pop.classList.remove("solar-open", "materials-open", "roof-open", "sun-open", "electrical-open", "plumbing-open", "basement-open");
     syncTools();
   }
   function showPop(anchor, html, width = 320) {
@@ -46708,6 +47766,106 @@ function mount(root) {
       setTool(place.dataset.place);
     });
     updateStatus();
+  }
+  function paintBasement(form, b) {
+    if (!b) return;
+    const set = (name, value) => {
+      const el = form.elements[name];
+      if (!el || document.activeElement === el) return;
+      el.value = value;
+    };
+    set("w", formatNum(b.w));
+    set("d", formatNum(b.d));
+    set("x", formatNum(b.x));
+    set("z", formatNum(b.z));
+    set("height", formatNum(b.height));
+    set("rampWidth", formatNum(b.rampWidth));
+    set("bays", String(b.bays));
+    set("stairWidth", formatNum(b.stairWidth));
+    set("stairX", formatNum(b.stairX));
+    set("stairZ", formatNum(b.stairZ));
+    const deg = b.stairRot * 180 / Math.PI;
+    set("stairDeg", formatNum(deg, Math.abs(deg % 1) < 1e-6 ? 0 : 1));
+    form.querySelectorAll("[data-extend]").forEach((el) => el.classList.toggle("active", el.dataset.extend === b.extend));
+    form.querySelectorAll("[data-ramp]").forEach((el) => el.classList.toggle("active", el.dataset.ramp === b.ramp));
+  }
+  function readBasement(form, prev, field) {
+    if (!form.elements.on?.checked) return null;
+    if (!prev && field === "on") return basementForPlan(state.walls, state.site);
+    const base = prev || basementForPlan(state.walls, state.site);
+    const extend = form.querySelector("[data-extend].active")?.dataset.extend || base.extend;
+    const ramp = form.querySelector("[data-ramp].active")?.dataset.ramp || base.ramp;
+    let next = {
+      w: readNum(form, "w", base.w),
+      d: readNum(form, "d", base.d),
+      x: readNum(form, "x", base.x),
+      z: readNum(form, "z", base.z),
+      height: readNum(form, "height", base.height),
+      extend,
+      ramp,
+      rampWidth: readNum(form, "rampWidth", base.rampWidth),
+      bays: Math.round(readNum(form, "bays", base.bays)),
+      stairX: readNum(form, "stairX", base.stairX),
+      stairZ: readNum(form, "stairZ", base.stairZ),
+      stairRot: readNum(form, "stairDeg", base.stairRot * 180 / Math.PI) * Math.PI / 180,
+      stairWidth: readNum(form, "stairWidth", base.stairWidth)
+    };
+    if (field === "x" || field === "z") next.extend = "none";
+    if (field === "extend" && next.extend !== "none") {
+      next.ramp = next.extend;
+      next = fitBasement(next, state.walls);
+      next = placeStair(next, state);
+    } else if ((field === "w" || field === "d") && next.extend !== "none") {
+      next = fitBasement(next, state.walls);
+    } else if (field === "ramp" || field === "height") {
+      next = placeStair(next, state);
+    }
+    return cloneBasement(next);
+  }
+  function basementPopover(anchor) {
+    const refreshResult = () => {
+      const el = pop.querySelector("#basement-result");
+      if (el) el.innerHTML = basementResultHtml(state);
+    };
+    showPop(anchor, basementFormHtml(state.basement, basementResultHtml(state)), 420);
+    pop.classList.add("basement-open");
+    const form = pop.querySelector("#basement-form");
+    let drafted = false;
+    const apply = (e) => {
+      const field = e?.target?.name || e?.target?.dataset?.extend || e?.target?.dataset?.ramp || "";
+      const prev = state.basement ? cloneBasement(state.basement) : null;
+      const next = readBasement(form, prev, field);
+      if (JSON.stringify(next) === JSON.stringify(prev)) {
+        refreshResult();
+        return;
+      }
+      if (!drafted) {
+        checkpoint(state);
+        drafted = true;
+      }
+      state.basement = next;
+      if (field === "on" || field === "extend" || field === "w" || field === "d" || field === "ramp" || field === "height") {
+        paintBasement(form, next);
+      }
+      refreshResult();
+      render();
+      if (field === "on" || field === "extend" || field === "ramp") {
+        plan2d.fit();
+        view3d?.fit(state);
+      }
+      persist.persist();
+    };
+    form.addEventListener("submit", (e) => e.preventDefault());
+    form.addEventListener("input", apply);
+    form.addEventListener("change", apply);
+    form.querySelectorAll("[data-extend], [data-ramp]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.extend ? "extend" : "ramp";
+        form.querySelectorAll(`[data-${key}]`).forEach((other) => other.classList.toggle("active", other === btn));
+        apply({ target: btn });
+      });
+    });
+    syncTools();
   }
   function materialsPopover(anchor) {
     const refreshResult = () => {
@@ -47369,9 +48527,14 @@ function mount(root) {
       state.framing = !state.framing;
       render();
     }
+    if (e.target.closest("#basement-view-btn")) {
+      state.showBasement = state.showBasement === false;
+      render();
+    }
     if (e.target.closest("#gen-btn")) genPopover(e.target.closest("#gen-btn"));
     if (e.target.closest("#solar-btn")) solarPopover(e.target.closest("#solar-btn"));
     if (e.target.closest("#materials-btn")) materialsPopover(e.target.closest("#materials-btn"));
+    if (e.target.closest("#basement-btn")) basementPopover(e.target.closest("#basement-btn"));
     if (e.target.closest("#roof-btn")) roofPopover(e.target.closest("#roof-btn"));
     if (e.target.closest("#sun-btn")) sunPopover(e.target.closest("#sun-btn"));
     if (e.target.closest("#electrical-btn")) electricalPopover(e.target.closest("#electrical-btn"));
@@ -47609,7 +48772,7 @@ function mount(root) {
   }
   document.addEventListener("pointerdown", (e) => {
     if (fileMenu && !fileMenu.hidden && !fileMenu.contains(e.target) && !e.target.closest("#file-btn")) closeFileMenu();
-    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #roof-btn, #sun-btn, #electrical-btn, #plumbing-btn, #file-btn, [data-tool=room]")) hidePop();
+    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #basement-btn, #roof-btn, #sun-btn, #electrical-btn, #plumbing-btn, #file-btn, [data-tool=room]")) hidePop();
     const menu = $("#ctx-menu");
     if (menu && !menu.hidden && !menu.contains(e.target) && !e.target.closest("#insp-more")) hideMenu();
   });

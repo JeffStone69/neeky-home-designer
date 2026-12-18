@@ -133,6 +133,17 @@ function pushRoof(items, roof) {
   items.push(item("roof", "rain", "Rain", whole(roof.litres), "L"));
 }
 
+function pushBasement(items, q) {
+  if (!q) return;
+  items.push(item("basement", "floor", "Basement floor", metres(q.floorM2), "m2"));
+  items.push(item("basement", "slab", "Basement floor slab", metres(q.slabM3), "m3"));
+  items.push(item("basement", "wall", "Basement wall", metres(q.wallM2), "m2"));
+  items.push(item("basement", "ramp", "Basement ramp", metres(q.rampM2), "m2"));
+  items.push(item("basement", "yard", "Yard extension", metres(q.yardM2), "m2"));
+  items.push(item("basement", "stair", "Stair opening", metres(q.stairM2), "m2"));
+  items.push(item("basement", "bay", "Parking bay", whole(q.bays), "each"));
+}
+
 function pushElectrical(items, plan) {
   const counts = fittingCounts(plan?.fittings);
   for (const kind of FITTING_KINDS) {
@@ -201,6 +212,7 @@ export function materialsBill(plan) {
     );
   }
   pushRoof(items, result.roof);
+  pushBasement(items, result.basement);
   pushElectrical(items, plan);
   pushPlumbing(items, plan);
   const foundation = result.footings?.foundation || plan?.site?.foundation || null;

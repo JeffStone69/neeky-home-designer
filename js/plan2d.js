@@ -1,3 +1,4 @@
+import { basementModel, basementPoints, rectCorners, stairCorners } from "./basement.js";
 import { COLORS, MAJOR, MINOR } from "./constants.js";
 import { CABLE, cableType } from "./electrical.js";
 import { FIXTURE, PIPE, pipeType } from "./plumbing.js";
@@ -377,6 +378,111 @@ export function createPlan2D(canvas, getState, actions) {
     ctx.restore();
   }
 
+  function hatchStrip(rect, cam) {
+    const pts = rectCorners(rect);
+    polyScreen(pts, cam);
+    ctx.save();
+    ctx.clip();
+    ctx.beginPath();
+    const step = 0.45;
+    const span = rect.w + rect.d;
+    for (let x = rect.minX - span; x < rect.maxX + span; x += step) {
+      const a = toScreen([x, rect.minZ], cam);
+      const b = toScreen([x + span, rect.maxZ], cam);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    ctx.strokeStyle = "rgba(47, 93, 80, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawBasement(cam) {
+    const model = basementModel(getState());
+    if (!model) return;
+    const footprint = rectCorners(model.rect);
+    polyScreen(footprint, cam);
+    ctx.fillStyle = "rgba(47, 93, 80, 0.08)";
+    ctx.fill();
+    for (const strip of model.yard) hatchStrip(strip, cam);
+    ctx.setLineDash([7, 5]);
+    ctx.strokeStyle = COLORS.accent;
+    ctx.lineWidth = 1.6;
+    polyScreen(footprint, cam);
+    ctx.stroke();
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = "#6b6459";
+    ctx.lineWidth = 1.2;
+    polyScreen(model.ramp.polygon, cam);
+    ctx.fillStyle = "rgba(166, 138, 96, 0.28)";
+    ctx.fill();
+    ctx.stroke();
+    const door = model.ramp.door;
+    ctx.setLineDash([]);
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 2.4;
+    const da = toScreen(door[0], cam);
+    const db = toScreen(door[1], cam);
+    ctx.beginPath();
+    ctx.moveTo(da.x, da.y);
+    ctx.lineTo(db.x, db.y);
+    ctx.stroke();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = COLORS.accent;
+    ctx.lineWidth = 1.1;
+    for (const bay of model.bays) {
+      polyScreen(
+        [
+          [bay.x, bay.z],
+          [bay.x + bay.w, bay.z],
+          [bay.x + bay.w, bay.z + bay.d],
+          [bay.x, bay.z + bay.d],
+        ],
+        cam,
+      );
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    const stairPts = stairCorners(model.stair);
+    polyScreen(stairPts, cam);
+    ctx.fillStyle = "rgba(232, 224, 208, 0.85)";
+    ctx.fill();
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    const n = model.stair.count;
+    for (let i = 1; i < n; i++) {
+      const t = i / n;
+      const a = [
+        stairPts[0][0] + (stairPts[3][0] - stairPts[0][0]) * t,
+        stairPts[0][1] + (stairPts[3][1] - stairPts[0][1]) * t,
+      ];
+      const b = [
+        stairPts[1][0] + (stairPts[2][0] - stairPts[1][0]) * t,
+        stairPts[1][1] + (stairPts[2][1] - stairPts[1][1]) * t,
+      ];
+      const sa = toScreen(a, cam);
+      const sb = toScreen(b, cam);
+      ctx.beginPath();
+      ctx.moveTo(sa.x, sa.y);
+      ctx.lineTo(sb.x, sb.y);
+      ctx.stroke();
+    }
+    if (cam.zoom * Math.min(model.rect.w, model.rect.d) > 22) {
+      const mid = toScreen([model.rect.x + model.rect.w / 2, model.rect.z + model.rect.d / 2], cam);
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = "500 12px IBM Plex Sans, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("Basement", mid.x, mid.y);
+      const rampAt = model.ramp.polygon.reduce((acc, p) => [acc[0] + p[0] / 4, acc[1] + p[1] / 4], [0, 0]);
+      const rs = toScreen(rampAt, cam);
+      ctx.fillStyle = COLORS.muted;
+      ctx.fillText("Ramp", rs.x, rs.y);
+    }
+  }
+
   function drawShadow(cam) {
     const s = getState();
     const poly = planShadow(s.walls, s.roof, s.sun);
@@ -548,6 +654,7 @@ export function createPlan2D(canvas, getState, actions) {
     canvas.dataset.camZ = String(cam.z);
     drawGrid(cam);
     drawShadow(cam);
+    if (s.showBasement !== false) drawBasement(cam);
     if (!s.framing) drawRoof(cam);
 
     for (const d of s.decks || []) {
@@ -746,7 +853,7 @@ export function createPlan2D(canvas, getState, actions) {
     drawNorth();
     drawSunRose();
 
-    if (!s.walls.length && !s.chain && !(s.decks || []).length) {
+    if (!s.walls.length && !s.chain && !(s.decks || []).length && !s.basement) {
       ctx.fillStyle = COLORS.muted;
       ctx.font = "500 16px IBM Plex Sans, sans-serif";
       ctx.textAlign = "center";
@@ -767,7 +874,7 @@ export function createPlan2D(canvas, getState, actions) {
         Math.min(box.maxZ + pad, Math.max(box.minZ - pad, p[1])),
       ]);
     }
-    const b = sceneBounds(s.walls, elementPoints(s).concat(roofPts, shadow));
+    const b = sceneBounds(s.walls, elementPoints(s).concat(roofPts, shadow, basementPoints(s)));
     if (!b) {
       actions.setCamera2d({ x: 6, z: 5, zoom: 42 });
       return;

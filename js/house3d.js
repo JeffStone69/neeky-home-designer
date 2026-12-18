@@ -1,14 +1,16 @@
 // Solids the 3D view draws. The glTF download exports this same group.
 import * as THREE from "./vendor/three.module.js";
+import { basementModel, stairCorners } from "./basement.js";
 import { COLORS, WALL_HEIGHT, WALL_THICK } from "./constants.js";
 import { deckCorners, normalizeDeck } from "./elements.js";
 import { addFurniture3d } from "./furniture.js";
 import { bearerRuns, framingMembers } from "./framing.js";
 import { CABLE, FITTING_KINDS, cableType } from "./electrical.js";
+import { pointInPoly } from "./geom.js";
 import { FIXTURE_KINDS, PIPE, pipeType } from "./plumbing.js";
 import { EQUIP } from "./power.js";
 import { roofModel } from "./roof.js";
-import { stepFlight } from "./site.js";
+import { groundHeight, stepFlight } from "./site.js";
 
 const wallMat = new THREE.MeshLambertMaterial({ color: COLORS.wall3d, side: THREE.DoubleSide });
 const wallReveal = new THREE.MeshLambertMaterial({
@@ -67,6 +69,10 @@ const rafterMat = new THREE.MeshLambertMaterial({ color: 0x8a6844 });
 const stumpMat = new THREE.MeshLambertMaterial({ color: 0x6b5344 });
 const bearerMat = new THREE.MeshLambertMaterial({ color: 0x5c4636 });
 const stepMat = new THREE.MeshLambertMaterial({ color: 0xd9cbb6 });
+const basementFloorMat = new THREE.MeshLambertMaterial({ color: 0xc2b8a6 });
+const retainMat = new THREE.MeshLambertMaterial({ color: 0xd7d1c6, side: THREE.DoubleSide });
+const rampMat = new THREE.MeshLambertMaterial({ color: 0x8d8474, side: THREE.DoubleSide });
+const bayMat = new THREE.MeshLambertMaterial({ color: 0x7f9a8c });
 
 export function stumpDrop(plan) {
   const stumps = plan.stumps || [];
@@ -209,6 +215,13 @@ export function buildHouse(plan, selectedRoomId = null) {
       else shape.lineTo(p[0], p[1]);
     });
     shape.closePath();
+    const shaft = stairShaft(room);
+    if (shaft) {
+      const hole = new THREE.Path();
+      shaft.forEach((p, i) => (i === 0 ? hole.moveTo(p[0], p[1]) : hole.lineTo(p[0], p[1])));
+      hole.closePath();
+      shape.holes.push(hole);
+    }
     const geo = new THREE.ShapeGeometry(shape);
     geo.rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(geo, selected ? floorSel : floorMat);
@@ -555,11 +568,161 @@ export function buildHouse(plan, selectedRoomId = null) {
     }
   }
 
+  function ringArea(pts) {
+    let area = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const q = pts[(i + 1) % pts.length];
+      area += p[0] * q[1] - q[0] * p[1];
+    }
+    return area;
+  }
+
+  function stairShaft(room) {
+    const model = basementModel(plan);
+    if (!model) return null;
+    let pts = stairCorners(model.stair);
+    if (!pts.every((p) => pointInPoly(p, room.points))) return null;
+    if (ringArea(room.points) * ringArea(pts) > 0) pts = [...pts].reverse();
+    return pts;
+  }
+
+  function addBasement() {
+    const model = basementModel(plan);
+    if (!model) return;
+    const { rect, levels, ramp, stair, bays } = model;
+    const floorY = levels.floorY;
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(rect.w, 0.15, rect.d), basementFloorMat);
+    slab.name = "basement";
+    slab.position.set(rect.x + rect.w / 2, floorY - 0.075, rect.z + rect.d / 2);
+    slab.receiveShadow = true;
+    slab.castShadow = true;
+    house.add(slab);
+
+    const yAt = (x, z) => Math.max(floorY + 0.08, groundHeight(x, z, plan));
+    const addRun = (x0, z0, x1, z1) => {
+      if (Math.hypot(x1 - x0, z1 - z0) < 0.05) return;
+      addPoly(
+        [
+          [x0, floorY, z0],
+          [x1, floorY, z1],
+          [x1, yAt(x1, z1), z1],
+          [x0, yAt(x0, z0), z0],
+        ],
+        retainMat,
+        "basement",
+      );
+    };
+    const door = ramp.door;
+    const edge = {
+      south: [rect.minX, rect.minZ, rect.maxX, rect.minZ],
+      north: [rect.minX, rect.maxZ, rect.maxX, rect.maxZ],
+      east: [rect.maxX, rect.minZ, rect.maxX, rect.maxZ],
+      west: [rect.minX, rect.minZ, rect.minX, rect.maxZ],
+    }[ramp.side];
+    const [ax, az, bx, bz] = edge;
+    const horizontal = ramp.side === "north" || ramp.side === "south";
+    const door0 = horizontal ? door[0][0] : door[0][1];
+    const door1 = horizontal ? door[1][0] : door[1][1];
+    const span0 = horizontal ? ax : az;
+    const span1 = horizontal ? bx : bz;
+    const lo = Math.min(door0, door1);
+    const hi = Math.max(door0, door1);
+    const at = (t) => (horizontal ? [t, az] : [ax, t]);
+    const cut = (t0, t1) => {
+      if (t1 - t0 < 0.05) return;
+      const p = at(t0);
+      const q = at(t1);
+      addRun(p[0], p[1], q[0], q[1]);
+    };
+    cut(Math.min(span0, span1), lo);
+    cut(hi, Math.max(span0, span1));
+    const head = floorY + ramp.doorH;
+    const gA = groundHeight(door[0][0], door[0][1], plan);
+    const gB = groundHeight(door[1][0], door[1][1], plan);
+    if (gA > head + 0.05 || gB > head + 0.05) {
+      addPoly(
+        [
+          [door[0][0], head, door[0][1]],
+          [door[1][0], head, door[1][1]],
+          [door[1][0], Math.max(head, gB), door[1][1]],
+          [door[0][0], Math.max(head, gA), door[0][1]],
+        ],
+        retainMat,
+        "basement",
+      );
+    }
+    const wide = Math.hypot(door[1][0] - door[0][0], door[1][1] - door[0][1]);
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.2, wide), ramp.doorH, 0.06), doorMat);
+    leaf.name = "basement-door";
+    leaf.position.set((door[0][0] + door[1][0]) / 2, floorY + ramp.doorH / 2, (door[0][1] + door[1][1]) / 2);
+    leaf.rotation.y = -Math.atan2(door[1][1] - door[0][1], door[1][0] - door[0][0]);
+    leaf.castShadow = true;
+    house.add(leaf);
+
+    const poly = ramp.polygon;
+    const groundAt = (p) => groundHeight(p[0], p[1], plan);
+    addPoly(
+      [
+        [poly[0][0], floorY, poly[0][1]],
+        [poly[1][0], floorY, poly[1][1]],
+        [poly[2][0], groundAt(poly[2]), poly[2][1]],
+        [poly[3][0], groundAt(poly[3]), poly[3][1]],
+      ],
+      rampMat,
+      "basement-ramp",
+    );
+    const kerb = (i, j) => {
+      const a = poly[i];
+      const b = poly[j];
+      const ga = groundAt(a);
+      const gb = groundAt(b);
+      const bottomA = i < 2 ? floorY : ga;
+      const bottomB = j < 2 ? floorY : gb;
+      addPoly(
+        [
+          [a[0], bottomA, a[1]],
+          [b[0], bottomB, b[1]],
+          [b[0], Math.max(bottomB, gb), b[1]],
+          [a[0], Math.max(bottomA, ga), a[1]],
+        ],
+        retainMat,
+        "basement-ramp",
+      );
+    };
+    kerb(0, 3);
+    kerb(1, 2);
+
+    for (const bay of bays) {
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.2, bay.w - 0.08), 0.02, Math.max(0.2, bay.d - 0.08)), bayMat);
+      pad.name = "basement-bay";
+      pad.position.set(bay.x + bay.w / 2, floorY + 0.02, bay.z + bay.d / 2);
+      pad.receiveShadow = true;
+      house.add(pad);
+    }
+
+    const flight = new THREE.Group();
+    flight.name = "basement-stair";
+    flight.position.set(stair.x, 0, stair.z);
+    flight.rotation.y = -(stair.rot || 0);
+    for (let i = 0; i < stair.count; i++) {
+      const tread = new THREE.Mesh(
+        new THREE.BoxGeometry(Math.max(0.05, stair.going - 0.01), Math.max(0.04, stair.rise - 0.01), stair.width),
+        stepMat,
+      );
+      tread.position.set(stair.going * (i + 0.5), floorY + stair.rise * (i + 0.5), 0);
+      tread.castShadow = true;
+      flight.add(tread);
+    }
+    house.add(flight);
+  }
+
   const stumps = plan.stumps || [];
   const drop = stumpDrop(plan);
   const reveal =
     (plan.showElectrical === true && ((plan.fittings || []).length > 0 || (plan.cables || []).length > 0)) ||
     (plan.showPlumbing === true && ((plan.fixtures || []).length > 0 || (plan.pipes || []).length > 0));
+  addBasement();
   if (stumps.length) addStumps(stumps);
   for (const deck of plan.decks || []) addDeck(deck, drop);
   if (!plan.framing) addRoof(plan, reveal);

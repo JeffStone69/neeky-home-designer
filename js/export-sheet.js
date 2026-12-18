@@ -1,3 +1,4 @@
+import { basementModel, rectCorners, stairCorners } from "./basement.js";
 import { APP_VERSION_LABEL, WALL_HEIGHT, WALL_THICK } from "./constants.js";
 import { deckCorners, normalizeDeck, stepCorners } from "./elements.js";
 import {
@@ -30,6 +31,38 @@ export function planEntities(state) {
   const poly = (layer, pts) => entities.push({ kind: "poly", layer, pts: pts.map((p) => [...p]) });
   const text = (layer, at, value, h = 0.18) => entities.push({ kind: "text", layer, at: [...at], text: String(value), h });
 
+  const basement = basementModel(state);
+  if (basement) {
+    poly("BASEMENT", rectCorners(basement.rect));
+    text("BASEMENT", [basement.rect.x + basement.rect.w / 2, basement.rect.z + basement.rect.d / 2], "Basement", 0.28);
+    for (const strip of basement.yard) poly("YARD", rectCorners(strip));
+    for (const bay of basement.bays) {
+      poly("BAY", [
+        [bay.x, bay.z],
+        [bay.x + bay.w, bay.z],
+        [bay.x + bay.w, bay.z + bay.d],
+        [bay.x, bay.z + bay.d],
+      ]);
+    }
+    poly("RAMP", basement.ramp.polygon);
+    const rampMid = basement.ramp.polygon.reduce((acc, p) => [acc[0] + p[0] / 4, acc[1] + p[1] / 4], [0, 0]);
+    text("RAMP", rampMid, "Ramp", 0.2);
+    const stairPts = stairCorners(basement.stair);
+    poly("STAIR", stairPts);
+    const steps = basement.stair.count;
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const a = [
+        stairPts[0][0] + (stairPts[3][0] - stairPts[0][0]) * t,
+        stairPts[0][1] + (stairPts[3][1] - stairPts[0][1]) * t,
+      ];
+      const b = [
+        stairPts[1][0] + (stairPts[2][0] - stairPts[1][0]) * t,
+        stairPts[1][1] + (stairPts[2][1] - stairPts[1][1]) * t,
+      ];
+      line("STAIR", a, b);
+    }
+  }
   const shadow = planShadow(state.walls, state.roof, state.sun);
   if (shadow) poly("SHADOW", shadow);
   const roof = roofModel(state.walls, state.roof);
@@ -261,6 +294,25 @@ export function layoutSheet(state, opts = {}) {
   for (const e of entities) {
     if (e.kind === "poly" && e.layer === "ROOF") strokeClosed(e.pts.map(map), "#6b6459", 0.35);
     else if (e.kind === "line" && e.layer === "ROOF") stroke([map(e.a), map(e.b)], "#6b6459", 0.3);
+  }
+  for (const e of entities) {
+    if (e.kind === "poly" && (e.layer === "BASEMENT" || e.layer === "YARD")) {
+      const pts = e.pts.map(map);
+      if (e.layer === "BASEMENT") fill(pts, "#e7eeea");
+      stroke([...pts, pts[0]], "#2f5d50", 0.35, [1.8, 1.1]);
+    } else if (e.kind === "poly" && e.layer === "RAMP") {
+      const pts = e.pts.map(map);
+      fill(pts, "#e7e1d4");
+      stroke([...pts, pts[0]], "#6b6459", 0.35, [1.4, 0.9]);
+    } else if (e.kind === "poly" && e.layer === "BAY") {
+      stroke([...e.pts.map(map), map(e.pts[0])], "#2f5d50", 0.25, [0.8, 0.6]);
+    } else if (e.kind === "poly" && e.layer === "STAIR") {
+      const pts = e.pts.map(map);
+      fill(pts, "#efe6d6");
+      strokeClosed(pts, "#6b6459", 0.3);
+    } else if (e.kind === "line" && e.layer === "STAIR") {
+      stroke([map(e.a), map(e.b)], "#6b6459", 0.2);
+    }
   }
   for (const e of entities) {
     if (e.kind === "line" && e.layer === "WALLS") {

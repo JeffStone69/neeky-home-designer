@@ -28,6 +28,7 @@
 // writes those heights before this list is built. They are counted exactly,
 // with no wastage. A slab is noted and has no posts.
 
+import { basementOrderLines, basementQuantities } from "./basement.js";
 import { WALL_HEIGHT } from "./constants.js";
 import { electricalOrderLines } from "./electrical.js";
 import { plumbingOrderLines } from "./plumbing.js";
@@ -346,6 +347,7 @@ export function takeoff(plan, opts = {}) {
     electrical: electricalOrderLines(plan),
     plumbing: plumbingOrderLines(plan),
     footings: footingSchedule(plan),
+    basement: basementQuantities(plan),
   };
 }
 
@@ -368,7 +370,8 @@ export function cutLabel(cut) {
 
 export function materialsSheetLines(plan) {
   const walls = plan?.walls || [];
-  if (!walls.some((wall) => wallLen(wall) > 1e-6)) return [];
+  const basementLines = basementOrderLines(basementQuantities(plan));
+  if (!walls.some((wall) => wallLen(wall) > 1e-6)) return basementLines;
   const r = takeoff(plan);
   const pct = r.wastage * 100;
   const lines = [
@@ -383,6 +386,7 @@ export function materialsSheetLines(plan) {
     "Cut list",
     ...r.cuts.map(cutLabel),
     ...roofOrderLines(r.roof),
+    ...basementOrderLines(r.basement),
   ];
   lines.push(...wrapWords(MATERIALS_NOTE, 40));
   lines.push(...wrapWords(MATERIALS_LIMIT, 40));
