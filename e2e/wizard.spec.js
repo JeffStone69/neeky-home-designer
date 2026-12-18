@@ -82,7 +82,10 @@ test("starting the wizard saves a sloped site and lists the stump heights", asyn
   expect(saved.version).toBe(7);
   expect(saved.site.grade).toBe(18);
   expect(saved.site.fall).toBe("east");
+  expect(saved.site.access).toBe("west");
   expect(saved.site.clearance).toBe(0.45);
+  expect(saved.steps.length).toBe(1);
+  expect(saved.steps[0].count).toBeLessThanOrEqual(3);
   expect(saved.site.foundation).toBe("stumps");
   const stumpHeights = saved.stumps.map((s) => s.height);
   expect(Math.max(...stumpHeights)).toBeGreaterThan(Math.min(...stumpHeights) + 0.5);

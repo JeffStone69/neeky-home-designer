@@ -7,7 +7,7 @@ import { roomsToPlan } from "./generate.js";
 import { bounds, uid } from "./geom.js";
 import { cloneRoof } from "./roof.js";
 import { importPlanData } from "./schema.js";
-import { normalizeSite, postsForFoundation, stampStumpHeights, uphillSide } from "./site.js";
+import { hasSlope, normalizeSite, postsForFoundation, stampStumpHeights, treadsToGrade, uphillSide } from "./site.js";
 
 const BAY = 2.4;
 
@@ -67,6 +67,183 @@ function skillion(plan, high = "north") {
   return plan;
 }
 
+const SIDE_ORDER = ["north", "east", "south", "west"];
+
+function rotateSide(side, turns) {
+  const i = SIDE_ORDER.indexOf(side);
+  if (i < 0) return side;
+  return SIDE_ORDER[(i + turns) % 4];
+}
+
+function spin(x, z, turns) {
+  let px = x;
+  let pz = z;
+  for (let i = 0; i < turns; i++) {
+    const nx = pz;
+    const nz = -px;
+    px = nx;
+    pz = nz;
+  }
+  return [Math.round(px * 1000) / 1000, Math.round(pz * 1000) / 1000];
+}
+
+function spinBox(x, z, w, d, turns) {
+  const corners = [spin(x, z, turns), spin(x + w, z, turns), spin(x + w, z + d, turns), spin(x, z + d, turns)];
+  const xs = corners.map((p) => p[0]);
+  const zs = corners.map((p) => p[1]);
+  const minX = Math.min(...xs);
+  const minZ = Math.min(...zs);
+  return { x: minX, z: minZ, w: Math.max(...xs) - minX, d: Math.max(...zs) - minZ };
+}
+
+function allPoints(plan) {
+  const pts = [];
+  for (const w of plan.walls || []) pts.push(w.a, w.b);
+  for (const d of plan.decks || []) pts.push([d.x, d.z], [d.x + d.w, d.z + d.d]);
+  for (const s of plan.stumps || []) pts.push([s.x, s.z]);
+  for (const s of plan.steps || []) pts.push([s.x, s.z]);
+  for (const f of plan.furniture || []) pts.push([f.x, f.z]);
+  for (const f of plan.fittings || []) pts.push([f.x, f.z]);
+  for (const e of plan.equipment || []) pts.push([e.x, e.z]);
+  for (const l of plan.labels || []) if (l.at) pts.push(l.at);
+  return pts.filter((p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+}
+
+function shiftPlan(plan, dx, dz) {
+  const move = (p) => {
+    if (!p) return p;
+    p[0] = Math.round((p[0] + dx) * 1000) / 1000;
+    p[1] = Math.round((p[1] + dz) * 1000) / 1000;
+    return p;
+  };
+  for (const w of plan.walls || []) {
+    move(w.a);
+    move(w.b);
+  }
+  for (const l of plan.labels || []) if (l.at) move(l.at);
+  for (const f of plan.furniture || []) {
+    f.x += dx;
+    f.z += dz;
+  }
+  for (const d of plan.decks || []) {
+    d.x += dx;
+    d.z += dz;
+  }
+  for (const s of plan.steps || []) {
+    s.x += dx;
+    s.z += dz;
+  }
+  for (const s of plan.stumps || []) {
+    s.x += dx;
+    s.z += dz;
+  }
+  for (const f of plan.fittings || []) {
+    f.x += dx;
+    f.z += dz;
+  }
+  for (const e of plan.equipment || []) {
+    e.x += dx;
+    e.z += dz;
+  }
+  for (const c of plan.cables || []) {
+    move(c.a);
+    move(c.b);
+  }
+  for (const p of plan.pins || []) move(p);
+}
+
+// Canonical plans face north. Clockwise quarter-turns aim that front downhill.
+function orientFrontToFall(plan, fall) {
+  const turns = { north: 0, east: 1, south: 2, west: 3 }[fall] || 0;
+  if (turns) {
+    const ang = -turns * (Math.PI / 2);
+    for (const w of plan.walls || []) {
+      w.a = spin(w.a[0], w.a[1], turns);
+      w.b = spin(w.b[0], w.b[1], turns);
+    }
+    for (const l of plan.labels || []) if (l.at) l.at = spin(l.at[0], l.at[1], turns);
+    for (const f of plan.furniture || []) {
+      const p = spin(f.x, f.z, turns);
+      f.x = p[0];
+      f.z = p[1];
+      f.rot = (f.rot || 0) + ang;
+    }
+    for (const d of plan.decks || []) Object.assign(d, spinBox(d.x, d.z, d.w, d.d, turns));
+    for (const e of plan.equipment || []) Object.assign(e, spinBox(e.x, e.z, e.w, e.d, turns));
+    for (const s of plan.steps || []) {
+      const p = spin(s.x, s.z, turns);
+      s.x = p[0];
+      s.z = p[1];
+      s.rot = (s.rot || 0) + ang;
+    }
+    for (const s of plan.stumps || []) {
+      const p = spin(s.x, s.z, turns);
+      s.x = p[0];
+      s.z = p[1];
+    }
+    for (const f of plan.fittings || []) {
+      const p = spin(f.x, f.z, turns);
+      f.x = p[0];
+      f.z = p[1];
+    }
+    for (const c of plan.cables || []) {
+      if (c.a) c.a = spin(c.a[0], c.a[1], turns);
+      if (c.b) c.b = spin(c.b[0], c.b[1], turns);
+    }
+    for (const p of plan.pins || []) {
+      const n = spin(p[0], p[1], turns);
+      p[0] = n[0];
+      p[1] = n[1];
+    }
+    if (plan.roof) plan.roof = cloneRoof({ ...plan.roof, high: rotateSide(plan.roof.high, turns) });
+  }
+  const pts = allPoints(plan);
+  if (!pts.length) return;
+  const minX = Math.min(...pts.map((p) => p[0]));
+  const minZ = Math.min(...pts.map((p) => p[1]));
+  if (minX || minZ) shiftPlan(plan, -minX, -minZ);
+  for (const d of plan.decks || []) {
+    if (d.name === "North deck") d.name = "Outlook deck";
+  }
+}
+
+const ENTRY_ROT = { north: Math.PI / 2, south: -Math.PI / 2, east: 0, west: Math.PI };
+const ENTRY_NUDGE = { north: [0, 0.15], south: [0, -0.15], east: [0.15, 0], west: [-0.15, 0] };
+
+function placeUphillEntry(plan, site) {
+  const uphill = uphillSide(site.fall);
+  ensureAccessDoor(plan, uphill);
+  const box = bounds(plan.walls || []);
+  const walls = sideWalls(plan.walls, box, uphill);
+  let best = null;
+  let bestLen = 0;
+  for (const w of walls) {
+    const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    if (len > bestLen) {
+      best = w;
+      bestLen = len;
+    }
+  }
+  if (!best || !(site.clearance > 0.02)) {
+    plan.steps = [];
+    return;
+  }
+  const nudge = ENTRY_NUDGE[uphill];
+  const step = {
+    id: uid("steps"),
+    x: Math.round(((best.a[0] + best.b[0]) / 2 + nudge[0]) * 1000) / 1000,
+    z: Math.round(((best.a[1] + best.b[1]) / 2 + nudge[1]) * 1000) / 1000,
+    rot: ENTRY_ROT[uphill],
+    width: 1.2,
+    count: 1,
+    rise: 0.15,
+    going: 0.28,
+  };
+  const needed = hasSlope(site) ? treadsToGrade(step, { ...plan, site }) : Math.ceil((site.clearance - 0.02) / step.rise - 1e-9);
+  step.count = Math.max(1, needed);
+  plan.steps = [step];
+}
+
 function baselinePlan() {
   return importPlanData(structuredClone(belliPark));
 }
@@ -98,18 +275,7 @@ function castelloPlan() {
     [["Lower living", "Hall"]],
   );
   plan.title = "Castello";
-  plan.steps = [
-    {
-      id: uid("steps"),
-      x: 6.75,
-      z: -0.15,
-      rot: Math.PI / 2,
-      width: 1.2,
-      count: 4,
-      rise: 0.15,
-      going: 0.28,
-    },
-  ];
+  plan.decks = [{ id: uid("deck"), kind: "deck", name: "Outlook deck", x: 0, z: 3.8, w: 12, d: 2.4 }];
   return plan;
 }
 
@@ -125,6 +291,7 @@ function fabshackPlan() {
     ],
   );
   plan.title = "Fabshack";
+  plan.decks = [{ id: uid("deck"), kind: "deck", name: "Outlook deck", x: 0, z: depth - 1.2, w: BAY * 4, d: 2.4 }];
   return skillion(plan, "north");
 }
 
@@ -144,15 +311,17 @@ export function applyWizard(input) {
     grade: input?.grade,
     fall: input?.fall,
     clearance: input?.clearance,
-    access: input?.access,
+    access: uphillSide(input?.fall),
     foundation: input?.foundation,
   });
+  site.access = uphillSide(site.fall);
+  orientFrontToFall(plan, site.fall);
+  if (key === "castello") plan.roof = cloneRoof({ ...(plan.roof || {}), shape: "skillion", high: uphillSide(site.fall) });
   plan.site = site;
-  if (key === "castello") plan.roof = cloneRoof({ shape: "skillion", high: uphillSide(site.fall) });
-  ensureAccessDoor(plan, site.access);
   if (!(key === "baseline" && site.foundation === "stumps")) {
     plan.stumps = postsForFoundation(bounds(plan.walls || []), site);
   }
   plan.stumps = stampStumpHeights(plan.stumps || [], site);
+  placeUphillEntry(plan, site);
   return plan;
 }

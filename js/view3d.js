@@ -252,14 +252,23 @@ export function createView3D(canvas) {
     let camZ = cz + span * 0.95;
     let lookY = 0.4;
     if (hasSlope(plan?.site)) {
-      camY = span * 0.42;
-      lookY = 0.15;
-      if (plan.site.fall === "east" || plan.site.fall === "west") {
-        camX = cx + span * 0.2;
-        camZ = cz + span * 1.45;
+      camY = span * 0.48;
+      lookY = 0.2;
+      const fall = plan.site.fall;
+      // Sit uphill and to one side, so the short entry is near and the front deck
+      // runs downhill toward the top of the view.
+      if (fall === "north") {
+        camX = cx + span * 0.95;
+        camZ = cz - span * 1.05;
+      } else if (fall === "east") {
+        camX = cx - span * 1.05;
+        camZ = cz - span * 0.95;
+      } else if (fall === "west") {
+        camX = cx + span * 1.05;
+        camZ = cz - span * 0.95;
       } else {
-        camX = cx + span * 1.45;
-        camZ = cz + span * 0.2;
+        camX = cx + span * 0.95;
+        camZ = cz + span * 1.05;
       }
     }
     camera.position.set(camX, camY, camZ);

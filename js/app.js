@@ -67,7 +67,7 @@ import {
   tinyHomePower,
 } from "./power.js";
 import { cloneRoof, roofFitCount, roofModel } from "./roof.js";
-import { cloneSite, stampStumpHeights } from "./site.js";
+import { cloneSite, stampStumpHeights, uphillSide } from "./site.js";
 import { cloneSun, sunPosition } from "./sun.js";
 import { serializePlan } from "./schema.js";
 import { applyWizard } from "./templates.js";
@@ -237,6 +237,14 @@ export function mount(root) {
       btn.addEventListener("click", () => {
         const key = btn.dataset.fall ? "fall" : btn.dataset.access ? "access" : btn.dataset.foundation ? "foundation" : "template";
         form.querySelectorAll(`[data-${key}]`).forEach((other) => other.classList.toggle("active", other === btn));
+        const opposite = { north: "south", south: "north", east: "west", west: "east" };
+        if (key === "fall") {
+          const up = uphillSide(btn.dataset.fall);
+          form.querySelectorAll("[data-access]").forEach((other) => other.classList.toggle("active", other.dataset.access === up));
+        } else if (key === "access") {
+          const down = opposite[btn.dataset.access];
+          form.querySelectorAll("[data-fall]").forEach((other) => other.classList.toggle("active", other.dataset.fall === down));
+        }
       });
     });
     form.querySelector("[data-setup=skip]").addEventListener("click", () => {

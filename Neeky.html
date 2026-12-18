@@ -1161,10 +1161,16 @@
   letter-spacing: -0.02em;
 }
 
-.wizard-lede {
+.wizard-lede,
+.wizard-note {
   margin: 6px 0 14px;
   color: var(--muted);
   font-size: 13px;
+}
+
+.wizard-note {
+  margin: 6px 0 0;
+  font-size: 12px;
 }
 
 .wizard-label {
@@ -35892,22 +35898,25 @@ function stepFlight(step, plan) {
   const raw = Number(step?.count);
   const count = raw > 0 ? raw : STEP_COUNT;
   if (!hasSlope(plan?.site)) return { rise, going, count };
-  const x0 = Number(step?.x);
-  const z0 = Number(step?.z);
+  const needed = treadsToGrade(step, plan);
+  const n = Math.min(MAX_TREADS, Math.max(Math.ceil(count - 1e-9), needed));
+  return { rise, going, count: n };
+}
+function treadsToGrade(step, plan) {
+  if (!hasSlope(plan?.site)) return 0;
+  const rise = Number(step?.rise) > 0 ? Number(step.rise) : STEP_RISE;
+  const going = Number(step?.going) > 0 ? Number(step.going) : STEP_GOING;
+  const x0 = Number.isFinite(Number(step?.x)) ? Number(step.x) : 0;
+  const z0 = Number.isFinite(Number(step?.z)) ? Number(step.z) : 0;
   const ang = Number(step?.rot) || 0;
   const runX = Math.cos(ang);
   const runZ = Math.sin(ang);
-  const site = normalizeSite(plan.site);
-  const [fx, fz] = FALL_VECTOR[site.fall];
-  const slopeAlong = (runX * fx + runZ * fz) * Math.tan(site.grade * Math.PI / 180);
-  const g0 = groundHeight(Number.isFinite(x0) ? x0 : 0, Number.isFinite(z0) ? z0 : 0, plan);
-  const drop = -g0;
-  const close = rise - going * slopeAlong;
-  if (!(drop > 0.02)) return { rise, going, count };
-  let needed = MAX_TREADS;
-  if (close > 0.01) needed = Math.ceil((drop - 0.02) / close - 1e-9);
-  const n = Math.min(MAX_TREADS, Math.max(Math.ceil(count - 1e-9), needed));
-  return { rise, going, count: n };
+  if (-groundHeight(x0, z0, plan) <= 0.02) return 0;
+  for (let n = 1; n < MAX_TREADS; n++) {
+    const ground = groundHeight(x0 + runX * going * n, z0 + runZ * going * n, plan);
+    if (-rise * n <= ground + 0.02) return n;
+  }
+  return MAX_TREADS;
 }
 function skidPosts(box, clearance) {
   const alongX = box.w >= box.h;
@@ -37661,14 +37670,21 @@ function createView3D(canvas) {
     let camZ = cz + span * 0.95;
     let lookY = 0.4;
     if (hasSlope(plan?.site)) {
-      camY = span * 0.42;
-      lookY = 0.15;
-      if (plan.site.fall === "east" || plan.site.fall === "west") {
-        camX = cx + span * 0.2;
-        camZ = cz + span * 1.45;
+      camY = span * 0.48;
+      lookY = 0.2;
+      const fall = plan.site.fall;
+      if (fall === "north") {
+        camX = cx + span * 0.95;
+        camZ = cz - span * 1.05;
+      } else if (fall === "east") {
+        camX = cx - span * 1.05;
+        camZ = cz - span * 0.95;
+      } else if (fall === "west") {
+        camX = cx + span * 1.05;
+        camZ = cz - span * 0.95;
       } else {
-        camX = cx + span * 1.45;
-        camZ = cz + span * 0.2;
+        camX = cx + span * 0.95;
+        camZ = cz + span * 1.05;
       }
     }
     camera.position.set(camX, camY, camZ);
@@ -43381,6 +43397,173 @@ function skillion(plan, high = "north") {
   plan.roof = cloneRoof({ shape: "skillion", high });
   return plan;
 }
+var SIDE_ORDER = ["north", "east", "south", "west"];
+function rotateSide(side, turns) {
+  const i = SIDE_ORDER.indexOf(side);
+  if (i < 0) return side;
+  return SIDE_ORDER[(i + turns) % 4];
+}
+function spin(x, z, turns) {
+  let px2 = x;
+  let pz2 = z;
+  for (let i = 0; i < turns; i++) {
+    const nx = pz2;
+    const nz = -px2;
+    px2 = nx;
+    pz2 = nz;
+  }
+  return [Math.round(px2 * 1e3) / 1e3, Math.round(pz2 * 1e3) / 1e3];
+}
+function spinBox(x, z, w, d, turns) {
+  const corners = [spin(x, z, turns), spin(x + w, z, turns), spin(x + w, z + d, turns), spin(x, z + d, turns)];
+  const xs = corners.map((p) => p[0]);
+  const zs = corners.map((p) => p[1]);
+  const minX = Math.min(...xs);
+  const minZ = Math.min(...zs);
+  return { x: minX, z: minZ, w: Math.max(...xs) - minX, d: Math.max(...zs) - minZ };
+}
+function allPoints(plan) {
+  const pts = [];
+  for (const w of plan.walls || []) pts.push(w.a, w.b);
+  for (const d of plan.decks || []) pts.push([d.x, d.z], [d.x + d.w, d.z + d.d]);
+  for (const s of plan.stumps || []) pts.push([s.x, s.z]);
+  for (const s of plan.steps || []) pts.push([s.x, s.z]);
+  for (const f of plan.furniture || []) pts.push([f.x, f.z]);
+  for (const f of plan.fittings || []) pts.push([f.x, f.z]);
+  for (const e of plan.equipment || []) pts.push([e.x, e.z]);
+  for (const l of plan.labels || []) if (l.at) pts.push(l.at);
+  return pts.filter((p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+}
+function shiftPlan(plan, dx, dz) {
+  const move = (p) => {
+    if (!p) return p;
+    p[0] = Math.round((p[0] + dx) * 1e3) / 1e3;
+    p[1] = Math.round((p[1] + dz) * 1e3) / 1e3;
+    return p;
+  };
+  for (const w of plan.walls || []) {
+    move(w.a);
+    move(w.b);
+  }
+  for (const l of plan.labels || []) if (l.at) move(l.at);
+  for (const f of plan.furniture || []) {
+    f.x += dx;
+    f.z += dz;
+  }
+  for (const d of plan.decks || []) {
+    d.x += dx;
+    d.z += dz;
+  }
+  for (const s of plan.steps || []) {
+    s.x += dx;
+    s.z += dz;
+  }
+  for (const s of plan.stumps || []) {
+    s.x += dx;
+    s.z += dz;
+  }
+  for (const f of plan.fittings || []) {
+    f.x += dx;
+    f.z += dz;
+  }
+  for (const e of plan.equipment || []) {
+    e.x += dx;
+    e.z += dz;
+  }
+  for (const c of plan.cables || []) {
+    move(c.a);
+    move(c.b);
+  }
+  for (const p of plan.pins || []) move(p);
+}
+function orientFrontToFall(plan, fall) {
+  const turns = { north: 0, east: 1, south: 2, west: 3 }[fall] || 0;
+  if (turns) {
+    const ang = -turns * (Math.PI / 2);
+    for (const w of plan.walls || []) {
+      w.a = spin(w.a[0], w.a[1], turns);
+      w.b = spin(w.b[0], w.b[1], turns);
+    }
+    for (const l of plan.labels || []) if (l.at) l.at = spin(l.at[0], l.at[1], turns);
+    for (const f of plan.furniture || []) {
+      const p = spin(f.x, f.z, turns);
+      f.x = p[0];
+      f.z = p[1];
+      f.rot = (f.rot || 0) + ang;
+    }
+    for (const d of plan.decks || []) Object.assign(d, spinBox(d.x, d.z, d.w, d.d, turns));
+    for (const e of plan.equipment || []) Object.assign(e, spinBox(e.x, e.z, e.w, e.d, turns));
+    for (const s of plan.steps || []) {
+      const p = spin(s.x, s.z, turns);
+      s.x = p[0];
+      s.z = p[1];
+      s.rot = (s.rot || 0) + ang;
+    }
+    for (const s of plan.stumps || []) {
+      const p = spin(s.x, s.z, turns);
+      s.x = p[0];
+      s.z = p[1];
+    }
+    for (const f of plan.fittings || []) {
+      const p = spin(f.x, f.z, turns);
+      f.x = p[0];
+      f.z = p[1];
+    }
+    for (const c of plan.cables || []) {
+      if (c.a) c.a = spin(c.a[0], c.a[1], turns);
+      if (c.b) c.b = spin(c.b[0], c.b[1], turns);
+    }
+    for (const p of plan.pins || []) {
+      const n = spin(p[0], p[1], turns);
+      p[0] = n[0];
+      p[1] = n[1];
+    }
+    if (plan.roof) plan.roof = cloneRoof({ ...plan.roof, high: rotateSide(plan.roof.high, turns) });
+  }
+  const pts = allPoints(plan);
+  if (!pts.length) return;
+  const minX = Math.min(...pts.map((p) => p[0]));
+  const minZ = Math.min(...pts.map((p) => p[1]));
+  if (minX || minZ) shiftPlan(plan, -minX, -minZ);
+  for (const d of plan.decks || []) {
+    if (d.name === "North deck") d.name = "Outlook deck";
+  }
+}
+var ENTRY_ROT = { north: Math.PI / 2, south: -Math.PI / 2, east: 0, west: Math.PI };
+var ENTRY_NUDGE = { north: [0, 0.15], south: [0, -0.15], east: [0.15, 0], west: [-0.15, 0] };
+function placeUphillEntry(plan, site) {
+  const uphill = uphillSide(site.fall);
+  ensureAccessDoor(plan, uphill);
+  const box = bounds(plan.walls || []);
+  const walls = sideWalls(plan.walls, box, uphill);
+  let best = null;
+  let bestLen = 0;
+  for (const w of walls) {
+    const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    if (len > bestLen) {
+      best = w;
+      bestLen = len;
+    }
+  }
+  if (!best || !(site.clearance > 0.02)) {
+    plan.steps = [];
+    return;
+  }
+  const nudge = ENTRY_NUDGE[uphill];
+  const step = {
+    id: uid("steps"),
+    x: Math.round(((best.a[0] + best.b[0]) / 2 + nudge[0]) * 1e3) / 1e3,
+    z: Math.round(((best.a[1] + best.b[1]) / 2 + nudge[1]) * 1e3) / 1e3,
+    rot: ENTRY_ROT[uphill],
+    width: 1.2,
+    count: 1,
+    rise: 0.15,
+    going: 0.28
+  };
+  const needed = hasSlope(site) ? treadsToGrade(step, { ...plan, site }) : Math.ceil((site.clearance - 0.02) / step.rise - 1e-9);
+  step.count = Math.max(1, needed);
+  plan.steps = [step];
+}
 function baselinePlan() {
   return importPlanData(structuredClone(belli_park_6x9_plan_default));
 }
@@ -43410,18 +43593,7 @@ function castelloPlan() {
     [["Lower living", "Hall"]]
   );
   plan.title = "Castello";
-  plan.steps = [
-    {
-      id: uid("steps"),
-      x: 6.75,
-      z: -0.15,
-      rot: Math.PI / 2,
-      width: 1.2,
-      count: 4,
-      rise: 0.15,
-      going: 0.28
-    }
-  ];
+  plan.decks = [{ id: uid("deck"), kind: "deck", name: "Outlook deck", x: 0, z: 3.8, w: 12, d: 2.4 }];
   return plan;
 }
 function fabshackPlan() {
@@ -43436,6 +43608,7 @@ function fabshackPlan() {
     ]
   );
   plan.title = "Fabshack";
+  plan.decks = [{ id: uid("deck"), kind: "deck", name: "Outlook deck", x: 0, z: depth - 1.2, w: BAY * 4, d: 2.4 }];
   return skillion(plan, "north");
 }
 var TEMPLATES = {
@@ -43452,16 +43625,18 @@ function applyWizard(input) {
     grade: input?.grade,
     fall: input?.fall,
     clearance: input?.clearance,
-    access: input?.access,
+    access: uphillSide(input?.fall),
     foundation: input?.foundation
   });
+  site.access = uphillSide(site.fall);
+  orientFrontToFall(plan, site.fall);
+  if (key === "castello") plan.roof = cloneRoof({ ...plan.roof || {}, shape: "skillion", high: uphillSide(site.fall) });
   plan.site = site;
-  if (key === "castello") plan.roof = cloneRoof({ shape: "skillion", high: uphillSide(site.fall) });
-  ensureAccessDoor(plan, site.access);
   if (!(key === "baseline" && site.foundation === "stumps")) {
     plan.stumps = postsForFoundation(bounds(plan.walls || []), site);
   }
   plan.stumps = stampStumpHeights(plan.stumps || [], site);
+  placeUphillEntry(plan, site);
   return plan;
 }
 
@@ -43887,6 +44062,7 @@ function wizardChip(group, id, label, on) {
 }
 function wizardHtml(site) {
   const s = normalizeSite(site);
+  const entry = uphillSide(s.fall);
   const grade = Math.round(s.grade);
   const side = (group, value) => ["north", "south", "east", "west"].map((id) => wizardChip(group, id, id[0].toUpperCase() + id.slice(1), value === id)).join("");
   const foundations = [
@@ -43913,8 +44089,9 @@ function wizardHtml(site) {
       <input name="clearance" inputmode="decimal" autocomplete="off" value="${escapeHtml(formatNum(s.clearance))}" />
       <span>m</span>
     </label>
-    <p class="wizard-label">Access side</p>
-    <div class="chips">${side("access", s.access)}</div>
+    <p class="wizard-label">Entry (uphill)</p>
+    <div class="chips">${side("access", entry)}</div>
+    <p class="wizard-note">The front and deck face downhill. The entry is uphill, so the steps stay short.</p>
     <p class="wizard-label">Foundation</p>
     <div class="chips">${foundations}</div>
     <p class="wizard-label">Starting design</p>
@@ -44358,6 +44535,14 @@ function mount(root) {
       btn.addEventListener("click", () => {
         const key = btn.dataset.fall ? "fall" : btn.dataset.access ? "access" : btn.dataset.foundation ? "foundation" : "template";
         form.querySelectorAll(`[data-${key}]`).forEach((other) => other.classList.toggle("active", other === btn));
+        const opposite = { north: "south", south: "north", east: "west", west: "east" };
+        if (key === "fall") {
+          const up = uphillSide(btn.dataset.fall);
+          form.querySelectorAll("[data-access]").forEach((other) => other.classList.toggle("active", other.dataset.access === up));
+        } else if (key === "access") {
+          const down = opposite[btn.dataset.access];
+          form.querySelectorAll("[data-fall]").forEach((other) => other.classList.toggle("active", other.dataset.fall === down));
+        }
       });
     });
     form.querySelector("[data-setup=skip]").addEventListener("click", () => {

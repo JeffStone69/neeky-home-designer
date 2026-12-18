@@ -145,11 +145,11 @@ test("starter templates match the four footprints", () => {
   assert.equal(mcBox.h, 6);
   assert.equal(mcBox.w * mcBox.h, 60);
   assert.equal(mc.roof.shape, "skillion");
-  assert.equal(mc.roof.high, "north");
+  assert.equal(mc.roof.high, "south");
   const deck = mc.decks[0];
   assert.equal(deck.name, "Cantilever deck");
-  assert.ok(deck.z < mcBox.maxZ);
-  assert.ok(deck.z + deck.d > Math.max(...mc.stumps.map((s) => s.z)) + 0.4);
+  assert.ok(deck.z + deck.d > mcBox.minZ);
+  assert.ok(deck.z < Math.min(...mc.stumps.map((s) => s.z)) - 0.3);
 
   const cast = applyWizard({ template: "castello", grade: 8, fall: "east", foundation: "stumps" });
   const castBox = bounds(cast.walls);
@@ -162,7 +162,7 @@ test("starter templates match the four footprints", () => {
   const fab = applyWizard({ template: "fabshack", grade: 0, foundation: "stumps" });
   const fabBox = bounds(fab.walls);
   assert.equal(fabBox.w, 9.6);
-  assert.ok(Math.abs(fabBox.w * fabBox.h - 50) < 1e-9);
+  assert.ok(Math.abs(fabBox.w * fabBox.h - 50) < 0.02);
   assert.equal(normalizePlan(fab).rooms.length, 4);
 });
 
@@ -178,8 +178,9 @@ test("foundation choice changes the posts, and a slab keeps a sloping ground", (
   assert.equal(new Set(skids.stumps.map((s) => s.z)).size, 2);
   assert.equal(slab.stumps.length, 0);
   assert.ok(groundHeight(0, 0, slab) > groundHeight(0, 6, slab));
-  const west = applyWizard({ template: "fabshack", access: "west", grade: 0, foundation: "stumps" });
-  assert.equal(hasAccessDoor(west, "west"), true);
+  const entry = applyWizard({ template: "fabshack", access: "west", grade: 0, foundation: "stumps" });
+  assert.equal(entry.site.access, "north");
+  assert.equal(hasAccessDoor(entry, "north"), true);
 });
 
 test("materials list the differing stump heights and ignore wastage", () => {
@@ -241,7 +242,7 @@ test("deck steps keep the saved flight on a flat site and on a legacy save", () 
   assert.equal(saved.steps[0].count, flat.steps[0].count);
 });
 
-test("deck steps on a slope add treads at the same rise until they meet grade", () => {
+test("the front faces downhill and the uphill entry keeps a short flight", () => {
   const plan = normalizePlan(
     applyWizard({
       template: "baseline",
@@ -251,21 +252,42 @@ test("deck steps on a slope add treads at the same rise until they meet grade", 
       foundation: "stumps",
     }),
   );
+  assert.equal(plan.site.access, "west");
+  const box = bounds(plan.walls);
+  const deck = plan.decks[0];
+  assert.ok(deck.x + deck.w / 2 > (box.minX + box.maxX) / 2);
+  assert.ok(deck.x + deck.w > box.maxX + 0.2);
   const step = plan.steps[0];
+  assert.ok(step.count <= 3);
+  assert.ok(step.x <= box.minX + 0.3);
+  assert.ok(Math.cos(step.rot) < -0.9);
   const flight = stepFlight(step, plan);
-  assert.ok(flight.count > step.count);
+  assert.equal(flight.count, step.count);
   assert.equal(flight.rise, step.rise);
-  assert.equal(flight.going, step.going);
-  assert.equal(plan.steps[0].count, step.count);
   const [x, z] = nose(step, flight);
   const ground = groundHeight(x, z, plan);
   const bottom = -flight.rise * flight.count;
   assert.ok(bottom <= ground + 0.02);
-  assert.ok(ground - bottom < flight.rise);
+  assert.ok(ground - bottom < flight.rise + 0.02);
   const drawn = lowestStepBottom(plan);
   assert.equal(drawn.n, flight.count);
   assert.ok(Math.abs(drawn.bottom - bottom) < 0.02);
-  assert.equal(takeoff(plan).footings.count > 0, true);
+  const east = Math.max(...plan.stumps.map((s) => s.height));
+  const west = Math.min(...plan.stumps.map((s) => s.height));
+  assert.ok(east > west + 0.5);
+  assert.equal(takeoff(plan).footings.lines.length > 1, true);
+
+  const walk = applyWizard({
+    template: "mccarrs",
+    grade: 12,
+    fall: "north",
+    clearance: 0,
+    foundation: "stumps",
+  });
+  assert.equal(walk.steps.length, 0);
+  assert.equal(hasAccessDoor(walk, "south"), true);
+  const walkBox = bounds(walk.walls);
+  assert.ok(walk.decks[0].z + walk.decks[0].d > walkBox.maxZ + 0.2);
 
   const downhill = {
     x: 0,

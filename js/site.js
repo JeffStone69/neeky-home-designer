@@ -144,22 +144,28 @@ export function stepFlight(step, plan) {
   const raw = Number(step?.count);
   const count = raw > 0 ? raw : STEP_COUNT;
   if (!hasSlope(plan?.site)) return { rise, going, count };
-  const x0 = Number(step?.x);
-  const z0 = Number(step?.z);
+  const needed = treadsToGrade(step, plan);
+  const n = Math.min(MAX_TREADS, Math.max(Math.ceil(count - 1e-9), needed));
+  return { rise, going, count: n };
+}
+
+// How many saved risers it takes for this flight to meet the ground.
+// Zero when the start is already at grade. The run direction is the step's rot.
+export function treadsToGrade(step, plan) {
+  if (!hasSlope(plan?.site)) return 0;
+  const rise = Number(step?.rise) > 0 ? Number(step.rise) : STEP_RISE;
+  const going = Number(step?.going) > 0 ? Number(step.going) : STEP_GOING;
+  const x0 = Number.isFinite(Number(step?.x)) ? Number(step.x) : 0;
+  const z0 = Number.isFinite(Number(step?.z)) ? Number(step.z) : 0;
   const ang = Number(step?.rot) || 0;
   const runX = Math.cos(ang);
   const runZ = Math.sin(ang);
-  const site = normalizeSite(plan.site);
-  const [fx, fz] = FALL_VECTOR[site.fall];
-  const slopeAlong = (runX * fx + runZ * fz) * Math.tan((site.grade * Math.PI) / 180);
-  const g0 = groundHeight(Number.isFinite(x0) ? x0 : 0, Number.isFinite(z0) ? z0 : 0, plan);
-  const drop = -g0;
-  const close = rise - going * slopeAlong;
-  if (!(drop > 0.02)) return { rise, going, count };
-  let needed = MAX_TREADS;
-  if (close > 0.01) needed = Math.ceil((drop - 0.02) / close - 1e-9);
-  const n = Math.min(MAX_TREADS, Math.max(Math.ceil(count - 1e-9), needed));
-  return { rise, going, count: n };
+  if (-groundHeight(x0, z0, plan) <= 0.02) return 0;
+  for (let n = 1; n < MAX_TREADS; n++) {
+    const ground = groundHeight(x0 + runX * going * n, z0 + runZ * going * n, plan);
+    if (-rise * n <= ground + 0.02) return n;
+  }
+  return MAX_TREADS;
 }
 
 function skidPosts(box, clearance) {

@@ -1116,10 +1116,16 @@
   letter-spacing: -0.02em;
 }
 
-.wizard-lede {
+.wizard-lede,
+.wizard-note {
   margin: 6px 0 14px;
   color: var(--muted);
   font-size: 13px;
+}
+
+.wizard-note {
+  margin: 6px 0 0;
+  font-size: 12px;
 }
 
 .wizard-label {

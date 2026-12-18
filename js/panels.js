@@ -14,7 +14,7 @@ import {
   peakSummary,
 } from "./power.js";
 import { ROOF_LIMIT, SOLAR_SETBACK, defaultRoof } from "./roof.js";
-import { normalizeSite } from "./site.js";
+import { normalizeSite, uphillSide } from "./site.js";
 import {
   compassName,
   formatOffset,
@@ -513,6 +513,7 @@ function wizardChip(group, id, label, on) {
 
 export function wizardHtml(site) {
   const s = normalizeSite(site);
+  const entry = uphillSide(s.fall);
   const grade = Math.round(s.grade);
   const side = (group, value) =>
     ["north", "south", "east", "west"]
@@ -544,8 +545,9 @@ export function wizardHtml(site) {
       <input name="clearance" inputmode="decimal" autocomplete="off" value="${escapeHtml(formatNum(s.clearance))}" />
       <span>m</span>
     </label>
-    <p class="wizard-label">Access side</p>
-    <div class="chips">${side("access", s.access)}</div>
+    <p class="wizard-label">Entry (uphill)</p>
+    <div class="chips">${side("access", entry)}</div>
+    <p class="wizard-note">The front and deck face downhill. The entry is uphill, so the steps stay short.</p>
     <p class="wizard-label">Foundation</p>
     <div class="chips">${foundations}</div>
     <p class="wizard-label">Starting design</p>
