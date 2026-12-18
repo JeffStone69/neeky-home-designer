@@ -11,7 +11,8 @@ import {
   sceneBounds,
   wallLen,
 } from "./geom.js";
-import { fittingMark, fittingOutline } from "./electrical.js";
+import { CABLE, cableType, fittingMark, fittingOutline } from "./electrical.js";
+import { PIPE, fixtureMark, fixtureOutline, pipeType } from "./plumbing.js";
 import { materialsSheetLines } from "./materials.js";
 import { equipmentCorners, powerSheetLines, wrapWords } from "./power.js";
 import { roofFitCount, roofModel } from "./roof.js";
@@ -109,12 +110,39 @@ export function planEntities(state) {
   }
   for (const cable of state.cables || []) {
     if (!cable?.a || !cable?.b) continue;
-    line("CABLES", cable.a, cable.b);
+    const type = cableType(cable);
+    const spec = CABLE[type];
+    entities.push({
+      kind: "line",
+      layer: `CABLE-${type.toUpperCase()}`,
+      a: [...cable.a],
+      b: [...cable.b],
+      color: spec.color,
+      dash: spec.sheetDash,
+    });
   }
   for (const fitting of state.fittings || []) {
     if (!Number.isFinite(Number(fitting.x)) || !Number.isFinite(Number(fitting.z))) continue;
     poly("ELECTRICAL", fittingOutline(fitting));
     text("ELECTRICAL", [fitting.x, fitting.z], fittingMark(fitting.kind), 0.2);
+  }
+  for (const pipe of state.pipes || []) {
+    if (!pipe?.a || !pipe?.b) continue;
+    const type = pipeType(pipe);
+    const spec = PIPE[type];
+    entities.push({
+      kind: "line",
+      layer: `PIPE-${type.toUpperCase()}`,
+      a: [...pipe.a],
+      b: [...pipe.b],
+      color: spec.color,
+      dash: spec.sheetDash,
+    });
+  }
+  for (const fixture of state.fixtures || []) {
+    if (!Number.isFinite(Number(fixture.x)) || !Number.isFinite(Number(fixture.z))) continue;
+    poly("PLUMBING", fixtureOutline(fixture));
+    text("PLUMBING", [fixture.x, fixture.z], fixtureMark(fixture.kind), 0.2);
   }
   for (const w of state.walls || []) line("WALLS", w.a, w.b);
   for (const op of state.openings || []) {
@@ -292,8 +320,11 @@ export function layoutSheet(state, opts = {}) {
     }
   }
   for (const e of entities) {
-    if (e.kind === "line" && e.layer === "CABLES") {
-      stroke([map(e.a), map(e.b)], "#2f5d50", 0.45, [1.6, 1]);
+    if (e.kind === "line" && String(e.layer).startsWith("CABLE")) {
+      stroke([map(e.a), map(e.b)], e.color || "#c45c26", 0.45, e.dash);
+    }
+    if (e.kind === "line" && String(e.layer).startsWith("PIPE")) {
+      stroke([map(e.a), map(e.b)], e.color || "#1d6a9a", 0.5, e.dash);
     }
   }
   for (const e of entities) {
@@ -301,6 +332,11 @@ export function layoutSheet(state, opts = {}) {
       const pts = e.pts.map(map);
       fill(pts, "#f7f4ec");
       strokeClosed(pts, "#2f5d50", 0.4);
+    }
+    if (e.kind === "poly" && e.layer === "PLUMBING") {
+      const pts = e.pts.map(map);
+      fill(pts, "#f7f4ec");
+      strokeClosed(pts, "#1d6a9a", 0.4);
     }
   }
   for (const e of entities) {

@@ -240,7 +240,8 @@
 #materials-btn span,
 #basement-btn span,
 #furnish-btn span,
-#electrical-btn span {
+#electrical-btn span,
+#plumbing-btn span {
   display: none;
 }
 
@@ -250,7 +251,8 @@
   #materials-btn span,
   #basement-btn span,
   #furnish-btn span,
-  #electrical-btn span {
+  #electrical-btn span,
+  #plumbing-btn span {
     display: inline;
   }
 }
@@ -355,9 +357,29 @@
 .popover.roof-open,
 .popover.sun-open,
 .popover.electrical-open,
+.popover.plumbing-open,
 .popover.basement-open {
   max-height: min(860px, calc(100dvh - 72px));
 }
+
+.swatch {
+  display: inline-block;
+  width: 14px;
+  height: 3px;
+  margin-right: 6px;
+  border-radius: 1px;
+  vertical-align: middle;
+  background: currentColor;
+}
+
+.swatch-power { background: #c45c26; }
+.swatch-lighting { background: #c9a227; }
+.swatch-data { background: #2a6f97; }
+.swatch-submain { background: #6b3fa0; }
+.swatch-cold { background: #1d6a9a; }
+.swatch-hot { background: #c44536; }
+.swatch-waste { background: #6b5344; }
+.swatch-storm { background: #2f6b4f; }
 
 .popover {
   position: absolute;

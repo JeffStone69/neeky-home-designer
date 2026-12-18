@@ -8,11 +8,12 @@
 //
 // A line with wastage true is an order: its quantity already includes the
 // summary wastage. Net, when present, is the count before that allowance.
-// Electrical counts, cable length, flashing, gutters, and footing heights
-// do not take wastage.
+// Electrical counts, cable length, plumbing counts, pipe length, flashing,
+// gutters, and footing heights do not take wastage.
 
 import { APP, SCHEMA_VERSION } from "./constants.js";
-import { ELECTRICAL_NOTE, cableLength, fittingCounts } from "./electrical.js";
+import { CABLE, CABLE_TYPES, ELECTRICAL_NOTE, FITTING, FITTING_KINDS, cableLength, cableLengths, fittingCounts } from "./electrical.js";
+import { FIXTURE, FIXTURE_KINDS, PIPE, PIPE_TYPES, PLUMBING_NOTE, pipeLength, pipeLengths, fixtureCounts } from "./plumbing.js";
 import { MATERIALS_LIMIT, MATERIALS_NOTE, takeoff } from "./materials.js";
 import { cloneSite } from "./site.js";
 import { fitWarnings } from "./warnings.js";
@@ -145,11 +146,26 @@ function pushBasement(items, q) {
 
 function pushElectrical(items, plan) {
   const counts = fittingCounts(plan?.fittings);
-  items.push(item("electrical", "point", "Power point", whole(counts.point), "each"));
-  items.push(item("electrical", "light", "Light", whole(counts.light), "each"));
-  items.push(item("electrical", "switch", "Switch", whole(counts.switch), "each"));
-  items.push(item("electrical", "board", "Switchboard", whole(counts.board), "each"));
+  for (const kind of FITTING_KINDS) {
+    items.push(item("electrical", kind, FITTING[kind].label, whole(counts[kind]), "each"));
+  }
+  const lengths = cableLengths(plan?.cables);
   items.push(item("electrical", "cable", "Cable", metres(cableLength(plan?.cables)), "m"));
+  for (const type of CABLE_TYPES) {
+    items.push(item("electrical", `cable-${type}`, CABLE[type].label, metres(lengths[type]), "m"));
+  }
+}
+
+function pushPlumbing(items, plan) {
+  const counts = fixtureCounts(plan?.fixtures);
+  for (const kind of FIXTURE_KINDS) {
+    items.push(item("plumbing", kind, FIXTURE[kind].label, whole(counts[kind]), "each"));
+  }
+  const lengths = pipeLengths(plan?.pipes);
+  items.push(item("plumbing", "pipe", "Pipe", metres(pipeLength(plan?.pipes)), "m"));
+  for (const type of PIPE_TYPES) {
+    items.push(item("plumbing", `pipe-${type}`, PIPE[type].label, metres(lengths[type]), "m"));
+  }
 }
 
 function siteSummary(site) {
@@ -198,6 +214,7 @@ export function materialsBill(plan) {
   pushRoof(items, result.roof);
   pushBasement(items, result.basement);
   pushElectrical(items, plan);
+  pushPlumbing(items, plan);
   const foundation = result.footings?.foundation || plan?.site?.foundation || null;
   return {
     app: APP,
@@ -209,6 +226,7 @@ export function materialsBill(plan) {
     note: MATERIALS_NOTE,
     limit: MATERIALS_LIMIT,
     electricalNote: ELECTRICAL_NOTE,
+    plumbingNote: PLUMBING_NOTE,
     summary: {
       grossFloorAreaM2: metres(result.floorArea),
       wastage: places(result.wastage, 4),
@@ -275,6 +293,7 @@ export function billCsv(bill) {
   lines.push(textRow("note", "materials", bill.note || "").map(csvEscape).join(","));
   lines.push(textRow("note", "limit", bill.limit || "").map(csvEscape).join(","));
   lines.push(textRow("note", "electrical", bill.electricalNote || "").map(csvEscape).join(","));
+  lines.push(textRow("note", "plumbing", bill.plumbingNote || "").map(csvEscape).join(","));
   for (const warning of bill.warnings || []) {
     lines.push(textRow("warning", warning.kind || "", warning.text || "").map(csvEscape).join(","));
   }

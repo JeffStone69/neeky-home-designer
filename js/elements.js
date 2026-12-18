@@ -99,5 +99,10 @@ export function elementPoints(state) {
     if (c.a) pts.push(c.a);
     if (c.b) pts.push(c.b);
   }
+  for (const f of state.fixtures || []) pts.push([f.x, f.z]);
+  for (const p of state.pipes || []) {
+    if (p.a) pts.push(p.a);
+    if (p.b) pts.push(p.b);
+  }
   return pts;
 }

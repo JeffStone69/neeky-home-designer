@@ -1,5 +1,7 @@
 import { basementModel, basementPoints, rectCorners, stairCorners } from "./basement.js";
 import { COLORS, MAJOR, MINOR } from "./constants.js";
+import { CABLE, cableType } from "./electrical.js";
+import { FIXTURE, PIPE, pipeType } from "./plumbing.js";
 import { deckCorners, elementPoints, normalizeDeck, stepCorners } from "./elements.js";
 import { framingMembers } from "./framing.js";
 import { EQUIP, equipmentCorners, normalizeEquip } from "./power.js";
@@ -221,18 +223,22 @@ export function createPlan2D(canvas, getState, actions) {
     ctx.strokeRect(c.x - half, c.y - half, half * 2, half * 2);
   }
 
-  function drawCable(cable, cam, selected) {
-    if (!cable?.a || !cable?.b) return;
-    const a = toScreen(cable.a, cam);
-    const b = toScreen(cable.b, cam);
+  function drawRun(run, cam, selected, style) {
+    if (!run?.a || !run?.b) return;
+    const a = toScreen(run.a, cam);
+    const b = toScreen(run.b, cam);
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
-    ctx.strokeStyle = selected ? COLORS.accent : "#2f5d50";
-    ctx.lineWidth = selected ? 2.6 : 1.7;
-    ctx.setLineDash([7, 4]);
+    ctx.strokeStyle = selected ? COLORS.accent : style.color;
+    ctx.lineWidth = selected ? 2.8 : style.width || 1.8;
+    ctx.setLineDash(selected ? [] : style.dash || []);
     ctx.stroke();
     ctx.setLineDash([]);
+  }
+
+  function drawCable(cable, cam, selected) {
+    drawRun(cable, cam, selected, CABLE[cableType(cable)]);
   }
 
   function drawFitting(f, cam, selected) {
@@ -272,6 +278,35 @@ export function createPlan2D(canvas, getState, actions) {
       ctx.moveTo(c.x, c.y);
       ctx.lineTo(c.x + r * 1.2, c.y - r * 1.15);
       ctx.stroke();
+    } else if (f.kind === "data") {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = "600 11px IBM Plex Sans, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("D", c.x, c.y);
+    } else if (f.kind === "smoke") {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r * 0.28, 0, Math.PI * 2);
+      ctx.fillStyle = "#d64545";
+      ctx.fill();
+    } else if (f.kind === "ev") {
+      const w = r * 2.2;
+      const h = r * 1.5;
+      ctx.fillRect(c.x - w / 2, c.y - h / 2, w, h);
+      ctx.strokeRect(c.x - w / 2, c.y - h / 2, w, h);
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = "600 10px IBM Plex Sans, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("EV", c.x, c.y);
     } else {
       ctx.beginPath();
       ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
@@ -283,6 +318,62 @@ export function createPlan2D(canvas, getState, actions) {
       ctx.moveTo(c.x + r * 0.38, c.y - r * 0.38);
       ctx.lineTo(c.x + r * 0.38, c.y + r * 0.38);
       ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawFixture(f, cam, selected) {
+    const c = toScreen([f.x, f.z], cam);
+    const r = Math.max(8, (f.kind === "tank" ? 0.28 : 0.18) * cam.zoom);
+    const spec = FIXTURE[f.kind] || FIXTURE.sink;
+    ctx.save();
+    ctx.strokeStyle = selected ? COLORS.accent : "#1d4e74";
+    ctx.fillStyle = selected ? "rgba(29,106,154,0.16)" : COLORS.paper;
+    ctx.lineWidth = selected ? 2 : 1.4;
+    if (f.kind === "tank") {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r * 0.62, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (f.kind === "shower") {
+      ctx.strokeRect(c.x - r, c.y - r, r * 2, r * 2);
+      ctx.fillRect(c.x - r, c.y - r, r * 2, r * 2);
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r * 0.35, 0, Math.PI * 2);
+      ctx.moveTo(c.x - r * 0.7, c.y);
+      ctx.lineTo(c.x + r * 0.7, c.y);
+      ctx.moveTo(c.x, c.y - r * 0.7);
+      ctx.lineTo(c.x, c.y + r * 0.7);
+      ctx.stroke();
+    } else if (f.kind === "wc") {
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y + r * 0.15, r * 0.7, r, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeRect(c.x - r * 0.55, c.y - r * 1.15, r * 1.1, r * 0.45);
+    } else if (f.kind === "basin" || f.kind === "sink") {
+      const w = f.kind === "sink" ? r * 2.1 : r * 1.5;
+      const h = r * 1.15;
+      ctx.fillRect(c.x - w / 2, c.y - h / 2, w, h);
+      ctx.strokeRect(c.x - w / 2, c.y - h / 2, w, h);
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y, w * 0.28, h * 0.28, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      const w = r * 1.8;
+      const h = r * 1.5;
+      ctx.fillRect(c.x - w / 2, c.y - h / 2, w, h);
+      ctx.strokeRect(c.x - w / 2, c.y - h / 2, w, h);
+    }
+    if (f.kind !== "shower" && f.kind !== "wc" && f.kind !== "sink" && f.kind !== "basin") {
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = "600 10px IBM Plex Sans, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(spec.mark, c.x, c.y);
     }
     ctx.restore();
   }
@@ -656,8 +747,9 @@ export function createPlan2D(canvas, getState, actions) {
     if (s.draft?.type === "stump") drawStump(s.draft, cam, true);
 
     if (s.chain?.length) {
-      ctx.setLineDash([6, 4]);
-      ctx.strokeStyle = COLORS.accent;
+      const runStyle = s.tool === "pipe" ? PIPE[s.pipeType] || PIPE.cold : s.tool === "cable" ? CABLE[s.cableType] || CABLE.power : null;
+      ctx.setLineDash(runStyle?.dash?.length ? runStyle.dash : [6, 4]);
+      ctx.strokeStyle = runStyle?.color || COLORS.accent;
       ctx.lineWidth = 2;
       ctx.beginPath();
       s.chain.forEach((p, i) => {
@@ -715,11 +807,25 @@ export function createPlan2D(canvas, getState, actions) {
       }
     }
 
-    for (const cable of s.cables || []) {
-      drawCable(cable, cam, s.selection?.kind === "cable" && s.selection.id === cable.id);
+    if (s.showPlumbing !== false) {
+      for (const pipe of s.pipes || []) {
+        drawRun(pipe, cam, s.selection?.kind === "pipe" && s.selection.id === pipe.id, PIPE[pipeType(pipe)]);
+      }
     }
-    for (const fitting of s.fittings || []) {
-      drawFitting(fitting, cam, s.selection?.kind === "fitting" && s.selection.id === fitting.id);
+    if (s.showElectrical !== false) {
+      for (const cable of s.cables || []) {
+        drawCable(cable, cam, s.selection?.kind === "cable" && s.selection.id === cable.id);
+      }
+    }
+    if (s.showPlumbing !== false) {
+      for (const fixture of s.fixtures || []) {
+        drawFixture(fixture, cam, s.selection?.kind === "fixture" && s.selection.id === fixture.id);
+      }
+    }
+    if (s.showElectrical !== false) {
+      for (const fitting of s.fittings || []) {
+        drawFitting(fitting, cam, s.selection?.kind === "fitting" && s.selection.id === fitting.id);
+      }
     }
 
     if (s.selection?.kind === "wall") {

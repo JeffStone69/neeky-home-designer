@@ -31,6 +31,7 @@
 import { basementOrderLines, basementQuantities } from "./basement.js";
 import { WALL_HEIGHT } from "./constants.js";
 import { electricalOrderLines } from "./electrical.js";
+import { plumbingOrderLines } from "./plumbing.js";
 import { closedFaces, grossFloorArea, pointInPoly, wallLen } from "./geom.js";
 import { POWER_NOTE, formatNum, wrapWords } from "./power.js";
 import { roofModel, roofOrderLines } from "./roof.js";
@@ -344,6 +345,7 @@ export function takeoff(plan, opts = {}) {
     cuts,
     roof: roofed.section,
     electrical: electricalOrderLines(plan),
+    plumbing: plumbingOrderLines(plan),
     footings: footingSchedule(plan),
     basement: basementQuantities(plan),
   };
@@ -389,5 +391,6 @@ export function materialsSheetLines(plan) {
   lines.push(...wrapWords(MATERIALS_NOTE, 40));
   lines.push(...wrapWords(MATERIALS_LIMIT, 40));
   lines.push(...electricalOrderLines(plan));
+  lines.push(...plumbingOrderLines(plan));
   return lines;
 }

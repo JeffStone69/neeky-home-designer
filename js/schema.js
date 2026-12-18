@@ -11,7 +11,8 @@ import { FURN } from "./furniture.js";
 import { uid } from "./geom.js";
 import { cloneMaterials, defaultMaterials } from "./materials.js";
 import { EQUIP_KINDS, MOUNTS, cleanEquipment, clonePower, defaultPower } from "./power.js";
-import { FITTING_KINDS } from "./electrical.js";
+import { CABLE_TYPES, FITTING_KINDS, cableType } from "./electrical.js";
+import { FIXTURE_KINDS, PIPE_TYPES, pipeType } from "./plumbing.js";
 import { ROOF_HIGHS, ROOF_SHAPES, cloneRoof, defaultRoof } from "./roof.js";
 import {
   BASEMENT_EXTENDS,
@@ -271,7 +272,7 @@ export function validatePlan(data) {
         return;
       }
       if (!FITTING_KINDS.includes(f.kind)) {
-        errors.push(`Fitting ${i + 1} must be a power point, light, switch, or switchboard.`);
+        errors.push(`Fitting ${i + 1} must be a power point, light, switch, switchboard, data point, smoke alarm, or EV point.`);
       }
       if (!Number.isFinite(Number(f.x)) || !Number.isFinite(Number(f.z))) {
         errors.push(`Fitting ${i + 1} has a coordinate that is not a finite number.`);
@@ -280,6 +281,37 @@ export function validatePlan(data) {
     (Array.isArray(data.electrical.cables) ? data.electrical.cables : []).forEach((c, i) => {
       if (!c || !finitePair(c.a) || !finitePair(c.b)) {
         errors.push(`Cable ${i + 1} has a coordinate that is not a finite number.`);
+        return;
+      }
+      if (c.type != null && !CABLE_TYPES.includes(c.type)) {
+        errors.push(`Cable ${i + 1} must be power, lighting, data, or submain.`);
+      }
+    });
+  }
+  if (data.plumbing != null && (typeof data.plumbing !== "object" || Array.isArray(data.plumbing))) {
+    errors.push("Plumbing must be an object.");
+  } else if (data.plumbing) {
+    if (data.plumbing.fixtures != null && !Array.isArray(data.plumbing.fixtures)) errors.push("Fixtures must be a list.");
+    if (data.plumbing.pipes != null && !Array.isArray(data.plumbing.pipes)) errors.push("Pipes must be a list.");
+    (Array.isArray(data.plumbing.fixtures) ? data.plumbing.fixtures : []).forEach((f, i) => {
+      if (!f || typeof f !== "object") {
+        errors.push(`Fixture ${i + 1} is not an object.`);
+        return;
+      }
+      if (!FIXTURE_KINDS.includes(f.kind)) {
+        errors.push(`Fixture ${i + 1} must be a sink, basin, shower, WC, laundry tub, hot-water unit, or tank.`);
+      }
+      if (!Number.isFinite(Number(f.x)) || !Number.isFinite(Number(f.z))) {
+        errors.push(`Fixture ${i + 1} has a coordinate that is not a finite number.`);
+      }
+    });
+    (Array.isArray(data.plumbing.pipes) ? data.plumbing.pipes : []).forEach((p, i) => {
+      if (!p || !finitePair(p.a) || !finitePair(p.b)) {
+        errors.push(`Pipe ${i + 1} has a coordinate that is not a finite number.`);
+        return;
+      }
+      if (p.type != null && !PIPE_TYPES.includes(p.type)) {
+        errors.push(`Pipe ${i + 1} must be cold, hot, waste, or stormwater.`);
       }
     });
   }
@@ -463,9 +495,23 @@ export function serializePlan(state) {
         x: f.x,
         z: f.z,
       })),
-      cables: (state.cables || []).map((c) => ({
-        a: [c.a[0], c.a[1]],
-        b: [c.b[0], c.b[1]],
+      cables: (state.cables || []).map((c) => {
+        const row = { a: [c.a[0], c.a[1]], b: [c.b[0], c.b[1]] };
+        const type = cableType(c);
+        if (type !== "power") row.type = type;
+        return row;
+      }),
+    },
+    plumbing: {
+      fixtures: (state.fixtures || []).map((f) => ({
+        kind: FIXTURE_KINDS.includes(f.kind) ? f.kind : "sink",
+        x: f.x,
+        z: f.z,
+      })),
+      pipes: (state.pipes || []).map((p) => ({
+        type: pipeType(p),
+        a: [p.a[0], p.a[1]],
+        b: [p.b[0], p.b[1]],
       })),
     },
     equipment: (state.equipment || []).map((e) => {
@@ -564,6 +610,20 @@ export function deserializePlan(data) {
     id: uid("cable"),
     a: finitePair(c.a),
     b: finitePair(c.b),
+    type: cableType(c),
+  }));
+  const plumbing = data.plumbing && typeof data.plumbing === "object" && !Array.isArray(data.plumbing) ? data.plumbing : {};
+  const fixtures = (plumbing.fixtures || []).map((f) => ({
+    id: uid("fix"),
+    kind: FIXTURE_KINDS.includes(f.kind) ? f.kind : "sink",
+    x: Number(f.x),
+    z: Number(f.z),
+  }));
+  const pipes = (plumbing.pipes || []).map((p) => ({
+    id: uid("pipe"),
+    a: finitePair(p.a),
+    b: finitePair(p.b),
+    type: pipeType(p),
   }));
   return {
     title: data.title ? String(data.title) : "",
@@ -584,6 +644,8 @@ export function deserializePlan(data) {
     basement: data.basement ? cloneBasement(data.basement) : null,
     fittings,
     cables,
+    fixtures,
+    pipes,
     equipment,
   };
 }

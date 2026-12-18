@@ -1,6 +1,7 @@
 import { basementModel, basementQuantities } from "./basement.js";
 import { APP_VERSION_LABEL } from "./constants.js";
-import { ELECTRICAL_NOTE, FITTING, electricalOrderLines } from "./electrical.js";
+import { CABLE, CABLE_TYPES, ELECTRICAL_NOTE, FITTING, FITTING_KINDS, electricalOrderLines } from "./electrical.js";
+import { FIXTURE, FIXTURE_KINDS, PIPE, PIPE_TYPES, PLUMBING_NOTE, plumbingOrderLines } from "./plumbing.js";
 import { FURN, furnLabel } from "./furniture.js";
 import { fmtArea, internalArea } from "./geom.js";
 import { MATERIALS_LIMIT, MATERIALS_NOTE, cutLabel, footingName } from "./materials.js";
@@ -43,6 +44,7 @@ export const ICONS = {
   roof: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 13 L12 5 L21 13"/><path d="M6 13 V19 H18 V13"/></svg>`,
   sun: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="9" r="3"/><path d="M12 2.8 v2 M12 13.2 v2 M5.4 9 H7.4 M16.6 9 h2 M7.2 4.2 l1.4 1.4 M16.8 4.2 l-1.4 1.4"/><path d="M4 19.2 h16"/></svg>`,
   electrical: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="7"/><path d="M9.2 9.4 v5.2 M14.8 9.4 v5.2"/></svg>`,
+  plumbing: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 8 h6 v8 H5z"/><path d="M11 12 h5 a3 3 0 0 1 0 6 H8"/><path d="M8 6 v2"/></svg>`,
   undo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 8 H5 v3"/><path d="M6 10 c2-4 12-4 14 3"/></svg>`,
   redo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M16 8 h3 v3"/><path d="M18 10 c-2-4 -12-4 -14 3"/></svg>`,
   furnish: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 13 h14 v6 H5z"/><path d="M7 13 V8 h10 v5"/><path d="M8 19 v2 M16 19 v2"/></svg>`,
@@ -94,6 +96,7 @@ export function shellHtml() {
         <button type="button" class="tool" id="roof-btn" title="Roof">${ICONS.roof}<span>Roof</span></button>
         <button type="button" class="tool" id="sun-btn" title="Sun">${ICONS.sun}<span>Sun</span></button>
         <button type="button" class="tool" id="electrical-btn" title="Electrical">${ICONS.electrical}<span>Electrical</span></button>
+        <button type="button" class="tool" id="plumbing-btn" title="Plumbing">${ICONS.plumbing}<span>Plumbing</span></button>
         <button type="button" class="tool" id="gen-btn" title="Generate">${ICONS.gen}<span>Generate</span></button>
       </div>
       <div class="cluster view-cluster">
@@ -132,6 +135,7 @@ export function shellHtml() {
       <button type="button" role="menuitem" data-f="open">Load</button>
       <button type="button" role="menuitem" data-f="save">Save</button>
       <button type="button" role="menuitem" data-f="wizard">Setup wizard</button>
+      <button type="button" role="menuitem" data-f="services">Services demonstration</button>
       <div class="file-sep" role="separator"></div>
       <button type="button" role="menuitem" data-f="glb">Download .glb</button>
       <p class="file-label">Sheet</p>
@@ -381,16 +385,30 @@ export function materialsResultHtml(result, warnings) {
     ${(result.roof ? roofOrderParagraphs(result.roof) : "")}
     <p class="solar-note">${escapeHtml(MATERIALS_NOTE)}</p>
     <p class="solar-note">${escapeHtml(MATERIALS_LIMIT)}</p>
-    ${electricalParagraphs(result.electrical)}`;
+    ${electricalParagraphs(result.electrical)}
+    ${plumbingParagraphs(result.plumbing)}`;
 }
 
-function electricalParagraphs(lines) {
+const ELECTRICAL_QTY =
+  /^(Electrical|Power points|Lights|Switches|Switchboard|Data points|Smoke alarms|EV points|Cable|Power cable|Lighting cable|Data cable|Submain)\b/;
+const PLUMBING_QTY =
+  /^(Plumbing|Kitchen sinks|Basins|Showers|WCs|Laundry tubs|Hot-water units|Tanks|Cold supply|Hot supply|Waste|Stormwater)\b/;
+
+function quantityParagraphs(lines, qty) {
   return (lines || [])
     .map((line) => {
-      const note = !/^(Electrical|Power points|Lights|Switches|Switchboard|Cable)\b/.test(line);
+      const note = !qty.test(line);
       return `<p${note ? ' class="solar-note"' : ""}>${escapeHtml(line)}</p>`;
     })
     .join("");
+}
+
+function electricalParagraphs(lines) {
+  return quantityParagraphs(lines, ELECTRICAL_QTY);
+}
+
+function plumbingParagraphs(lines) {
+  return quantityParagraphs(lines, PLUMBING_QTY);
 }
 
 export function electricalResultHtml(plan) {
@@ -400,26 +418,97 @@ export function electricalResultHtml(plan) {
     <p>Lights 0</p>
     <p>Switches 0</p>
     <p>Switchboard 0</p>
+    <p>Data points 0</p>
+    <p>Smoke alarms 0</p>
+    <p>EV points 0</p>
     <p>Cable 0.00 m</p>
+    <p>Power cable 0.00 m</p>
+    <p>Lighting cable 0.00 m</p>
+    <p>Data cable 0.00 m</p>
+    <p>Submain 0.00 m</p>
     <p class="solar-note">${escapeHtml(ELECTRICAL_NOTE)}</p>`;
 }
 
-function electricalChip(id, label, on) {
+function placeChip(id, label, on) {
   return `<button type="button" class="chip${on ? " active" : ""}" data-place="${id}">${label}</button>`;
 }
 
-export function electricalFormHtml(plan, tool) {
+function swatchChip(attr, id, label, on) {
+  return `<button type="button" class="chip${on ? " active" : ""}" ${attr}="${id}"><i class="swatch swatch-${id}"></i>${label}</button>`;
+}
+
+const FITTING_CHIP = {
+  point: "Power point",
+  light: "Light",
+  switch: "Switch",
+  board: "Board",
+  data: "Data",
+  smoke: "Smoke",
+  ev: "EV",
+};
+
+const CABLE_CHIP = { power: "Power", lighting: "Lighting", data: "Data", submain: "Submain" };
+
+export function electricalFormHtml(plan, tool, cableType = "power", shown = true) {
+  const type = CABLE_TYPES.includes(cableType) ? cableType : "power";
   return `<form class="pop-form" id="electrical-form" autocomplete="off">
     <p class="pop-title">Electrical</p>
+    <label class="keep"><input type="checkbox" name="showLayer"${shown ? " checked" : ""} /> Show cabling on the plan and in 3D</label>
     <div class="chips">
-      ${electricalChip("point", "Power point", tool === "point")}
-      ${electricalChip("light", "Light", tool === "light")}
-      ${electricalChip("switch", "Switch", tool === "switch")}
-      ${electricalChip("board", "Switchboard", tool === "board")}
-      ${electricalChip("cable", "Cable", tool === "cable")}
+      ${FITTING_KINDS.map((id) => placeChip(id, FITTING_CHIP[id], tool === id)).join("")}
+      ${placeChip("cable", "Cable", tool === "cable")}
     </div>
-    <p class="solar-note">Click the plan for a fitting. A cable run chains from click to click, like a wall.</p>
+    <div class="chips">
+      ${CABLE_TYPES.map((id) => swatchChip("data-cable", id, CABLE_CHIP[id], tool === "cable" && type === id)).join("")}
+    </div>
+    <p class="solar-note">Click the plan for a fitting. A ${escapeHtml(CABLE[type].label.toLowerCase())} chains from click to click, like a wall.</p>
     <div id="electrical-result" class="solar-result">${electricalResultHtml(plan)}</div>
+  </form>`;
+}
+
+export function plumbingResultHtml(plan) {
+  const lines = plumbingOrderLines(plan);
+  if (lines.length) return plumbingParagraphs(lines);
+  return `<p>Kitchen sinks 0</p>
+    <p>Basins 0</p>
+    <p>Showers 0</p>
+    <p>WCs 0</p>
+    <p>Laundry tubs 0</p>
+    <p>Hot-water units 0</p>
+    <p>Tanks 0</p>
+    <p>Cold supply 0.00 m</p>
+    <p>Hot supply 0.00 m</p>
+    <p>Waste 0.00 m</p>
+    <p>Stormwater 0.00 m</p>
+    <p class="solar-note">${escapeHtml(PLUMBING_NOTE)}</p>`;
+}
+
+const FIXTURE_CHIP = {
+  sink: "Sink",
+  basin: "Basin",
+  shower: "Shower",
+  wc: "WC",
+  laundry: "Laundry",
+  hwu: "Hot water",
+  tank: "Tank",
+};
+
+const PIPE_CHIP = { cold: "Cold", hot: "Hot", waste: "Waste", storm: "Storm" };
+
+export function plumbingFormHtml(plan, tool, pipeType = "cold", shown = true) {
+  const type = PIPE_TYPES.includes(pipeType) ? pipeType : "cold";
+  return `<form class="pop-form" id="plumbing-form" autocomplete="off">
+    <p class="pop-title">Plumbing</p>
+    <label class="keep"><input type="checkbox" name="showLayer"${shown ? " checked" : ""} /> Show plumbing on the plan and in 3D</label>
+    <div class="chips">
+      ${FIXTURE_KINDS.map((id) => placeChip(id, FIXTURE_CHIP[id], tool === id)).join("")}
+      ${placeChip("pipe", "Pipe", tool === "pipe")}
+    </div>
+    <div class="chips">
+      ${PIPE_TYPES.map((id) => swatchChip("data-pipe", id, PIPE_CHIP[id], tool === "pipe" && type === id)).join("")}
+    </div>
+    <p class="solar-note">Click the plan for a fixture. A ${escapeHtml(PIPE[type].label.toLowerCase())} chains from click to click, like a cable.</p>
+    <div id="plumbing-result" class="solar-result">${plumbingResultHtml(plan)}</div>
   </form>`;
 }
 
@@ -756,7 +845,7 @@ export function menuHtml(state, obj, splitT) {
     act("del", "Delete", `class="danger"`);
   } else if (sel.kind === "stump") {
     act("del", "Delete stump", `class="danger"`);
-  } else if (sel.kind === "fitting" || sel.kind === "cable") {
+  } else if (sel.kind === "fitting" || sel.kind === "cable" || sel.kind === "fixture" || sel.kind === "pipe") {
     act("del", "Delete", `class="danger"`);
   } else if (sel.kind === "equipment") {
     if (obj.kind === "array") {
@@ -780,7 +869,9 @@ export function kickerFor(sel, obj) {
   if (sel.kind === "stump") return "Stump";
   if (sel.kind === "equipment") return EQUIP[obj.kind]?.label || "Equipment";
   if (sel.kind === "fitting") return FITTING[obj.kind]?.label || "Fitting";
-  if (sel.kind === "cable") return "Cable";
+  if (sel.kind === "cable") return CABLE[obj.type]?.label || "Cable";
+  if (sel.kind === "fixture") return FIXTURE[obj.kind]?.label || "Fixture";
+  if (sel.kind === "pipe") return PIPE[obj.type]?.label || "Pipe";
   const type = obj.type === "tank" ? "Blue-tongue" : FURN[obj.type]?.label || furnLabel(obj);
   return obj.locked ? `${type} · Locked` : type;
 }

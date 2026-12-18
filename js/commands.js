@@ -8,7 +8,8 @@ import {
   WIN_SILL,
   WIN_W,
 } from "./constants.js";
-import { FITTING_KINDS } from "./electrical.js";
+import { CABLE_TYPES, FITTING_KINDS } from "./electrical.js";
+import { FIXTURE_KINDS, PIPE_TYPES } from "./plumbing.js";
 import { normalizeDeck, stumpGrid } from "./elements.js";
 import { ARRAY_TILT, EQUIP, defaultPower, normalizeEquip } from "./power.js";
 import {
@@ -142,11 +143,22 @@ export function createCommands(state, api) {
       removeElectrical(hit.kind, hit.id);
       api.commit();
     }
+    if (hit.kind === "fixture" || hit.kind === "pipe") {
+      api.checkpoint();
+      removePlumbing(hit.kind, hit.id);
+      api.commit();
+    }
   }
 
   function removeElectrical(kind, id) {
     if (kind === "fitting") state.fittings = (state.fittings || []).filter((f) => f.id !== id);
     if (kind === "cable") state.cables = (state.cables || []).filter((c) => c.id !== id);
+    if (state.selection?.kind === kind && state.selection.id === id) state.selection = null;
+  }
+
+  function removePlumbing(kind, id) {
+    if (kind === "fixture") state.fixtures = (state.fixtures || []).filter((f) => f.id !== id);
+    if (kind === "pipe") state.pipes = (state.pipes || []).filter((p) => p.id !== id);
     if (state.selection?.kind === kind && state.selection.id === id) state.selection = null;
   }
 
@@ -251,9 +263,27 @@ export function createCommands(state, api) {
     return true;
   }
 
-  function addCable(a, b) {
-    state.cables.push({ id: uid("cable"), a: [a[0], a[1]], b: [b[0], b[1]] });
+  function addCable(a, b, type) {
+    const kind = CABLE_TYPES.includes(type) ? type : "power";
+    state.cables.push({ id: uid("cable"), type: kind, a: [a[0], a[1]], b: [b[0], b[1]] });
     state.selection = { kind: "cable", id: state.cables.at(-1).id };
+    return true;
+  }
+
+  function placeFixture(kind, world) {
+    if (!FIXTURE_KINDS.includes(kind)) return false;
+    const g = state.alt ? SNAP_FINE : state.snap;
+    const p = snapPt(world, g);
+    if ((state.fixtures || []).some((f) => f.kind === kind && Math.hypot(f.x - p[0], f.z - p[1]) < 0.2)) return false;
+    state.fixtures.push({ id: uid("fix"), kind, x: p[0], z: p[1] });
+    state.selection = { kind: "fixture", id: state.fixtures.at(-1).id };
+    return true;
+  }
+
+  function addPipe(a, b, type) {
+    const kind = PIPE_TYPES.includes(type) ? type : "cold";
+    state.pipes.push({ id: uid("pipe"), type: kind, a: [a[0], a[1]], b: [b[0], b[1]] });
+    state.selection = { kind: "pipe", id: state.pipes.at(-1).id };
     return true;
   }
 
@@ -627,7 +657,7 @@ export function createCommands(state, api) {
     else if (sel.kind === "room") runRoom(obj, act);
     else if (sel.kind === "deck" || sel.kind === "steps" || sel.kind === "stump") runSite(obj, act);
     else if (sel.kind === "equipment") runEquip(obj, act);
-    else if ((sel.kind === "fitting" || sel.kind === "cable") && act === "del") deleteHit(sel);
+    else if ((sel.kind === "fitting" || sel.kind === "cable" || sel.kind === "fixture" || sel.kind === "pipe") && act === "del") deleteHit(sel);
   }
 
   return {
@@ -642,6 +672,8 @@ export function createCommands(state, api) {
     placeStump,
     placeFitting,
     addCable,
+    placeFixture,
+    addPipe,
     placeArray,
     placeEquip,
     fillStumps,
