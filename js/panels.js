@@ -5,7 +5,11 @@ import { CABLE, CABLE_TYPES, ELECTRICAL_NOTE, FITTING, FITTING_KINDS, electrical
 import { FIXTURE, FIXTURE_KINDS, PIPE, PIPE_TYPES, PLUMBING_NOTE, plumbingOrderLines } from "./plumbing.js";
 import { FURN, FURN_CATS, furnDimText, furnLabel } from "./furniture.js";
 import { fmtArea, internalArea } from "./geom.js";
+import { BARRIER_NOTE } from "./barriers.js";
+import { COVERINGS, FINISH_NOTE } from "./finish.js";
 import { INSULATION_NOTE } from "./insulation.js";
+import { PAINT_NOTE } from "./paint.js";
+import { TRIM_NOTE } from "./trim.js";
 import { MATERIALS_LIMIT, MATERIALS_NOTE, cutLabel, footingName } from "./materials.js";
 import {
   BELLI_QUOTE,
@@ -109,6 +113,7 @@ export function shellHtml() {
           <button type="button" class="tool" data-view="top">Top</button>
           <button type="button" class="tool" id="framing-btn" title="Framing view" aria-pressed="false">Frame</button>
           <button type="button" class="tool" id="insulation-btn" title="Insulation layer" aria-pressed="false">Insul</button>
+          <button type="button" class="tool" id="barrier-btn" title="Weather and moisture barriers" aria-pressed="false">Wrap</button>
           <button type="button" class="tool" id="basement-view-btn" title="Basement overlay" aria-pressed="true">Below</button>
         </div>
         <div class="group">
@@ -409,6 +414,10 @@ export function materialsResultHtml(result, warnings) {
     <p>Cladding ${formatNum(result.claddingOrder)} m²</p>
     <p>Floor ${formatNum(result.floorArea)} m² · ${result.floorSheets} sheets</p>
     ${insulationParagraphs(result.insulation)}
+    ${paintParagraphs(result.paint)}
+    ${barrierParagraphs(result.barriers)}
+    ${finishParagraphs(result.finish)}
+    ${trimParagraphs(result.trim)}
     ${footingParagraphs(result.footings)}
     ${basementParagraphs(result.basement)}
     ${cutBlock}
@@ -420,7 +429,7 @@ export function materialsResultHtml(result, warnings) {
 }
 
 const ELECTRICAL_QTY =
-  /^(Electrical|Power points|Lights|Switches|Switchboard|Data points|Smoke alarms|EV points|Cable|Power cable|Lighting cable|Data cable|Submain)\b/;
+  /^(Electrical|Power points|Lights|Switches|Switchboard|Data points|Smoke alarms|EV points|Cable|Power cable|Lighting cable|Data cable|Submain|HVAC|Split-system indoor|Split-system outdoor|Ducted indoor|Exhaust fan)\b/;
 const PLUMBING_QTY =
   /^(Plumbing|Kitchen sinks|Basins|Showers|WCs|Laundry tubs|Hot-water units|Tanks|Cold supply|Hot supply|Waste|Stormwater)\b/;
 
@@ -431,6 +440,52 @@ function quantityParagraphs(lines, qty) {
       return `<p${note ? ' class="solar-note"' : ""}>${escapeHtml(line)}</p>`;
     })
     .join("");
+}
+
+function barrierParagraphs(qty) {
+  if (!qty) return "";
+  return `<p>Wall wrap ${formatNum(qty.wrap)} m²</p>
+    <p>Roof sarking ${formatNum(qty.sarking)} m²</p>
+    <p>Wet-area membrane ${formatNum(qty.wet)} m²</p>
+    <p>Barriers ${formatNum(qty.area)} m²</p>
+    <p class="solar-note">${escapeHtml(BARRIER_NOTE)}</p>`;
+}
+
+function finishParagraphs(qty) {
+  if (!qty) return "";
+  const sub =
+    qty.subfloor?.foundation === "slab"
+      ? "<p>Subfloor slab</p>"
+      : `<p>Bearers ${qty.subfloor.bearers} · ${formatNum(qty.subfloor.bearerMetres)} m</p>
+    <p>Joists ${qty.subfloor.joists} · ${formatNum(qty.subfloor.joistMetres)} m</p>`;
+  return `<p>Ceiling ${formatNum(qty.ceiling.area)} m² · ${qty.ceiling.sheets} sheets</p>
+    <p>Ceiling battens ${qty.ceiling.battens} · ${formatNum(qty.ceiling.battenMetres)} m</p>
+    <p>Tiles ${formatNum(qty.covering.tiles)} m²</p>
+    <p>Timber ${formatNum(qty.covering.timber)} m²</p>
+    <p>Carpet ${formatNum(qty.covering.carpet)} m²</p>
+    ${sub}
+    <p class="solar-note">${escapeHtml(FINISH_NOTE)}</p>`;
+}
+
+function trimParagraphs(qty) {
+  if (!qty) return "";
+  return `<p>Lintels ${qty.lintels.count} · ${formatNum(qty.lintels.metres)} m</p>
+    <p>Bracing ${qty.bracing.count} · ${formatNum(qty.bracing.metres)} m</p>
+    <p>Skirting ${formatNum(qty.trim.skirting)} m</p>
+    <p>Architraves ${formatNum(qty.trim.architrave)} m</p>
+    <p>Cornices ${formatNum(qty.trim.cornice)} m</p>
+    <p class="solar-note">${escapeHtml(TRIM_NOTE)}</p>`;
+}
+
+function paintParagraphs(qty) {
+  if (!qty?.colours?.length) return "";
+  const rows = qty.colours
+    .map((row) => {
+      const coats = row.coats != null ? ` · ${row.coats} coat${row.coats === 1 ? "" : "s"}` : "";
+      return `<p>${escapeHtml(row.colour)} ${formatNum(row.area)} m²${escapeHtml(coats)}</p>`;
+    })
+    .join("");
+  return `<p>Paint</p>${rows}<p>Paint ${formatNum(qty.area)} m²</p><p class="solar-note">${escapeHtml(PAINT_NOTE)}</p>`;
 }
 
 function insulationParagraphs(qty) {
@@ -831,6 +886,16 @@ export function inspField(name, label, value, span) {
 
 export function nameField(value) {
   return `<label class="insp-field span2">Name<input data-field="name" maxlength="32" autocomplete="off" value="${escapeHtml(value)}" /></label>`;
+}
+
+export function colourField(name, label, value) {
+  return `<label class="insp-field">${label}<input data-field="${name}" maxlength="7" autocomplete="off" spellcheck="false" placeholder="none" value="${escapeHtml(value)}" /></label>`;
+}
+
+export function coverField(value) {
+  const current = COVERINGS.includes(value) ? value : "timber";
+  const opt = (id, label) => `<option value="${id}"${current === id ? " selected" : ""}>${label}</option>`;
+  return `<label class="insp-field span2">Floor<select data-field="cover">${opt("tiles", "Tiles")}${opt("timber", "Timber")}${opt("carpet", "Carpet")}</select></label>`;
 }
 
 export function menuHtml(state, obj, splitT) {

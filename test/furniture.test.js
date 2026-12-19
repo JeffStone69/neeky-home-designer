@@ -173,6 +173,7 @@ const REQUIRED = {
     "solarinv",
     "homebatt",
   ],
+  hvac: ["split", "condenser", "ducted", "exhaust"],
 };
 
 test("the catalog keeps every original type and covers each house category", () => {

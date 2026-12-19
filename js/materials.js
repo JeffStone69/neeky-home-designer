@@ -32,7 +32,12 @@
 
 import { basementOrderLines, basementQuantities } from "./basement.js";
 import { STUD_SPACING, WALL_HEIGHT } from "./constants.js";
+import { barrierOrderLines, barrierTakeoff } from "./barriers.js";
+import { finishOrderLines, finishTakeoff } from "./finish.js";
+import { hvacOrderLines } from "./hvac.js";
 import { insulationOrderLines, insulationTakeoff } from "./insulation.js";
+import { paintOrderLines, paintTakeoff } from "./paint.js";
+import { frameTrimTakeoff, trimOrderLines } from "./trim.js";
 import { framingMembers } from "./framing.js";
 import { electricalOrderLines } from "./electrical.js";
 import { plumbingOrderLines } from "./plumbing.js";
@@ -47,7 +52,7 @@ export const STOCK_LENGTHS = [2.4, 3.0, 3.6, 4.2, 4.8, 5.4, 6.0];
 export const DEFAULT_WASTAGE = 0.1;
 export const MATERIALS_NOTE = POWER_NOTE;
 export const MATERIALS_LIMIT =
-  "Studs are the full wall height. No lintels, or deck framing.";
+  "Studs are the full wall height, and deck framing is not counted.";
 
 const SHEET_AREA = SHEET_W * SHEET_H;
 const MAX_STOCK = STOCK_LENGTHS[STOCK_LENGTHS.length - 1];
@@ -375,6 +380,11 @@ export function takeoff(plan, opts = {}) {
     electrical: electricalOrderLines(plan),
     plumbing: plumbingOrderLines(plan),
     insulation: insulationTakeoff(plan, wastage),
+    paint: paintTakeoff(plan),
+    barriers: barrierTakeoff(plan),
+    finish: finishTakeoff(plan, wastage),
+    trim: frameTrimTakeoff(plan),
+    hvac: hvacOrderLines(plan),
     footings: footingSchedule(plan),
     basement: basementQuantities(plan),
   };
@@ -423,5 +433,10 @@ export function materialsSheetLines(plan) {
   lines.push(...electricalOrderLines(plan));
   lines.push(...plumbingOrderLines(plan));
   lines.push(...insulationOrderLines(plan, r.wastage));
+  lines.push(...paintOrderLines(plan));
+  lines.push(...barrierOrderLines(plan));
+  lines.push(...finishOrderLines(plan, r.wastage));
+  lines.push(...trimOrderLines(plan));
+  lines.push(...hvacOrderLines(plan));
   return lines;
 }

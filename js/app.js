@@ -34,11 +34,13 @@ import { objectBy, pickHit, selectedObj } from "./pick.js";
 import {
   applianceRowHtml,
   escapeHtml,
+  colourField,
   inspField,
   inspectorHtml,
   kickerFor,
   menuHtml,
   mountField,
+  coverField,
   nameField,
   paletteHtml,
   roomAreaText,
@@ -63,6 +65,8 @@ import {
 } from "./panels.js";
 import { cloneInsulation } from "./insulation.js";
 import { cloneMaterials, takeoff } from "./materials.js";
+import { COVERINGS, roomCover } from "./finish.js";
+import { DEFAULT_COATS, faceLabels, normalizeColour, setWallFace, wallFacePaint } from "./paint.js";
 import { fitWarnings } from "./warnings.js";
 import {
   EQUIP,
@@ -789,6 +793,7 @@ export function mount(root) {
     extra += sunNow.altitude > 0 ? ` · sun ${Math.round(sunNow.altitude)}°` : " · sun down";
     if (state.framing) extra += " · framing";
     if (state.showInsulation) extra += " · insulation";
+    if (state.showBarriers) extra += " · barriers";
     if (state.note) extra += ` · ${state.note}`;
     const summary = `${state.title ? `${state.title} · ` : ""}${state.rooms.length} rooms · net ${fmtArea(net)} · GFA ${fmtArea(gfa)}${extra}`;
     const toolName = {
@@ -883,6 +888,11 @@ export function mount(root) {
     if (insulationBtn) {
       insulationBtn.classList.toggle("active", !!state.showInsulation);
       insulationBtn.setAttribute("aria-pressed", state.showInsulation ? "true" : "false");
+    }
+    const barrierBtn = $("#barrier-btn");
+    if (barrierBtn) {
+      barrierBtn.classList.toggle("active", !!state.showBarriers);
+      barrierBtn.setAttribute("aria-pressed", state.showBarriers ? "true" : "false");
     }
     const belowBtn = $("#basement-view-btn");
     if (belowBtn) {
@@ -1728,6 +1738,10 @@ export function mount(root) {
       return obj.name || (obj.type === "tank" ? "Blue-tongue" : FURN[obj.type]?.label || "");
     }
     if (field === "len") return fmtNum(wallLen(obj));
+    if (field === "inColour") return wallFacePaint(obj.inside)?.colour || "";
+    if (field === "outColour") return wallFacePaint(obj.outside)?.colour || "";
+    if (field === "inCoats") return wallFacePaint(obj.inside) ? String(wallFacePaint(obj.inside).coats) : "";
+    if (field === "outCoats") return wallFacePaint(obj.outside) ? String(wallFacePaint(obj.outside).coats) : "";
     if (field === "width") return fmtNum(obj.width);
     if (field === "height") return fmtNum(obj.height);
     if (field === "sill") return fmtNum(obj.sill || 0);
@@ -1766,6 +1780,33 @@ export function mount(root) {
     }
     if (kind === "equipment" && field === "mount") {
       if (MOUNTS.includes(raw)) obj.mount = raw;
+      return;
+    }
+    if (kind === "room" && field === "cover") {
+      if (COVERINGS.includes(raw)) {
+        obj.cover = raw;
+        state.labels = labelsFromRooms(state.rooms);
+      }
+      return;
+    }
+    if (kind === "wall" && (field === "inColour" || field === "outColour" || field === "inCoats" || field === "outCoats")) {
+      const face = field.startsWith("in") ? "inside" : "outside";
+      const current = wallFacePaint(obj[face]);
+      if (field === "inColour" || field === "outColour") {
+        const text = String(raw).trim();
+        if (!text) {
+          setWallFace(obj, face, "", 0);
+          return;
+        }
+        const colour = normalizeColour(text);
+        if (!colour) return;
+        setWallFace(obj, face, colour, current?.coats ?? DEFAULT_COATS);
+        return;
+      }
+      const coats = Math.round(Number(raw));
+      if (!Number.isFinite(coats)) return;
+      if (!current) return;
+      setWallFace(obj, face, current.colour, coats);
       return;
     }
     const n = typeof raw === "number" ? raw : parseLen(raw);
@@ -1821,13 +1862,24 @@ export function mount(root) {
     const sel = state.selection;
     const obj = selectedObj(state);
     if (!sel || !obj) return "";
-    if (sel.kind === "wall") return inspField("len", "Length m", fieldValue(obj, "len"), true);
+    if (sel.kind === "wall") {
+      const labels = faceLabels(obj, state.walls);
+      return [
+        inspField("len", "Length m", fieldValue(obj, "len"), true),
+        colourField("inColour", `${labels.inside} colour`, fieldValue(obj, "inColour")),
+        inspField("inCoats", `${labels.inside} coats`, fieldValue(obj, "inCoats")),
+        colourField("outColour", `${labels.outside} colour`, fieldValue(obj, "outColour")),
+        inspField("outCoats", `${labels.outside} coats`, fieldValue(obj, "outCoats")),
+      ].join("");
+    }
     if (sel.kind === "opening") {
       const bits = [inspField("width", "Width m", fieldValue(obj, "width")), inspField("height", "Height m", fieldValue(obj, "height"))];
       if (obj.type === "window") bits.push(inspField("sill", "Sill m", fieldValue(obj, "sill"), true));
       return bits.join("");
     }
-    if (sel.kind === "room") return `${nameField(obj.name || "")}<p class="insp-read">${escapeHtml(roomAreaText(obj))}</p>`;
+    if (sel.kind === "room") {
+      return `${nameField(obj.name || "")}${coverField(roomCover(obj))}<p class="insp-read">${escapeHtml(roomAreaText(obj))}</p>`;
+    }
     if (sel.kind === "deck") {
       return [nameField(obj.name || ""), inspField("w", "Width m", fieldValue(obj, "w")), inspField("d", "Depth m", fieldValue(obj, "d"))].join("");
     }
@@ -2086,6 +2138,10 @@ export function mount(root) {
     }
     if (e.target.closest("#insulation-btn")) {
       state.showInsulation = !state.showInsulation;
+      render();
+    }
+    if (e.target.closest("#barrier-btn")) {
+      state.showBarriers = !state.showBarriers;
       render();
     }
     if (e.target.closest("#basement-view-btn")) {

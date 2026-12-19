@@ -4,6 +4,7 @@ import { cloneFixtures, clonePipes } from "./plumbing.js";
 import { cloneFurn } from "./furniture.js";
 import { cloneInsulation, defaultInsulation } from "./insulation.js";
 import { cloneMaterials, defaultMaterials } from "./materials.js";
+import { cloneWall } from "./paint.js";
 import { clonePower, defaultPower } from "./power.js";
 import { cloneRoof, defaultRoof } from "./roof.js";
 import { cloneBasement } from "./basement.js";
@@ -41,6 +42,7 @@ export function createState() {
     view: "split",
     framing: false,
     showInsulation: false,
+    showBarriers: false,
     showElectrical: true,
     showPlumbing: true,
     cableType: "power",
@@ -65,7 +67,7 @@ export function createState() {
 
 export function snapshot(state) {
   return {
-    walls: state.walls.map((w) => ({ ...w, a: [...w.a], b: [...w.b] })),
+    walls: state.walls.map(cloneWall),
     openings: state.openings.map((o) => ({ ...o })),
     labels: state.labels.map((l) => ({ ...l, at: [...l.at] })),
     furniture: state.furniture.map(cloneFurn),

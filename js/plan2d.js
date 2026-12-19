@@ -5,6 +5,7 @@ import { CABLE, cableType } from "./electrical.js";
 import { FIXTURE, PIPE, pipeType } from "./plumbing.js";
 import { deckCorners, elementPoints, normalizeDeck, stepCorners } from "./elements.js";
 import { framingMembers } from "./framing.js";
+import { wrapRuns, wetRooms } from "./barriers.js";
 import { insulationRuns } from "./insulation.js";
 import { EQUIP, equipmentCorners, normalizeEquip } from "./power.js";
 import { roofModel } from "./roof.js";
@@ -790,6 +791,25 @@ export function createPlan2D(canvas, getState, actions) {
       ctx.strokeStyle = "#d4a07a";
       ctx.lineWidth = Math.max(2, 0.1 * cam.zoom);
       for (const run of insulationRuns(s)) strokeSeg(run.a, run.b, cam);
+    }
+
+    if (s.showBarriers) {
+      ctx.lineCap = "butt";
+      ctx.strokeStyle = "#3d6b8a";
+      ctx.lineWidth = Math.max(2, 0.08 * cam.zoom);
+      for (const wall of wrapRuns(s)) strokeSeg(wall.a, wall.b, cam);
+      ctx.fillStyle = "rgba(61,107,138,0.18)";
+      for (const room of wetRooms(s)) {
+        if (!room.points?.length) continue;
+        ctx.beginPath();
+        room.points.forEach((p, i) => {
+          const q = toScreen(p, cam);
+          if (i === 0) ctx.moveTo(q.x, q.y);
+          else ctx.lineTo(q.x, q.y);
+        });
+        ctx.closePath();
+        ctx.fill();
+      }
     }
 
     if (s.framing) drawFraming(cam);
