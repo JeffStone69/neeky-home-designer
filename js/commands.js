@@ -9,6 +9,7 @@ import {
   WIN_W,
 } from "./constants.js";
 import { CABLE_TYPES, FITTING_KINDS } from "./electrical.js";
+import { snapToWetWall } from "./mep.js";
 import { FIXTURE_KINDS, PIPE_TYPES } from "./plumbing.js";
 import { normalizeDeck, stumpGrid } from "./elements.js";
 import { defaultSite, normalizeSection } from "./site.js";
@@ -297,7 +298,8 @@ export function createCommands(state, api) {
   function placeFixture(kind, world) {
     if (!FIXTURE_KINDS.includes(kind)) return false;
     const g = state.alt ? SNAP_FINE : state.snap;
-    const p = snapPt(world, g);
+    const snapped = snapToWetWall(world, state, kind);
+    const p = snapped.snapped ? [snapped.x, snapped.z] : snapPt(world, g);
     if ((state.fixtures || []).some((f) => f.kind === kind && Math.hypot(f.x - p[0], f.z - p[1]) < 0.2)) return false;
     state.fixtures.push({ id: uid("fix"), kind, x: p[0], z: p[1] });
     state.selection = { kind: "fixture", id: state.fixtures.at(-1).id };

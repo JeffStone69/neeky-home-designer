@@ -126,8 +126,8 @@ test("plumbing fixtures and pipes are counted without wastage", () => {
   assert.match(svg, /Power cable 3.00 m/);
   assert.match(svg, /Cold supply 2.00 m/);
   assert.match(svg, /licensed plumber/);
-  assert.match(svg, /#c45c26/);
-  assert.match(svg, /#1d6a9a/);
+  assert.match(svg, /#FBBF24/);
+  assert.match(svg, /#06B6D4/);
   assert.match(toPdf(model), /Kitchen sinks 1/);
   assert.match(toPdf(model), /licensed plumber/);
   const entities = planEntities(plan);

@@ -2,6 +2,7 @@ import { basementModel, basementPoints, rectCorners, stairCorners } from "./base
 import { COLORS, MAJOR, MINOR } from "./constants.js";
 import { auOverlays } from "./au-standards.js";
 import { CABLE, cableType } from "./electrical.js";
+import { NODE, detectWetWalls, flowPaths, lensShowsCable, lensShowsFitting, normalizeLens } from "./mep.js";
 import { FIXTURE, PIPE, pipeType } from "./plumbing.js";
 import { deckCorners, elementPoints, normalizeDeck, stepCorners } from "./elements.js";
 import { framingMembers } from "./framing.js";
@@ -273,6 +274,98 @@ export function createPlan2D(canvas, getState, actions) {
 
   function drawCable(cable, cam, selected) {
     drawRun(cable, cam, selected, CABLE[cableType(cable)]);
+  }
+
+  function drawArrow(a, b, cam, color) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 18) return;
+    const ux = dx / len;
+    const uy = dy / len;
+    const mx = a.x + dx * 0.62;
+    const my = a.y + dy * 0.62;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(mx + ux * 7, my + uy * 7);
+    ctx.lineTo(mx - ux * 5 - uy * 4.2, my - uy * 5 + ux * 4.2);
+    ctx.lineTo(mx - ux * 5 + uy * 4.2, my - uy * 5 - ux * 4.2);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawMepNode(node, cam, selected) {
+    const c = toScreen([node.x, node.z], cam);
+    const spec = NODE[node.kind] || NODE.diffuser;
+    ctx.save();
+    ctx.strokeStyle = selected ? COLORS.accent : COLORS.ink;
+    ctx.fillStyle = selected ? "rgba(47,93,80,0.16)" : COLORS.paper;
+    ctx.lineWidth = selected ? 2 : 1.3;
+    if (node.kind === "diffuser" || node.kind === "return" || node.kind === "wifiap") {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 3.2, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.strokeRect(c.x - 9, c.y - 7, 18, 14);
+      ctx.fillRect(c.x - 9, c.y - 7, 18, 14);
+    }
+    ctx.fillStyle = COLORS.ink;
+    ctx.font = "600 9px IBM Plex Sans, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(spec.mark, c.x, c.y + (node.kind === "diffuser" || node.kind === "return" || node.kind === "wifiap" ? 14 : 0));
+    ctx.restore();
+  }
+
+  function drawMepOverlay(s, cam) {
+    const lens = normalizeLens(s.utilityLens);
+    const paths = flowPaths(s, lens);
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (const path of paths) {
+      const a = toScreen(path.a, cam);
+      const b = toScreen(path.b, cam);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = path.color;
+      ctx.lineWidth = path.trunk || path.spine ? 3.4 : 1.8;
+      ctx.setLineDash(path.spine === "hall" ? [7, 4] : path.utility === "network" ? [2, 3] : []);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      drawArrow(a, b, cam, path.color);
+      if (s.showFlowLabels !== false && path.label && (path.trunk || path.spine) && cam.zoom > 22) {
+        ctx.fillStyle = path.color;
+        ctx.font = "500 10px IBM Plex Mono, ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(path.label, (a.x + b.x) / 2, (a.y + b.y) / 2 - 8);
+      }
+    }
+    if (lens === "all" || lens === "plumbing") {
+      ctx.strokeStyle = "#0891B2";
+      ctx.lineWidth = 4;
+      for (const wall of detectWetWalls(s)) {
+        const a = toScreen(wall.a, cam);
+        const b = toScreen(wall.b, cam);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+    }
+    if (lens === "all" || lens === "network" || lens === "hvac" || lens === "plumbing") {
+      for (const node of s.mep?.nodes || []) {
+        const util = NODE[node.kind]?.utility;
+        if (lens !== "all" && util && util !== lens) continue;
+        drawMepNode(node, cam, s.selection?.kind === "mep" && (node.id === s.selection.id || false));
+      }
+    }
+    ctx.restore();
   }
 
   function drawAuOverlays(s, cam) {
@@ -743,6 +836,7 @@ export function createPlan2D(canvas, getState, actions) {
     canvas.dataset.camX = String(cam.x);
     canvas.dataset.camZ = String(cam.z);
     canvas.dataset.planPlane = plane;
+    canvas.dataset.utilityLens = normalizeLens(s.utilityLens);
     drawGrid(cam);
     if (sees("shadow")) drawShadow(cam);
     if (sees("basement") && (plane === "subfloor" || s.showBasement !== false)) drawBasement(cam);
@@ -795,6 +889,12 @@ export function createPlan2D(canvas, getState, actions) {
     if (sees("steps")) {
       for (const step of s.steps || []) drawSteps(step, cam, false);
       if (s.draft?.type === "steps") drawSteps(s.draft, cam, true);
+    }
+
+    const lens = normalizeLens(s.utilityLens);
+    if (lens !== "all") {
+      ctx.save();
+      ctx.globalAlpha = 0.42;
     }
 
     if (sees("room")) {
@@ -962,27 +1062,32 @@ export function createPlan2D(canvas, getState, actions) {
       }
     }
 
-    if (s.showPlumbing !== false && sees("pipe")) {
+    if (lens !== "all") ctx.restore();
+
+    if (s.showPlumbing !== false && sees("pipe") && (lens === "all" || lens === "plumbing")) {
       for (const pipe of s.pipes || []) {
         drawRun(pipe, cam, s.selection?.kind === "pipe" && s.selection.id === pipe.id, PIPE[pipeType(pipe)]);
       }
     }
-    if (s.showElectrical !== false && sees("fitting")) {
-      drawAuOverlays(s, cam);
+    if (s.showElectrical !== false && sees("fitting") && (lens === "all" || lens === "electrical" || lens === "network")) {
+      if (lens !== "network") drawAuOverlays(s, cam);
       for (const cable of s.cables || []) {
+        if (!lensShowsCable(lens, cable)) continue;
         drawCable(cable, cam, s.selection?.kind === "cable" && s.selection.id === cable.id);
       }
     }
-    if (s.showPlumbing !== false && sees("fixture")) {
+    if (s.showPlumbing !== false && sees("fixture") && (lens === "all" || lens === "plumbing")) {
       for (const fixture of s.fixtures || []) {
         drawFixture(fixture, cam, s.selection?.kind === "fixture" && s.selection.id === fixture.id);
       }
     }
-    if (s.showElectrical !== false && sees("fitting")) {
+    if (s.showElectrical !== false && sees("fitting") && (lens === "all" || lens === "electrical" || lens === "network")) {
       for (const fitting of s.fittings || []) {
+        if (!lensShowsFitting(lens, fitting)) continue;
         drawFitting(fitting, cam, s.selection?.kind === "fitting" && s.selection.id === fitting.id);
       }
     }
+    if (sees("fitting") || sees("pipe")) drawMepOverlay(s, cam);
 
     if (s.selection?.kind === "wall" && sees("wall")) {
       const wall = s.walls.find((wn) => wn.id === s.selection.id);

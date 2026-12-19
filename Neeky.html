@@ -381,6 +381,50 @@
   display: none;
 }
 
+.plan-lenses {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 12;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.app[data-view="model"] .plan-lenses {
+  display: none;
+}
+
+.plan-rail-btn[data-lens="electrical"].active { background: #F59E0B; color: #1c1917; }
+.plan-rail-btn[data-lens="network"].active { background: #2563EB; }
+.plan-rail-btn[data-lens="plumbing"].active { background: #06B6D4; color: #1c1917; }
+.plan-rail-btn[data-lens="hvac"].active { background: #10B981; color: #1c1917; }
+
+.mep-gauge { display: grid; gap: 4px; margin: 8px 0; }
+.mep-gauge-top { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+.mep-gauge-bar { height: 8px; border-radius: 99px; background: var(--linen); overflow: hidden; }
+.mep-gauge-bar span { display: block; height: 100%; background: var(--accent); }
+.mep-gauge-bar span.warn { background: #c9a227; }
+.mep-gauge-bar span.over { background: #c44536; }
+.mep-advisors { display: grid; gap: 6px; margin-top: 8px; }
+.mep-advisor {
+  text-align: left;
+  border: 0;
+  border-radius: 8px;
+  padding: 7px 9px;
+  background: var(--linen);
+  color: var(--ink);
+  font: 500 12px var(--font);
+  cursor: pointer;
+}
+.mep-advisor.warning { background: #f3e6c4; }
+.mep-advisor.error { background: #f0d2cc; }
+.mep-room { display: grid; gap: 6px; grid-column: 1 / -1; }
+
 .plan-rail[data-open="false"] .plan-rail-btn span,
 .plan-rail-btn span {
   display: none;
@@ -395,6 +439,9 @@
     min-width: 108px;
   }
   .plan-rail[data-open="true"] .plan-rail-btn span {
+    display: inline;
+  }
+  .plan-lenses .plan-rail-btn span {
     display: inline;
   }
 }
@@ -500,14 +547,14 @@
   background: currentColor;
 }
 
-.swatch-power { background: #c45c26; }
-.swatch-lighting { background: #c9a227; }
-.swatch-data { background: #2a6f97; }
-.swatch-submain { background: #6b3fa0; }
-.swatch-cold { background: #1d6a9a; }
-.swatch-hot { background: #c44536; }
-.swatch-waste { background: #6b5344; }
-.swatch-storm { background: #2f6b4f; }
+.swatch-power { background: #FBBF24; }
+.swatch-lighting { background: #FBBF24; }
+.swatch-data { background: #3B82F6; }
+.swatch-submain { background: #F59E0B; }
+.swatch-cold { background: #06B6D4; }
+.swatch-hot { background: #EF4444; }
+.swatch-waste { background: #64748B; }
+.swatch-storm { background: #94A3B8; }
 
 .popover {
   position: absolute;
@@ -1095,6 +1142,17 @@
   max-height: min(440px, calc(100% - 108px));
   overflow: auto;
   padding: 10px;
+}
+
+.inspector:has(.mep-gauge) {
+  width: min(300px, calc(100% - 24px));
+  max-height: min(620px, calc(100% - 108px));
+}
+
+.inspector .mep-gauge-top {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
 }
 
 .inspector.docked {
@@ -3667,10 +3725,10 @@ var init_electrical = __esm({
     };
     CABLE_TYPES = ["power", "lighting", "data", "submain"];
     CABLE = {
-      power: { label: "Power cable", color: "#c45c26", dash: [], width: 2.2, y: 0.42, size: 0.1 },
-      lighting: { label: "Lighting cable", color: "#c9a227", dash: [8, 5], sheetDash: [2.4, 1.2], width: 1.8, y: 2.48, size: 0.08 },
-      data: { label: "Data cable", color: "#2a6f97", dash: [2, 4], sheetDash: [0.7, 1.1], width: 1.8, y: 0.62, size: 0.08 },
-      submain: { label: "Submain", color: "#6b3fa0", dash: [12, 3, 2, 3], sheetDash: [3.4, 0.8, 0.5, 0.8], width: 2.6, y: 1.2, size: 0.12 }
+      power: { label: "Power cable", color: "#FBBF24", dash: [], width: 2.2, y: 0.42, size: 0.1 },
+      lighting: { label: "Lighting cable", color: "#FBBF24", dash: [8, 5], sheetDash: [2.4, 1.2], width: 1.8, y: 2.48, size: 0.08 },
+      data: { label: "Data cable", color: "#3B82F6", dash: [2, 4], sheetDash: [0.7, 1.1], width: 1.8, y: 0.62, size: 0.08 },
+      submain: { label: "Submain", color: "#F59E0B", dash: [12, 3, 2, 3], sheetDash: [3.4, 0.8, 0.5, 0.8], width: 2.6, y: 1.2, size: 0.12 }
     };
     ELECTRICAL_NOTE = "Planning estimate only. Quantities must be confirmed by a licensed electrician.";
     FITTING_LINE = {
@@ -3776,10 +3834,10 @@ var init_plumbing = __esm({
     };
     PIPE_TYPES = ["cold", "hot", "waste", "storm"];
     PIPE = {
-      cold: { label: "Cold supply", color: "#1d6a9a", dash: [], width: 2.2, y: 0.28, size: 0.11 },
-      hot: { label: "Hot supply", color: "#c44536", dash: [8, 4], sheetDash: [2.2, 1.1], width: 2, y: 0.48, size: 0.1 },
-      waste: { label: "Waste", color: "#6b5344", dash: [3, 3], sheetDash: [0.9, 0.9], width: 2.4, y: 0.14, size: 0.12 },
-      storm: { label: "Stormwater", color: "#2f6b4f", dash: [12, 4], sheetDash: [3.6, 1.2], width: 2, y: 0.2, size: 0.11 }
+      cold: { label: "Cold supply", color: "#06B6D4", dash: [], width: 2.2, y: 0.28, size: 0.11 },
+      hot: { label: "Hot supply", color: "#EF4444", dash: [8, 4], sheetDash: [2.2, 1.1], width: 2, y: 0.48, size: 0.1 },
+      waste: { label: "Waste", color: "#64748B", dash: [3, 3], sheetDash: [0.9, 0.9], width: 2.4, y: 0.14, size: 0.12 },
+      storm: { label: "Stormwater", color: "#94A3B8", dash: [12, 4], sheetDash: [3.6, 1.2], width: 2, y: 0.2, size: 0.11 }
     };
     PLUMBING_NOTE = "Planning estimate only. Quantities must be confirmed by a licensed plumber.";
     FIXTURE_LINE = {
@@ -4332,6 +4390,933 @@ var init_au_standards = __esm({
     HALL = /hall|corridor|passage/i;
     WET_ROOM = /bath|ensuite|laundry|wc|toilet|shower/i;
     COOKING = /* @__PURE__ */ new Set(["oven", "bbq"]);
+  }
+});
+
+// js/mep.js
+function normalizeLens(value) {
+  return LENSES.includes(value) ? value : "all";
+}
+function defaultMep() {
+  return { wetWalls: [], ducts: [], nodes: [] };
+}
+function finitePair(p) {
+  if (!Array.isArray(p) || p.length < 2) return null;
+  const x = Number(p[0]);
+  const z = Number(p[1]);
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+  return [x, z];
+}
+function cloneMep(raw) {
+  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const wetWalls = [];
+  for (const wall of src.wetWalls || []) {
+    const a = finitePair(wall?.a);
+    const b = finitePair(wall?.b);
+    if (a && b) wetWalls.push({ a, b });
+  }
+  const ducts = [];
+  for (const duct of src.ducts || []) {
+    const a = finitePair(duct?.a);
+    const b = finitePair(duct?.b);
+    if (!a || !b) continue;
+    const kind = DUCT_KINDS.includes(duct.kind) ? duct.kind : "supply";
+    const size = Number(duct.size);
+    ducts.push({ a, b, kind, size: Number.isFinite(size) ? size : DUCT[kind].size });
+  }
+  const nodes = [];
+  for (const node of src.nodes || []) {
+    if (!NODE_KINDS.includes(node?.kind)) continue;
+    const x = Number(node.x);
+    const z = Number(node.z);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+    const row = { kind: node.kind, x, z };
+    if (node.id) row.id = String(node.id);
+    nodes.push(row);
+  }
+  return { wetWalls, ducts, nodes };
+}
+function roomsOf2(plan) {
+  if (Array.isArray(plan?.rooms) && plan.rooms.length && plan.rooms[0]?.points) return plan.rooms;
+  const walls = plan?.walls || [];
+  if (!walls.length) return [];
+  return assignLabels(computeRooms(walls), plan.labels || plan.rooms || []);
+}
+function roomAt2(plan, x, z) {
+  return roomsOf2(plan).find((room2) => pointInPoly([x, z], room2.points)) || null;
+}
+function stampForRoom(room2) {
+  const name = String(room2?.name || "");
+  if (KITCHEN.test(name)) return "kitchen";
+  if (WET_ROOM2.test(name)) return "bathroom";
+  if (STUDY.test(name)) return "study";
+  if (LIVING.test(name)) return "living";
+  if (BED.test(name)) return "bedroom";
+  return null;
+}
+function roomBox(room2) {
+  let minX = Infinity;
+  let minZ = Infinity;
+  let maxX = -Infinity;
+  let maxZ = -Infinity;
+  for (const p of room2.points || []) {
+    minX = Math.min(minX, p[0]);
+    minZ = Math.min(minZ, p[1]);
+    maxX = Math.max(maxX, p[0]);
+    maxZ = Math.max(maxZ, p[1]);
+  }
+  return { minX, minZ, maxX, maxZ, w: maxX - minX, d: maxZ - minZ };
+}
+function insetPoint(room2, x, z, pad = 0.28) {
+  const box = roomBox(room2);
+  return [
+    Math.min(box.maxX - pad, Math.max(box.minX + pad, x)),
+    Math.min(box.maxZ - pad, Math.max(box.minZ + pad, z))
+  ];
+}
+function roomDoors(plan, room2) {
+  const doors = [];
+  for (const op of plan?.openings || []) {
+    if (op.type !== "door") continue;
+    const wall = (plan.walls || []).find((w) => w.id === op.wallId);
+    if (!wall) continue;
+    const L = dist(wall.a, wall.b) || 1;
+    const p = [wall.a[0] + (wall.b[0] - wall.a[0]) * op.t, wall.a[1] + (wall.b[1] - wall.a[1]) * op.t];
+    const near = pointInPoly(p, room2.points) || (room2.points || []).some((q, i) => {
+      const n = room2.points[(i + 1) % room2.points.length];
+      return projectOnSeg(p, q, n).dist < 0.28;
+    });
+    if (near) doors.push({ wall, p, t: op.t, L });
+  }
+  return doors;
+}
+function wallInward(wall, room2) {
+  const mx = (wall.a[0] + wall.b[0]) / 2;
+  const mz = (wall.a[1] + wall.b[1]) / 2;
+  const dx = wall.b[0] - wall.a[0];
+  const dz = wall.b[1] - wall.a[1];
+  const len = Math.hypot(dx, dz) || 1;
+  let nx = -dz / len;
+  let nz = dx / len;
+  if (!pointInPoly([mx + nx * 0.2, mz + nz * 0.2], room2.points)) {
+    nx = -nx;
+    nz = -nz;
+  }
+  return [nx, nz];
+}
+function alongWall(wall, t, inset, room2) {
+  const p = [wall.a[0] + (wall.b[0] - wall.a[0]) * t, wall.a[1] + (wall.b[1] - wall.a[1]) * t];
+  const [nx, nz] = wallInward(wall, room2);
+  return [p[0] + nx * inset, p[1] + nz * inset];
+}
+function longestRoomWall(plan, room2) {
+  let best = null;
+  let bestLen = 0;
+  for (const wall of plan?.walls || []) {
+    const mid = [(wall.a[0] + wall.b[0]) / 2, (wall.a[1] + wall.b[1]) / 2];
+    const near = (room2.points || []).some((q, i) => projectOnSeg(mid, q, room2.points[(i + 1) % room2.points.length]).dist < 0.22);
+    if (!near) continue;
+    const len = dist(wall.a, wall.b);
+    if (len > bestLen) {
+      best = wall;
+      bestLen = len;
+    }
+  }
+  return best;
+}
+function detectWetWalls(plan) {
+  const marked = cloneMep(plan?.mep).wetWalls;
+  if (marked.length) return marked;
+  const rooms = roomsOf2(plan);
+  const wetRooms2 = rooms.filter((room2) => WET_ROOM2.test(room2.name) || KITCHEN.test(room2.name));
+  const walls = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const room2 of wetRooms2) {
+    const wall = longestRoomWall(plan, room2);
+    if (!wall) continue;
+    const key = `${wall.a[0].toFixed(3)},${wall.a[1].toFixed(3)}|${wall.b[0].toFixed(3)},${wall.b[1].toFixed(3)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    walls.push({ a: [...wall.a], b: [...wall.b] });
+  }
+  if (!walls.length) {
+    for (const fixture of plan?.fixtures || []) {
+      if (!WET_FIXTURES.has(fixture.kind)) continue;
+      const hit = nearestWall([fixture.x, fixture.z], plan.walls || [], 0.8);
+      if (!hit) continue;
+      walls.push({ a: [...hit.wall.a], b: [...hit.wall.b] });
+    }
+  }
+  return walls;
+}
+function nearestWetWall(point, plan, maxDist = 1.2) {
+  let best = null;
+  for (const wall of detectWetWalls(plan)) {
+    const hit = projectOnSeg(point, wall.a, wall.b);
+    if (hit.dist <= maxDist && (!best || hit.dist < best.dist)) best = { wall, ...hit };
+  }
+  return best;
+}
+function snapToWetWall(point, plan, kind) {
+  if (!WET_FIXTURES.has(kind) && kind !== "hwu") return { x: point[0], z: point[1], snapped: false };
+  const room2 = roomAt2(plan, point[0], point[1]);
+  const wetRoom = room2 && (WET_ROOM2.test(room2.name) || KITCHEN.test(room2.name) || /laundry/i.test(room2.name));
+  const hit = nearestWetWall(point, plan, wetRoom ? 3.2 : 0.9);
+  if (!hit) return { x: point[0], z: point[1], snapped: false };
+  let x = hit.point[0];
+  let z = hit.point[1];
+  if (room2) {
+    const wall = (plan.walls || []).find((w) => dist(w.a, hit.wall.a) < 1e-4 && dist(w.b, hit.wall.b) < 1e-4) || hit.wall;
+    const [nx, nz] = wallInward(wall, room2);
+    x = hit.point[0] + nx * 0.22;
+    z = hit.point[1] + nz * 0.22;
+  }
+  return { x, z, snapped: true, wall: hit.wall };
+}
+function drainDrop(length, main = false) {
+  const run = Math.max(0, Number(length) || 0);
+  return run / (main ? MAIN_FALL : BRANCH_FALL);
+}
+function drainOk(length, available = 0.28, main = false) {
+  return drainDrop(length, main) <= available + 1e-6;
+}
+function keyOf(p) {
+  return `${p[0].toFixed(3)},${p[1].toFixed(3)}`;
+}
+function wallGraph(walls) {
+  const nodes = /* @__PURE__ */ new Map();
+  const add3 = (p) => {
+    const k = keyOf(p);
+    if (!nodes.has(k)) nodes.set(k, { p: [p[0], p[1]], edges: [] });
+    return nodes.get(k);
+  };
+  for (const wall of walls || []) {
+    const a = add3(wall.a);
+    const b = add3(wall.b);
+    const len = dist(wall.a, wall.b);
+    a.edges.push({ to: keyOf(wall.b), len });
+    b.edges.push({ to: keyOf(wall.a), len });
+  }
+  return nodes;
+}
+function nearestGraphNode(graph, point) {
+  let best = null;
+  let bestD = Infinity;
+  for (const [k, node] of graph) {
+    const d = dist(point, node.p);
+    if (d < bestD) {
+      bestD = d;
+      best = k;
+    }
+  }
+  return best;
+}
+function dijkstra(graph, start, goal) {
+  if (!start || !goal || !graph.has(start) || !graph.has(goal)) return null;
+  const distTo = /* @__PURE__ */ new Map([[start, 0]]);
+  const prev = /* @__PURE__ */ new Map();
+  const open = /* @__PURE__ */ new Set([start]);
+  while (open.size) {
+    let cur2 = null;
+    let best = Infinity;
+    for (const k of open) {
+      const d = distTo.get(k);
+      if (d < best) {
+        best = d;
+        cur2 = k;
+      }
+    }
+    open.delete(cur2);
+    if (cur2 === goal) break;
+    for (const edge of graph.get(cur2).edges) {
+      const next = best + edge.len;
+      if (next + 1e-9 < (distTo.get(edge.to) ?? Infinity)) {
+        distTo.set(edge.to, next);
+        prev.set(edge.to, cur2);
+        open.add(edge.to);
+      }
+    }
+  }
+  if (!prev.has(goal) && start !== goal) return null;
+  const path = [goal];
+  let cur = goal;
+  while (cur !== start) {
+    cur = prev.get(cur);
+    if (!cur) return null;
+    path.push(cur);
+  }
+  path.reverse();
+  return path.map((k) => graph.get(k).p);
+}
+function simplify(points) {
+  const out = [];
+  for (const p of points) {
+    if (!p) continue;
+    const last = out[out.length - 1];
+    if (last && dist(last, p) < 0.04) continue;
+    if (out.length >= 2) {
+      const a = out[out.length - 2];
+      const b = last;
+      const abx = b[0] - a[0];
+      const abz = b[1] - a[1];
+      const bcx = p[0] - b[0];
+      const bcz = p[1] - b[1];
+      if (Math.abs(abx * bcz - abz * bcx) < 1e-4 && abx * bcx + abz * bcz >= 0) {
+        out[out.length - 1] = [p[0], p[1]];
+        continue;
+      }
+    }
+    out.push([p[0], p[1]]);
+  }
+  return out;
+}
+function manhattan(a, b) {
+  if (Math.abs(a[0] - b[0]) < 0.04 || Math.abs(a[1] - b[1]) < 0.04) return [a, b];
+  return [a, [b[0], a[1]], b];
+}
+function routeAlongWalls(plan, from, to, opts = {}) {
+  const start = [Number(from[0]), Number(from[1])];
+  const end = [Number(to[0]), Number(to[1])];
+  const walls = plan?.walls || [];
+  if (!walls.length) return simplify(manhattan(start, end));
+  const graph = wallGraph(walls);
+  const startHit = nearestWall(start, walls, 6);
+  const endHit = nearestWall(end, walls, 6);
+  const startNode = nearestGraphNode(graph, startHit?.point || start);
+  const endNode = nearestGraphNode(graph, endHit?.point || end);
+  const mid = dijkstra(graph, startNode, endNode);
+  const pts = [start];
+  if (startHit) pts.push(startHit.point);
+  if (mid) pts.push(...mid);
+  else pts.push(...manhattan(startHit?.point || start, endHit?.point || end).slice(1));
+  if (endHit) pts.push(endHit.point);
+  pts.push(end);
+  let path = simplify(pts);
+  if (opts.separate) path = offsetPath(path, opts.offset ?? 0.12);
+  return path;
+}
+function offsetPath(points, offset) {
+  if (points.length < 2) return points;
+  const out = [];
+  for (let i = 0; i < points.length; i++) {
+    const prev = points[Math.max(0, i - 1)];
+    const next = points[Math.min(points.length - 1, i + 1)];
+    const dx = next[0] - prev[0];
+    const dz = next[1] - prev[1];
+    const len = Math.hypot(dx, dz) || 1;
+    out.push([points[i][0] - dz / len * offset, points[i][1] + dx / len * offset]);
+  }
+  return out;
+}
+function pathSegments(points, extra = {}) {
+  const segs = [];
+  for (let i = 1; i < (points || []).length; i++) {
+    if (dist(points[i - 1], points[i]) < 0.04) continue;
+    segs.push({ a: [...points[i - 1]], b: [...points[i]], ...extra });
+  }
+  return segs;
+}
+function hallRooms(plan) {
+  return roomsOf2(plan).filter((room2) => HALL2.test(room2.name));
+}
+function hallwaySpine(plan) {
+  const halls = hallRooms(plan);
+  if (!halls.length) {
+    const rooms = roomsOf2(plan);
+    if (!rooms.length) return [];
+    const box = bounds(plan.walls || []);
+    if (!box) return [];
+    const z = (box.minZ + box.maxZ) / 2;
+    return [
+      [box.minX + 0.3, z],
+      [box.maxX - 0.3, z]
+    ];
+  }
+  const pts = halls.map((room2) => room2.centroid);
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return pts;
+}
+function houseBox2(plan) {
+  return bounds(plan?.walls || []) || { minX: 0, minZ: 0, maxX: 6, maxZ: 6 };
+}
+function insideCorner(plan, prefer) {
+  const rooms = roomsOf2(plan);
+  const named = rooms.find((room2) => prefer.test(room2.name));
+  if (named) return insetPoint(named, named.centroid[0], named.centroid[1], 0.4);
+  const box = houseBox2(plan);
+  return [box.minX + 0.45, box.minZ + 0.45];
+}
+function headends(plan) {
+  const nodes = cloneMep(plan?.mep).nodes;
+  const byKind = (kind) => nodes.find((n) => n.kind === kind);
+  const board = (plan?.fittings || []).find((f) => f.kind === "board");
+  const hwu = (plan?.fixtures || []).find((f) => f.kind === "hwu");
+  const fcuFurn = (plan?.furniture || []).find((f) => f.type === "ducted" && !f.hidden);
+  const condFurn = (plan?.furniture || []).find((f) => f.type === "condenser" && !f.hidden);
+  const hall = hallwaySpine(plan);
+  const hallPt = hall[Math.floor(hall.length / 2)] || insideCorner(plan, HALL2);
+  const util = insideCorner(plan, /laundry|garage|utility/i);
+  return {
+    msb: board ? [board.x, board.z] : util,
+    poe: byKind("poeswitch") ? [byKind("poeswitch").x, byKind("poeswitch").z] : [util[0] + 0.4, util[1]],
+    ont: byKind("ont") ? [byKind("ont").x, byKind("ont").z] : [util[0], util[1] + 0.35],
+    manifold: byKind("manifold") ? [byKind("manifold").x, byKind("manifold").z] : insideCorner(plan, /laundry|kitchen/i),
+    hws: hwu ? [hwu.x, hwu.z] : insideCorner(plan, /laundry/i),
+    fcu: byKind("fcu") ? [byKind("fcu").x, byKind("fcu").z] : fcuFurn ? [fcuFurn.x, fcuFurn.z] : hallPt,
+    condenser: condFurn ? [condFurn.x, condFurn.z] : [houseBox2(plan).maxX + 0.6, hallPt[1]],
+    prv: byKind("prv") ? [byKind("prv").x, byKind("prv").z] : [houseBox2(plan).minX - 0.4, util[1]]
+  };
+}
+function addUniqueFitting(list, kind, x, z) {
+  if (list.some((f) => f.kind === kind && Math.hypot(f.x - x, f.z - z) < 0.22)) return;
+  list.push({ kind, x, z });
+}
+function addUniqueFixture(list, kind, x, z) {
+  if (list.some((f) => f.kind === kind && Math.hypot(f.x - x, f.z - z) < 0.22)) return;
+  list.push({ kind, x, z });
+}
+function addUniqueNode(list, kind, x, z) {
+  if (list.some((n) => n.kind === kind && Math.hypot(n.x - x, n.z - z) < 0.22)) return;
+  list.push({ kind, x, z });
+}
+function addUniqueFurn(list, type, x, z, w, d, h) {
+  if (list.some((f) => f.type === type && Math.hypot(f.x - x, f.z - z) < 0.3)) return;
+  list.push({ type, x, z, rot: 0, w, d, h, hidden: false, auto: false, name: "", locked: false });
+}
+function stampRoom(plan, room2, stampId) {
+  const stamp = STAMPS.includes(stampId) ? stampId : stampForRoom(room2);
+  if (!stamp || !room2?.points) return null;
+  const fittings = [];
+  const fixtures = [];
+  const furniture = [];
+  const nodes = [];
+  const wetWalls = [];
+  const doors = roomDoors(plan, room2);
+  const door = doors[0];
+  const wall = door?.wall || longestRoomWall(plan, room2);
+  const box = roomBox(room2);
+  const cx = room2.centroid[0];
+  const cz = room2.centroid[1];
+  if (wall) {
+    const sw = door ? alongWall(wall, Math.min(0.86, Math.max(0.14, door.t + 0.12)), 0.22, room2) : insetPoint(room2, box.minX + 0.35, box.minZ + 0.35);
+    addUniqueFitting(fittings, "switch", sw[0], sw[1]);
+  }
+  addUniqueFitting(fittings, "light", cx, cz);
+  if (stamp !== "bathroom") addUniqueFitting(fittings, "smoke", cx + 0.35, cz);
+  const gpoCount = stamp === "study" ? 4 : stamp === "kitchen" ? 4 : stamp === "living" ? 3 : stamp === "bedroom" ? 3 : 1;
+  for (let i = 0; i < gpoCount; i++) {
+    const t = (i + 1) / (gpoCount + 1);
+    const host = wall || longestRoomWall(plan, room2);
+    const p = host ? alongWall(host, t, 0.2, room2) : insetPoint(room2, box.minX + t * box.w, box.minZ + 0.3);
+    addUniqueFitting(fittings, "point", p[0], p[1]);
+  }
+  const dataCount = stamp === "study" ? 4 : stamp === "living" ? 2 : stamp === "bedroom" ? 2 : 1;
+  for (let i = 0; i < dataCount; i++) {
+    const p = insetPoint(room2, box.maxX - 0.35, box.minZ + 0.4 + i * 0.35);
+    addUniqueFitting(fittings, "data", p[0], p[1]);
+  }
+  if (stamp === "kitchen") {
+    const wet = longestRoomWall(plan, room2);
+    if (wet) wetWalls.push({ a: [...wet.a], b: [...wet.b] });
+    const sink = wet ? alongWall(wet, 0.5, 0.32, room2) : [cx, cz];
+    addUniqueFixture(fixtures, "sink", sink[0], sink[1]);
+    addUniqueFurn(furniture, "exhaust", cx, box.maxZ - 0.4, 0.3, 0.3, 0.12);
+    addUniqueNode(nodes, "diffuser", cx - 0.6, cz);
+    addUniqueNode(nodes, "diffuser", cx + 0.6, cz);
+  } else if (stamp === "bathroom") {
+    const wet = longestRoomWall(plan, room2);
+    if (wet) wetWalls.push({ a: [...wet.a], b: [...wet.b] });
+    const wc = wet ? alongWall(wet, 0.28, 0.38, room2) : insetPoint(room2, box.minX + 0.45, cz);
+    const basin = wet ? alongWall(wet, 0.55, 0.32, room2) : [cx, cz];
+    const shower = wet ? alongWall(wet, 0.8, 0.5, room2) : insetPoint(room2, box.maxX - 0.55, cz);
+    addUniqueFixture(fixtures, "wc", wc[0], wc[1]);
+    addUniqueFixture(fixtures, "basin", basin[0], basin[1]);
+    addUniqueFixture(fixtures, "shower", shower[0], shower[1]);
+    addUniqueFurn(furniture, "exhaust", cx, cz, 0.3, 0.3, 0.12);
+  } else if (stamp === "study") {
+    addUniqueNode(nodes, "diffuser", cx, cz);
+  } else if (stamp === "living") {
+    addUniqueNode(nodes, "diffuser", cx - 0.8, cz);
+    addUniqueNode(nodes, "diffuser", cx + 0.8, cz);
+  } else if (stamp === "bedroom") {
+    addUniqueNode(nodes, "diffuser", cx, cz);
+  }
+  return { stamp, fittings, fixtures, furniture, nodes, wetWalls };
+}
+function ensureHeadendPatch(plan) {
+  const fittings = [];
+  const fixtures = [];
+  const furniture = [];
+  const nodes = [];
+  const ends = headends(plan);
+  if (!(plan.fittings || []).some((f) => f.kind === "board")) addUniqueFitting(fittings, "board", ends.msb[0], ends.msb[1]);
+  if (!(plan.fittings || []).some((f) => f.kind === "ev") && (plan.equipment || []).some((e) => e.kind === "charger")) {
+    addUniqueFitting(fittings, "ev", ends.msb[0] + 0.6, ends.msb[1]);
+  }
+  addUniqueNode(nodes, "ont", ends.ont[0], ends.ont[1]);
+  addUniqueNode(nodes, "poeswitch", ends.poe[0], ends.poe[1]);
+  addUniqueNode(nodes, "prv", ends.prv[0], ends.prv[1]);
+  addUniqueNode(nodes, "manifold", ends.manifold[0], ends.manifold[1]);
+  if (!(plan.fixtures || []).some((f) => f.kind === "hwu")) addUniqueFixture(fixtures, "hwu", ends.hws[0], ends.hws[1]);
+  addUniqueNode(nodes, "fcu", ends.fcu[0], ends.fcu[1]);
+  addUniqueFurn(furniture, "ducted", ends.fcu[0], ends.fcu[1], 1, 0.6, 0.4);
+  addUniqueFurn(furniture, "condenser", ends.condenser[0], ends.condenser[1], 0.85, 0.35, 0.6);
+  const hall = hallwaySpine(plan);
+  const ap = hall[Math.floor(hall.length / 2)] || ends.fcu;
+  addUniqueNode(nodes, "wifiap", ap[0], ap[1] + 0.25);
+  addUniqueNode(nodes, "return", ap[0], ap[1] - 0.2);
+  const box = houseBox2(plan);
+  addUniqueNode(nodes, "camera", box.minX - 0.15, box.minZ - 0.15);
+  addUniqueNode(nodes, "camera", box.maxX + 0.15, box.maxZ + 0.15);
+  addUniqueNode(nodes, "vent", ends.manifold[0], ends.manifold[1] + 0.3);
+  addUniqueNode(nodes, "io", box.minX - 0.5, ends.manifold[1]);
+  return { fittings, fixtures, furniture, nodes };
+}
+function endpoints(plan) {
+  const electrical = [];
+  const network = [];
+  const plumbing = [];
+  const hvac = [];
+  for (const fitting of plan.fittings || []) {
+    if (fitting.kind === "data") network.push([fitting.x, fitting.z]);
+    else if (fitting.kind !== "board") electrical.push({ kind: fitting.kind, p: [fitting.x, fitting.z] });
+  }
+  for (const node of cloneMep(plan.mep).nodes) {
+    if (node.kind === "wifiap" || node.kind === "camera") network.push([node.x, node.z]);
+    if (node.kind === "diffuser" || node.kind === "return" || node.kind === "damper") hvac.push({ kind: node.kind, p: [node.x, node.z] });
+  }
+  for (const fixture of plan.fixtures || []) {
+    if (fixture.kind !== "tank") plumbing.push({ kind: fixture.kind, p: [fixture.x, fixture.z] });
+  }
+  for (const piece2 of plan.furniture || []) {
+    if (piece2.hidden) continue;
+    if (piece2.type === "exhaust") hvac.push({ kind: "exhaust", p: [piece2.x, piece2.z] });
+  }
+  return { electrical, network, plumbing, hvac };
+}
+function routePlan(plan) {
+  const ends = headends(plan);
+  const pts = endpoints(plan);
+  const cables = [];
+  const pipes = [];
+  const ducts = [];
+  const spine = hallwaySpine(plan);
+  cables.push(...pathSegments(routeAlongWalls(plan, [ends.msb[0] - 1.2, ends.msb[1]], ends.msb), { type: "submain", circuit: "msb" }));
+  for (const item2 of pts.electrical) {
+    const type = item2.kind === "light" || item2.kind === "switch" || item2.kind === "smoke" ? "lighting" : "power";
+    const circuit = item2.kind === "ev" ? "ev" : item2.kind === "light" || item2.kind === "smoke" ? "lighting" : "gpo";
+    cables.push(...pathSegments(routeAlongWalls(plan, ends.msb, item2.p), { type, circuit }));
+  }
+  cables.push(...pathSegments(routeAlongWalls(plan, ends.ont, ends.poe, { separate: true }), { type: "data", circuit: "uplink" }));
+  for (const drop of pts.network) {
+    cables.push(...pathSegments(routeAlongWalls(plan, ends.poe, drop, { separate: true, offset: 0.14 }), { type: "data", circuit: "star" }));
+  }
+  pipes.push(...pathSegments(routeAlongWalls(plan, ends.prv, ends.manifold), { type: "cold", circuit: "main", size: 25 }));
+  pipes.push(...pathSegments(routeAlongWalls(plan, ends.manifold, ends.hws), { type: "cold", circuit: "hws", size: 20 }));
+  for (const item2 of pts.plumbing) {
+    if (item2.kind === "hwu") continue;
+    pipes.push(...pathSegments(routeAlongWalls(plan, ends.manifold, item2.p), { type: "cold", circuit: "branch", size: 15 }));
+    pipes.push(...pathSegments(routeAlongWalls(plan, ends.hws, item2.p), { type: "hot", circuit: "branch", size: 15 }));
+    const wasteMain = [ends.manifold[0], houseBox2(plan).minZ - 0.6];
+    pipes.push(...pathSegments(routeAlongWalls(plan, item2.p, wasteMain), { type: "waste", circuit: item2.kind === "wc" ? "main" : "branch", size: item2.kind === "wc" ? 100 : 50 }));
+  }
+  if (spine.length >= 2) {
+    ducts.push(...pathSegments(spine, { kind: "supply", size: 0.25, trunk: true }));
+  }
+  ducts.push(...pathSegments(routeAlongWalls(plan, ends.condenser, ends.fcu), { kind: "refrigerant", size: 0.06 }));
+  for (const item2 of pts.hvac) {
+    const kind = item2.kind === "return" ? "return" : item2.kind === "exhaust" ? "exhaust" : "supply";
+    const size = kind === "return" ? 0.25 : kind === "exhaust" ? 0.15 : 0.18;
+    const from = kind === "exhaust" ? item2.p : ends.fcu;
+    const to = kind === "exhaust" ? [houseBox2(plan).maxX + 0.4, item2.p[1]] : item2.p;
+    ducts.push(...pathSegments(kind === "exhaust" ? [from, to] : routeAlongWalls(plan, from, to), { kind, size }));
+  }
+  return {
+    cables,
+    pipes,
+    ducts,
+    lengths: {
+      electrical: pathLengthFromSegs(cables.filter((c) => c.type !== "data")),
+      network: pathLengthFromSegs(cables.filter((c) => c.type === "data")),
+      plumbing: pathLengthFromSegs(pipes),
+      hvac: pathLengthFromSegs(ducts)
+    }
+  };
+}
+function pathLengthFromSegs(segs) {
+  let total = 0;
+  for (const seg of segs || []) total += dist(seg.a, seg.b);
+  return Math.round(total * 1e3) / 1e3;
+}
+function nearFitting(plan, cable, kind) {
+  return (plan?.fittings || []).some(
+    (fitting) => fitting.kind === kind && (dist(cable.a, [fitting.x, fitting.z]) < 0.45 || dist(cable.b, [fitting.x, fitting.z]) < 0.45)
+  );
+}
+function nearFixture(plan, pipe, kinds) {
+  return (plan?.fixtures || []).some(
+    (fixture) => kinds.includes(fixture.kind) && (dist(pipe.a, [fixture.x, fixture.z]) < 0.45 || dist(pipe.b, [fixture.x, fixture.z]) < 0.45)
+  );
+}
+function cableOverlayColor(cable, plan) {
+  const type = cableType(cable);
+  if (type === "data") return MEP_PALETTE.networkRun;
+  if (type === "submain" || cable?.circuit === "msb") return MEP_PALETTE.electrical;
+  if (cable?.circuit === "ev" || cable?.circuit === "cooktop" || cable?.circuit === "ac" || nearFitting(plan, cable, "ev")) {
+    return MEP_PALETTE.electricalHeavy;
+  }
+  return MEP_PALETTE.electricalLight;
+}
+function pipeOverlayColor(pipe, plan) {
+  const type = pipeType(pipe);
+  if (type === "cold") return MEP_PALETTE.cold;
+  if (type === "hot") {
+    if (pipe?.grade === "tempered" || pipe?.circuit === "tempered" || nearFixture(plan, pipe, ["basin", "shower"])) return MEP_PALETTE.tempered;
+    return MEP_PALETTE.hot;
+  }
+  if (type === "storm" || pipe?.circuit === "vent") return MEP_PALETTE.vent;
+  return MEP_PALETTE.dwv;
+}
+function flowPaths(plan, lens = "all") {
+  const active = normalizeLens(lens);
+  const paths = [];
+  const show = (utility) => active === "all" || active === utility;
+  if (show("electrical") || show("network")) {
+    for (const cable of plan?.cables || []) {
+      const type = cableType(cable);
+      const utility = type === "data" ? "network" : "electrical";
+      if (!show(utility)) continue;
+      paths.push({
+        utility,
+        a: cable.a,
+        b: cable.b,
+        color: cableOverlayColor(cable, plan),
+        label: utility === "network" ? "Cat6A" : type === "lighting" ? "10A" : type === "submain" ? "63A" : "20A",
+        trunk: type === "submain"
+      });
+    }
+  }
+  if (show("plumbing")) {
+    for (const pipe of plan?.pipes || []) {
+      const type = pipeType(pipe);
+      paths.push({
+        utility: "plumbing",
+        a: pipe.a,
+        b: pipe.b,
+        color: pipeOverlayColor(pipe, plan),
+        label: type === "waste" ? dist(pipe.a, pipe.b) > 3 ? "Ø100 1:60" : "Ø50 1:40" : type === "hot" ? "Ø15 hot" : "Ø15 PEX",
+        trunk: type === "cold" && dist(pipe.a, pipe.b) > 2.4
+      });
+    }
+    for (const wall of detectWetWalls(plan)) {
+      paths.push({ utility: "plumbing", a: wall.a, b: wall.b, color: MEP_PALETTE.wetWall, label: "Wet wall", trunk: true, spine: "wet" });
+    }
+  }
+  if (show("hvac")) {
+    for (const duct of cloneMep(plan?.mep).ducts) {
+      const spec = DUCT[duct.kind] || DUCT.supply;
+      paths.push({
+        utility: "hvac",
+        a: duct.a,
+        b: duct.b,
+        color: spec.color,
+        label: `Ø${Math.round((duct.size || spec.size) * 1e3)}`,
+        trunk: !!duct.trunk || duct.kind === "return"
+      });
+    }
+    const spine = hallwaySpine(plan);
+    for (let i = 1; i < spine.length; i++) {
+      paths.push({ utility: "hvac", a: spine[i - 1], b: spine[i], color: MEP_PALETTE.hallTrunk, label: "Hall spine", trunk: true, spine: "hall" });
+    }
+  }
+  return paths;
+}
+function roomArea(room2) {
+  return Number(room2?.area) || 0;
+}
+function roomAirflow(room2) {
+  const area2 = roomArea(room2);
+  const name = String(room2?.name || "");
+  if (WET_ROOM2.test(name)) return Math.max(25, Math.round(area2 * 8));
+  if (KITCHEN.test(name)) return Math.max(40, Math.round(area2 * 6));
+  if (HALL2.test(name)) return Math.max(15, Math.round(area2 * 3));
+  return Math.max(20, Math.round(area2 * 5));
+}
+function capacity(plan) {
+  const fittings = plan?.fittings || [];
+  const fixtures = plan?.fixtures || [];
+  const nodes = cloneMep(plan?.mep).nodes;
+  const rooms = roomsOf2(plan);
+  let amps = 10;
+  if (fittings.some((f) => f.kind === "ev") || (plan.equipment || []).some((e) => e.kind === "charger")) amps += 32;
+  if ((plan.furniture || []).some((f) => f.type === "ducted" || f.type === "split") || nodes.some((n) => n.kind === "fcu")) amps += 25;
+  if (rooms.some((r) => KITCHEN.test(r.name)) || (plan.furniture || []).some((f) => f.type === "oven")) amps += 32;
+  const gpo = fittings.filter((f) => f.kind === "point").length;
+  amps += Math.min(40, Math.ceil(Math.max(gpo, 1) / 8) * 20) * 0.4;
+  amps += fittings.filter((f) => f.kind === "light" || f.kind === "smoke").length * 0.3;
+  amps *= 0.72;
+  const poe = nodes.filter((n) => n.kind === "wifiap").length * 25.5 + nodes.filter((n) => n.kind === "camera").length * 12 + (plan.furniture || []).filter((f) => f.type === "camout" || f.type === "camin").length * 12;
+  const fu = fixtures.reduce((sum, f) => {
+    if (f.kind === "wc") return sum + 4;
+    if (f.kind === "shower") return sum + 2;
+    if (f.kind === "sink") return sum + 3;
+    if (f.kind === "laundry") return sum + 3;
+    if (f.kind === "basin") return sum + 1;
+    return sum;
+  }, 0);
+  const airflow = rooms.reduce((sum, room2) => sum + (HALL2.test(room2.name) ? 0 : roomAirflow(room2)), 0);
+  return {
+    msb: { used: Math.round(amps * 10) / 10, max: MSB_AMPS, pct: Math.min(100, Math.round(amps / MSB_AMPS * 100)) },
+    poe: { used: Math.round(poe * 10) / 10, max: POE_WATTS, pct: Math.min(100, Math.round(poe / POE_WATTS * 100)) },
+    water: { used: fu, max: WATER_FU, pct: Math.min(100, Math.round(fu / WATER_FU * 100)) },
+    hvac: { used: airflow, max: HVAC_LS, pct: Math.min(100, Math.round(airflow / HVAC_LS * 100)) }
+  };
+}
+function parallelClose2(a, b) {
+  const power = [];
+  const data = [];
+  for (const cable of a || []) {
+    if (cableType(cable) === "data") data.push(cable);
+    else power.push(cable);
+  }
+  const hits = [];
+  for (const d of data) {
+    for (const p of power) {
+      const mid = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2];
+      const gap = projectOnSeg(mid, p.a, p.b).dist;
+      const dAng = Math.atan2(d.b[1] - d.a[1], d.b[0] - d.a[0]);
+      const pAng = Math.atan2(p.b[1] - p.a[1], p.b[0] - p.a[0]);
+      const parallel = Math.abs(Math.sin(dAng - pAng)) < 0.2;
+      if (parallel && gap < DATA_POWER_SEP + 0.02 && dist(d.a, d.b) > 0.4) hits.push({ data: d, power: p, gap });
+    }
+  }
+  return hits;
+}
+function advisors(plan) {
+  const list = [];
+  const add3 = (severity, code, text, at) => list.push({ severity, code, text, at: at || null });
+  const caps = capacity(plan);
+  if (caps.msb.pct > 80) add3("warning", "msb-load", `Main switchboard load is ${caps.msb.pct}% of 63 A.`);
+  if (caps.poe.pct > 80) add3("warning", "poe-load", `PoE+ budget is ${caps.poe.pct}% of 180 W.`);
+  if (caps.hvac.pct > 100) add3("error", "hvac-air", `Airflow ${caps.hvac.used} L/s exceeds the 420 L/s fan coil.`);
+  const rooms = roomsOf2(plan);
+  for (const fitting of plan?.fittings || []) {
+    if (fitting.kind !== "point" && fitting.kind !== "switch") continue;
+    for (const fixture of plan?.fixtures || []) {
+      if (!WET_FIXTURES.has(fixture.kind)) continue;
+      const gap = Math.hypot(fitting.x - fixture.x, fitting.z - fixture.z);
+      if (gap < 0.6) {
+        add3("warning", "gpo-wet", `A ${fitting.kind === "switch" ? "switch" : "GPO"} is ${gap.toFixed(2)} m from a wet fixture.`, [fitting.x, fitting.z]);
+      }
+    }
+  }
+  for (const hit of parallelClose2(plan?.cables)) {
+    add3("warning", "lv-sep", `Cat6A runs ${hit.gap.toFixed(2)} m from a 230 V cable.`, hit.data.a);
+  }
+  for (const room2 of rooms) {
+    if (!WET_ROOM2.test(room2.name) && !KITCHEN.test(room2.name) && !/laundry/i.test(room2.name)) continue;
+    const exhaust = (plan.furniture || []).some((f) => f.type === "exhaust" && !f.hidden && pointInPoly([f.x, f.z], room2.points));
+    if (!exhaust) add3("warning", "wet-exhaust", `${room2.name} has no wet-area exhaust.`, room2.centroid);
+  }
+  const wetWalls = detectWetWalls(plan);
+  for (const fixture of plan?.fixtures || []) {
+    if (!WET_FIXTURES.has(fixture.kind)) continue;
+    const hit = nearestWetWall([fixture.x, fixture.z], plan, 4);
+    if (!hit || hit.dist > 0.85) add3("warning", "wet-wall", `${fixture.kind} is not on a wet wall.`, [fixture.x, fixture.z]);
+  }
+  for (const pipe of plan?.pipes || []) {
+    if (pipeType(pipe) !== "waste") continue;
+    const len = dist(pipe.a, pipe.b);
+    const main = len > 3.2;
+    if (!drainOk(len, 0.28, main)) {
+      add3("error", "drain-fall", `Waste run ${len.toFixed(2)} m cannot keep ${main ? "1:60" : "1:40"} fall.`, pipe.a);
+    }
+  }
+  const trapped = (plan.fixtures || []).filter((f) => WET_FIXTURES.has(f.kind));
+  const hasVent = cloneMep(plan?.mep).nodes.some((n) => n.kind === "vent") || (plan.pipes || []).some((p) => pipeType(p) === "storm");
+  if (trapped.length && !hasVent) add3("warning", "unvented", "Wet fixtures have no roof vent stack.");
+  if (!wetWalls.length && trapped.length) add3("warning", "no-wet-wall", "No wet wall is marked or detected.");
+  return list;
+}
+function roomMep(plan, room2) {
+  if (!room2) return null;
+  const inside = (x, z) => pointInPoly([x, z], room2.points);
+  const fittings = (plan.fittings || []).filter((f) => inside(f.x, f.z));
+  const fixtures = (plan.fixtures || []).filter((f) => inside(f.x, f.z));
+  const nodes = cloneMep(plan.mep).nodes.filter((n) => inside(n.x, n.z));
+  return {
+    name: room2.name,
+    stamp: stampForRoom(room2),
+    circuits: fittings.filter((f) => f.kind !== "data").map((f) => f.kind),
+    data: fittings.filter((f) => f.kind === "data").length + nodes.filter((n) => n.kind === "wifiap").length,
+    plumbing: fixtures.map((f) => f.kind),
+    airflow: roomAirflow(room2),
+    exhaust: (plan.furniture || []).some((f) => f.type === "exhaust" && inside(f.x, f.z)),
+    diffusers: nodes.filter((n) => n.kind === "diffuser").length
+  };
+}
+function applyStampToPlan(plan, room2, stampId) {
+  const patch = stampRoom(plan, room2, stampId);
+  if (!patch) return false;
+  plan.fittings = [...plan.fittings || []];
+  plan.fixtures = [...plan.fixtures || []];
+  plan.furniture = [...plan.furniture || []];
+  plan.mep = cloneMep(plan.mep);
+  for (const fitting of patch.fittings) addUniqueFitting(plan.fittings, fitting.kind, fitting.x, fitting.z);
+  for (const fixture of patch.fixtures) addUniqueFixture(plan.fixtures, fixture.kind, fixture.x, fixture.z);
+  for (const piece2 of patch.furniture) addUniqueFurn(plan.furniture, piece2.type, piece2.x, piece2.z, piece2.w, piece2.d, piece2.h);
+  for (const node of patch.nodes) addUniqueNode(plan.mep.nodes, node.kind, node.x, node.z);
+  for (const wall of patch.wetWalls) {
+    if (!plan.mep.wetWalls.some((w) => dist(w.a, wall.a) < 0.05 && dist(w.b, wall.b) < 0.05)) plan.mep.wetWalls.push(wall);
+  }
+  for (const fitting of plan.fittings) if (!fitting.id) fitting.id = uid("fit");
+  for (const fixture of plan.fixtures) if (!fixture.id) fixture.id = uid("fix");
+  for (const piece2 of plan.furniture) if (!piece2.id) piece2.id = uid("f");
+  for (const node of plan.mep.nodes) if (!node.id) node.id = uid("mep");
+  return true;
+}
+function applyHeadendsToPlan(plan) {
+  const patch = ensureHeadendPatch(plan);
+  plan.fittings = [...plan.fittings || []];
+  plan.fixtures = [...plan.fixtures || []];
+  plan.furniture = [...plan.furniture || []];
+  plan.mep = cloneMep(plan.mep);
+  for (const fitting of patch.fittings) addUniqueFitting(plan.fittings, fitting.kind, fitting.x, fitting.z);
+  for (const fixture of patch.fixtures) addUniqueFixture(plan.fixtures, fixture.kind, fixture.x, fixture.z);
+  for (const piece2 of patch.furniture) addUniqueFurn(plan.furniture, piece2.type, piece2.x, piece2.z, piece2.w, piece2.d, piece2.h);
+  for (const node of patch.nodes) addUniqueNode(plan.mep.nodes, node.kind, node.x, node.z);
+  for (const fitting of plan.fittings) if (!fitting.id) fitting.id = uid("fit");
+  for (const fixture of plan.fixtures) if (!fixture.id) fixture.id = uid("fix");
+  for (const piece2 of plan.furniture) if (!piece2.id) piece2.id = uid("f");
+  for (const node of plan.mep.nodes) if (!node.id) node.id = uid("mep");
+  return true;
+}
+function applyRouteToPlan(plan) {
+  applyHeadendsToPlan(plan);
+  const routed = routePlan(plan);
+  plan.cables = routed.cables.map((c) => ({ id: uid("cable"), type: c.type || "power", a: [...c.a], b: [...c.b] }));
+  plan.pipes = routed.pipes.map((p) => ({ id: uid("pipe"), type: p.type || "cold", a: [...p.a], b: [...p.b] }));
+  plan.mep = cloneMep(plan.mep);
+  plan.mep.ducts = routed.ducts.map((d) => ({ kind: d.kind, a: [...d.a], b: [...d.b], size: d.size }));
+  if (!plan.mep.wetWalls.length) plan.mep.wetWalls = detectWetWalls(plan);
+  return routed.lengths;
+}
+function lensShowsFitting(lens, fitting) {
+  const active = normalizeLens(lens);
+  if (active === "all") return true;
+  if (active === "electrical") return fitting?.kind !== "data";
+  if (active === "network") return fitting?.kind === "data";
+  return false;
+}
+function lensShowsCable(lens, cable) {
+  const active = normalizeLens(lens);
+  if (active === "all") return true;
+  const data = cableType(cable) === "data";
+  if (active === "network") return data;
+  if (active === "electrical") return !data;
+  return false;
+}
+function nearestNode(point, nodes, tol) {
+  let best = null;
+  for (const node of nodes || []) {
+    const d = Math.hypot(point[0] - node.x, point[1] - node.z);
+    if (d <= tol && (!best || d < best.dist)) best = { node, dist: d };
+  }
+  return best;
+}
+var LENSES, LENS_INFO, STAMPS, STAMP_INFO, NODE_KINDS, NODE, DUCT_KINDS, MEP_PALETTE, DUCT, MEP_NOTE, MSB_AMPS, POE_WATTS, HVAC_LS, WATER_FU, DATA_POWER_SEP, BRANCH_FALL, MAIN_FALL, WET_FIXTURES, HALL2, WET_ROOM2, KITCHEN, STUDY, LIVING, BED;
+var init_mep = __esm({
+  "js/mep.js"() {
+    init_electrical();
+    init_geom();
+    init_plumbing();
+    LENSES = ["all", "electrical", "network", "plumbing", "hvac"];
+    LENS_INFO = {
+      all: { label: "All", hint: "All utilities", key: "1" },
+      electrical: { label: "Power", hint: "Electrical", key: "2" },
+      network: { label: "Data", hint: "Network", key: "3" },
+      plumbing: { label: "Water", hint: "Plumbing", key: "4" },
+      hvac: { label: "Air", hint: "Air conditioning", key: "5" }
+    };
+    STAMPS = ["kitchen", "bathroom", "study", "living", "bedroom"];
+    STAMP_INFO = {
+      kitchen: { label: "Kitchen" },
+      bathroom: { label: "Bathroom" },
+      study: { label: "Creator Study" },
+      living: { label: "Living & Dining" },
+      bedroom: { label: "Primary Bedroom" }
+    };
+    NODE_KINDS = [
+      "ont",
+      "router",
+      "poeswitch",
+      "wifiap",
+      "camera",
+      "manifold",
+      "prv",
+      "fcu",
+      "damper",
+      "diffuser",
+      "return",
+      "vent",
+      "io"
+    ];
+    NODE = {
+      ont: { label: "ONT / router", mark: "ONT", utility: "network" },
+      router: { label: "Router", mark: "RT", utility: "network" },
+      poeswitch: { label: "PoE+ switch", mark: "SW", utility: "network" },
+      wifiap: { label: "Wi-Fi 7 AP", mark: "AP", utility: "network" },
+      camera: { label: "PoE camera", mark: "CAM", utility: "network" },
+      manifold: { label: "Cold manifold", mark: "MF", utility: "plumbing" },
+      prv: { label: "PRV 500 kPa", mark: "PRV", utility: "plumbing" },
+      fcu: { label: "Indoor FCU", mark: "FCU", utility: "hvac" },
+      damper: { label: "Zone damper", mark: "ZD", utility: "hvac" },
+      diffuser: { label: "Diffuser", mark: "SD", utility: "hvac" },
+      return: { label: "Return grille", mark: "RA", utility: "hvac" },
+      vent: { label: "Vent stack", mark: "VS", utility: "plumbing" },
+      io: { label: "Inspection opening", mark: "IO", utility: "plumbing" }
+    };
+    DUCT_KINDS = ["supply", "return", "exhaust", "refrigerant"];
+    MEP_PALETTE = {
+      electrical: "#F59E0B",
+      electricalHeavy: "#D97706",
+      electricalLight: "#FBBF24",
+      network: "#2563EB",
+      networkRun: "#3B82F6",
+      networkPoe: "#60A5FA",
+      cold: "#06B6D4",
+      hot: "#EF4444",
+      tempered: "#F97316",
+      dwv: "#64748B",
+      vent: "#94A3B8",
+      supply: "#10B981",
+      plant: "#059669",
+      returnAir: "#34D399",
+      exhaust: "#14B8A6",
+      wetWall: "#0891B2",
+      hallTrunk: "#64748B"
+    };
+    DUCT = {
+      supply: { label: "Supply duct", color: MEP_PALETTE.supply, y: 2.52, size: 0.2 },
+      return: { label: "Return duct", color: MEP_PALETTE.returnAir, y: 2.42, size: 0.25 },
+      exhaust: { label: "Exhaust duct", color: MEP_PALETTE.exhaust, y: 2.58, size: 0.15 },
+      refrigerant: { label: "Refrigerant pair", color: MEP_PALETTE.plant, y: 2.35, size: 0.06 }
+    };
+    MEP_NOTE = "Planning estimate only. Electrical, network, plumbing, and HVAC must be confirmed by licensed trades.";
+    MSB_AMPS = 63;
+    POE_WATTS = 180;
+    HVAC_LS = 420;
+    WATER_FU = 22;
+    DATA_POWER_SEP = 0.05;
+    BRANCH_FALL = 40;
+    MAIN_FALL = 60;
+    WET_FIXTURES = /* @__PURE__ */ new Set(["sink", "basin", "shower", "wc", "laundry"]);
+    HALL2 = /hall|corridor|passage/i;
+    WET_ROOM2 = /bath|ensuite|laundry|wc|toilet|shower/i;
+    KITCHEN = /kitchen/i;
+    STUDY = /study|office/i;
+    LIVING = /living|lounge|dining|family|meals/i;
+    BED = /bedroom|\bbed\b|primary/i;
   }
 });
 
@@ -6035,7 +7020,7 @@ var init_insulation = __esm({
 function roundMm6(n) {
   return Math.round(n * 1e3) / 1e3;
 }
-function roomsOf2(plan) {
+function roomsOf3(plan) {
   if (plan?.rooms?.length) return plan.rooms;
   return assignLabels(computeRooms(plan?.walls || []), plan?.labels || []);
 }
@@ -6087,7 +7072,7 @@ function wrapRuns(plan) {
   return walls.filter((wall) => claddingFaces(wall, interiors) > 0 && wallLen(wall) > 1e-6);
 }
 function wetRooms(plan) {
-  return roomsOf2(plan).filter(isWetRoom);
+  return roomsOf3(plan).filter(isWetRoom);
 }
 function wetArea(plan) {
   let area2 = 0;
@@ -6492,7 +7477,7 @@ var init_framing = __esm({
 function roundMm8(n) {
   return Math.round(n * 1e3) / 1e3;
 }
-function roomsOf3(plan) {
+function roomsOf4(plan) {
   if (plan?.rooms?.length) return plan.rooms;
   return assignLabels(computeRooms(plan?.walls || []), plan?.labels || []);
 }
@@ -6510,7 +7495,7 @@ function sheetCount(area2, wastage) {
   return Math.ceil(area2 * (1 + wastage) / SHEET_AREA - 1e-9);
 }
 function ceilingTakeoff(plan, wastage = 0) {
-  const rooms = roomsOf3(plan);
+  const rooms = roomsOf4(plan);
   let area2 = 0;
   for (const room2 of rooms) area2 += internalArea(room2);
   area2 = roundMm8(area2);
@@ -6531,7 +7516,7 @@ function ceilingTakeoff(plan, wastage = 0) {
 function coveringTakeoff(plan) {
   const groups = { tiles: 0, timber: 0, carpet: 0 };
   const rooms = [];
-  for (const room2 of roomsOf3(plan)) {
+  for (const room2 of roomsOf4(plan)) {
     const cover2 = roomCover(room2);
     const area2 = roundMm8(internalArea(room2));
     groups[cover2] += area2;
@@ -38808,22 +39793,44 @@ function buildHouse(plan, selectedRoomId = null) {
     return mesh;
   }
   function addRun(a, b, y, size, color, name) {
+    addPipe3d(a, b, y, size * 0.5, color, name, false);
+  }
+  function addPipe3d(a, b, y, radius, color, name, insulated) {
     if (!a || !b) return;
     const dx = b[0] - a[0];
     const dz = b[1] - a[1];
     const len = Math.hypot(dx, dz);
     if (len < 0.04) return;
-    const mesh = ignorePick(new Mesh(new BoxGeometry(len, size, size), serviceMat(color)));
+    const mat = new MeshLambertMaterial({ color });
+    const mesh = ignorePick(new Mesh(new CylinderGeometry(radius, radius, len, 12), mat));
     mesh.name = name;
+    mesh.castShadow = true;
     const dir = new Vector3(dx / len, 0, dz / len);
-    const side = new Vector3().crossVectors(dir, new Vector3(0, 1, 0));
-    if (side.lengthSq() < 1e-8) side.set(0, 0, 1);
-    side.normalize();
-    const up = new Vector3().crossVectors(side, dir).normalize();
-    mesh.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(dir, up, side));
+    mesh.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), dir);
     mesh.position.set((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2);
     mesh.renderOrder = 3;
     house.add(mesh);
+    if (insulated) {
+      const wrap = ignorePick(
+        new Mesh(
+          new CylinderGeometry(radius * 1.35, radius * 1.35, len, 12),
+          new MeshLambertMaterial({ color: 13616822, transparent: true, opacity: 0.55 })
+        )
+      );
+      wrap.name = `${name}-insul`;
+      wrap.quaternion.copy(mesh.quaternion);
+      wrap.position.copy(mesh.position);
+      house.add(wrap);
+    }
+  }
+  function addHousing(x, z, w, h, d, color, name, y) {
+    const mesh = ignorePick(new Mesh(new BoxGeometry(w, h, d), new MeshLambertMaterial({ color })));
+    mesh.name = name;
+    mesh.position.set(x, y ?? h / 2, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    house.add(mesh);
+    return mesh;
   }
   function addMarker(x, z, spec, name) {
     let mesh;
@@ -38844,24 +39851,79 @@ function buildHouse(plan, selectedRoomId = null) {
     house.add(mesh);
   }
   function addServices(modelPlan) {
-    if (modelPlan.showElectrical === true) {
+    const lens = normalizeLens(modelPlan.utilityLens);
+    const showPower = modelPlan.showElectrical === true && (lens === "all" || lens === "electrical" || lens === "network");
+    const showWater = modelPlan.showPlumbing === true && (lens === "all" || lens === "plumbing");
+    const showAir = lens === "all" || lens === "hvac" || (modelPlan.mep?.ducts || []).length > 0;
+    if (showPower) {
       for (const cable of modelPlan.cables || []) {
-        const spec = CABLE[cableType(cable)];
-        addRun(cable.a, cable.b, spec.y, spec.size, spec.color, "cable");
+        const type = cableType(cable);
+        if (lens === "electrical" && type === "data") continue;
+        if (lens === "network" && type !== "data") continue;
+        const spec = CABLE[type];
+        addPipe3d(cable.a, cable.b, spec.y, Math.max(0.012, spec.size * 0.22), cableOverlayColor(cable, modelPlan), "cable", false);
       }
       for (const fitting of modelPlan.fittings || []) {
         if (!FITTING_KINDS.includes(fitting.kind)) continue;
-        addMarker(Number(fitting.x), Number(fitting.z), { ...FITTING_3D[fitting.kind], y: fittingMountH(fitting) }, "fitting");
+        if (lens === "electrical" && fitting.kind === "data") continue;
+        if (lens === "network" && fitting.kind !== "data") continue;
+        if (fitting.kind === "board") {
+          addHousing(Number(fitting.x), Number(fitting.z), 0.38, 0.58, 0.12, 16096779, "msb", 1.35);
+        } else {
+          addMarker(Number(fitting.x), Number(fitting.z), { ...FITTING_3D[fitting.kind], y: fittingMountH(fitting) }, "fitting");
+        }
       }
     }
-    if (modelPlan.showPlumbing === true) {
+    if (showWater) {
       for (const pipe of modelPlan.pipes || []) {
-        const spec = PIPE[pipeType(pipe)];
-        addRun(pipe.a, pipe.b, spec.y, spec.size, spec.color, "pipe");
+        const type = pipeType(pipe);
+        const spec = PIPE[type];
+        const radius = type === "waste" ? 0.05 : type === "cold" || type === "hot" ? 0.012 : 0.018;
+        addPipe3d(pipe.a, pipe.b, spec.y, radius, pipeOverlayColor(pipe, modelPlan), "pipe", false);
       }
       for (const fixture of modelPlan.fixtures || []) {
         if (!FIXTURE_KINDS.includes(fixture.kind)) continue;
-        addMarker(Number(fixture.x), Number(fixture.z), FIXTURE_3D[fixture.kind], "fixture");
+        if (fixture.kind === "hwu") {
+          const tank = ignorePick(new Mesh(new CylinderGeometry(0.28, 0.28, 1.35, 18), new MeshLambertMaterial({ color: 14275269 })));
+          tank.name = "hws";
+          tank.position.set(Number(fixture.x), 0.7, Number(fixture.z));
+          tank.castShadow = true;
+          house.add(tank);
+        } else {
+          addMarker(Number(fixture.x), Number(fixture.z), FIXTURE_3D[fixture.kind], "fixture");
+        }
+      }
+    }
+    if (showAir || (modelPlan.mep?.nodes || []).length) {
+      for (const duct of cloneMep(modelPlan.mep).ducts) {
+        if (lens !== "all" && lens !== "hvac" && duct.kind !== "refrigerant") continue;
+        const spec = DUCT[duct.kind] || DUCT.supply;
+        const radius = Math.max(0.04, (duct.size || spec.size) * 0.5);
+        addPipe3d(duct.a, duct.b, spec.y, radius, spec.color, "duct", duct.kind !== "refrigerant");
+      }
+      for (const node of cloneMep(modelPlan.mep).nodes) {
+        const util = NODE[node.kind]?.utility;
+        if (lens !== "all" && util && util !== lens) continue;
+        if (node.kind === "poeswitch" || node.kind === "ont") addHousing(node.x, node.z, 0.48, 0.22, 0.32, 2450411, node.kind, 0.9);
+        else if (node.kind === "fcu") addHousing(node.x, node.z, 1.05, 0.32, 0.62, 366185, "fcu", 2.42);
+        else if (node.kind === "manifold" || node.kind === "prv") addHousing(node.x, node.z, 0.28, 0.22, 0.16, 440020, node.kind, 0.55);
+        else if (node.kind === "diffuser" || node.kind === "return" || node.kind === "wifiap") {
+          const tint = node.kind === "wifiap" ? 6333946 : node.kind === "return" ? 3462041 : 1096065;
+          const disc = ignorePick(new Mesh(new CylinderGeometry(0.16, 0.16, 0.04, 16), new MeshLambertMaterial({ color: tint })));
+          disc.position.set(node.x, 2.62, node.z);
+          disc.name = node.kind;
+          house.add(disc);
+        } else if (node.kind === "camera") addHousing(node.x, node.z, 0.16, 0.16, 0.16, 6333946, node.kind, 1.1);
+        else if (node.kind === "vent") addHousing(node.x, node.z, 0.12, 0.9, 0.12, 9741240, node.kind, 1.4);
+        else addHousing(node.x, node.z, 0.16, 0.16, 0.16, 6583435, node.kind, 1.1);
+      }
+      const condenser = (modelPlan.furniture || []).find((f) => f.type === "condenser" && !f.hidden);
+      if (condenser && (lens === "all" || lens === "hvac")) {
+        addHousing(condenser.x, condenser.z, 0.86, 0.62, 0.36, 366185, "condenser", 0.34);
+        const fan = ignorePick(new Mesh(new CylinderGeometry(0.16, 0.16, 0.04, 16), new MeshLambertMaterial({ color: 3817532 })));
+        fan.rotation.x = Math.PI / 2;
+        fan.position.set(condenser.x, 0.38, condenser.z + 0.19);
+        house.add(fan);
       }
     }
   }
@@ -39009,7 +40071,7 @@ function buildHouse(plan, selectedRoomId = null) {
   }
   const stumps = plan.stumps || [];
   const drop = stumpDrop(plan);
-  const reveal = plan.showElectrical === true && ((plan.fittings || []).length > 0 || (plan.cables || []).length > 0) || plan.showPlumbing === true && ((plan.fixtures || []).length > 0 || (plan.pipes || []).length > 0) || plan.showInsulation === true || plan.showBarriers === true;
+  const reveal = plan.showElectrical === true && ((plan.fittings || []).length > 0 || (plan.cables || []).length > 0) || plan.showPlumbing === true && ((plan.fixtures || []).length > 0 || (plan.pipes || []).length > 0) || ((plan.mep?.nodes || []).length > 0 || (plan.mep?.ducts || []).length > 0) || plan.showInsulation === true || plan.showBarriers === true;
   addBasement();
   if (stumps.length) addStumps(stumps);
   for (const deck of plan.decks || []) addDeck(deck, drop);
@@ -39052,6 +40114,7 @@ var init_house3d = __esm({
     init_framing();
     init_au_standards();
     init_electrical();
+    init_mep();
     init_geom();
     init_barriers();
     init_finish();
@@ -39084,13 +40147,13 @@ var init_house3d = __esm({
     });
     serviceMats = /* @__PURE__ */ new Map();
     FITTING_3D = {
-      point: { color: 12868646, y: 0.4, box: [0.14, 0.14, 0.08] },
-      light: { color: 15782762, y: 2.48, sphere: 0.1 },
+      point: { color: 16498468, y: 0.4, box: [0.14, 0.14, 0.08] },
+      light: { color: 16498468, y: 2.48, sphere: 0.1 },
       switch: { color: 16052714, y: 1.15, box: [0.08, 0.14, 0.05] },
-      board: { color: 2372652, y: 1.4, box: [0.36, 0.55, 0.1] },
-      data: { color: 2781079, y: 0.42, box: [0.14, 0.12, 0.08] },
+      board: { color: 16096779, y: 1.4, box: [0.36, 0.55, 0.1] },
+      data: { color: 3900150, y: 0.42, box: [0.14, 0.12, 0.08] },
       smoke: { color: 14042437, y: 2.58, sphere: 0.09 },
-      ev: { color: 7028640, y: 1.15, box: [0.28, 0.42, 0.14] }
+      ev: { color: 14251782, y: 1.15, box: [0.28, 0.42, 0.14] }
     };
     FIXTURE_3D = {
       sink: { color: 9085096, y: 0.9, box: [0.6, 0.16, 0.45] },
@@ -40783,10 +41846,12 @@ init_constants();
 init_au_standards();
 init_electrical();
 init_plumbing();
+init_mep();
 
 // js/commands.js
 init_constants();
 init_electrical();
+init_mep();
 init_plumbing();
 init_elements();
 init_site();
@@ -40797,6 +41862,7 @@ init_paint();
 
 // js/pick.js
 init_electrical();
+init_mep();
 init_plumbing();
 init_furniture();
 init_geom();
@@ -40825,6 +41891,8 @@ var KIND_PLANE = {
   cable: "main",
   fixture: "main",
   pipe: "main",
+  mep: "main",
+  duct: "main",
   insulation: "main",
   barrier: "main",
   roof: "roof"
@@ -40884,6 +41952,7 @@ function selectedObj(state) {
   if (sel.kind === "cable") return (state.cables || []).find((c) => c.id === sel.id) || null;
   if (sel.kind === "fixture") return (state.fixtures || []).find((f) => f.id === sel.id) || null;
   if (sel.kind === "pipe") return (state.pipes || []).find((p) => p.id === sel.id) || null;
+  if (sel.kind === "mep") return (state.mep?.nodes || []).find((n, i) => (n.id || `mep-${i}`) === sel.id) || null;
   return null;
 }
 function objectBy(state, kind, id) {
@@ -40900,6 +41969,7 @@ function objectBy(state, kind, id) {
   if (kind === "cable") return (state.cables || []).find((c) => c.id === id) || null;
   if (kind === "fixture") return (state.fixtures || []).find((f) => f.id === id) || null;
   if (kind === "pipe") return (state.pipes || []).find((p) => p.id === id) || null;
+  if (kind === "mep") return (state.mep?.nodes || []).find((n, i) => (n.id || `mep-${i}`) === id) || null;
   return null;
 }
 function pickHit(state, world, screen, view) {
@@ -40973,6 +42043,10 @@ function pickHit(state, world, screen, view) {
     }
     const pipeHit = nearestPipe(world, state.pipes, coarse ? 0.34 : 0.2);
     if (pipeHit) return { kind: "pipe", id: pipeHit.pipe.id };
+  }
+  if (sees("mep")) {
+    const nodeHit = nearestNode(world, state.mep?.nodes, coarse ? 0.34 : 0.22);
+    if (nodeHit) return { kind: "mep", id: nodeHit.node.id || `mep-${(state.mep.nodes || []).indexOf(nodeHit.node)}` };
   }
   if (sees("steps")) {
     for (const step of state.steps || []) {
@@ -41247,7 +42321,8 @@ function createCommands(state, api) {
   function placeFixture(kind, world) {
     if (!FIXTURE_KINDS.includes(kind)) return false;
     const g = state.alt ? SNAP_FINE : state.snap;
-    const p = snapPt(world, g);
+    const snapped = snapToWetWall(world, state, kind);
+    const p = snapped.snapped ? [snapped.x, snapped.z] : snapPt(world, g);
     if ((state.fixtures || []).some((f) => f.kind === kind && Math.hypot(f.x - p[0], f.z - p[1]) < 0.2)) return false;
     state.fixtures.push({ id: uid("fix"), kind, x: p[0], z: p[1] });
     state.selection = { kind: "fixture", id: state.fixtures.at(-1).id };
@@ -41969,7 +43044,7 @@ var TRIM_NOTE = "Planning estimate only. Lintels, bracing, and trim must be conf
 function roundMm9(n) {
   return Math.round(n * 1e3) / 1e3;
 }
-function roomsOf4(plan) {
+function roomsOf5(plan) {
   if (plan?.rooms?.length) return plan.rooms;
   return assignLabels(computeRooms(plan?.walls || []), plan?.labels || []);
 }
@@ -42041,7 +43116,7 @@ function trimTakeoff(plan) {
     architrave += 2 * run;
   }
   let cornice = 0;
-  for (const room2 of roomsOf4(plan)) cornice += peri(room2.points);
+  for (const room2 of roomsOf5(plan)) cornice += peri(room2.points);
   return {
     skirting: roundMm9(skirting),
     architrave: roundMm9(architrave),
@@ -45093,10 +46168,10 @@ function layoutSheet(state, opts = {}) {
   }
   for (const e of entities) {
     if (e.kind === "line" && String(e.layer).startsWith("CABLE")) {
-      stroke([map(e.a), map(e.b)], e.color || "#c45c26", 0.45, e.dash);
+      stroke([map(e.a), map(e.b)], e.color || "#FBBF24", 0.45, e.dash);
     }
     if (e.kind === "line" && String(e.layer).startsWith("PIPE")) {
-      stroke([map(e.a), map(e.b)], e.color || "#1d6a9a", 0.5, e.dash);
+      stroke([map(e.a), map(e.b)], e.color || "#06B6D4", 0.5, e.dash);
     }
   }
   for (const e of entities) {
@@ -45108,7 +46183,7 @@ function layoutSheet(state, opts = {}) {
     if (e.kind === "poly" && e.layer === "PLUMBING") {
       const pts = e.pts.map(map);
       fill2(pts, "#f7f4ec");
-      strokeClosed(pts, "#1d6a9a", 0.4);
+      strokeClosed(pts, "#06B6D4", 0.4);
     }
   }
   for (const e of entities) {
@@ -45377,6 +46452,7 @@ init_finish();
 init_paint();
 init_power();
 init_electrical();
+init_mep();
 init_plumbing();
 init_roof();
 init_basement();
@@ -45388,7 +46464,7 @@ var PlanError = class extends Error {
     this.name = "PlanError";
   }
 };
-function finitePair(p) {
+function finitePair2(p) {
   if (!Array.isArray(p) || p.length < 2) return null;
   const x = Number(p[0]);
   const z = Number(p[1]);
@@ -45488,7 +46564,7 @@ function validatePlan(data) {
   const walls = data.walls;
   if (walls != null && !Array.isArray(walls)) errors.push("Walls must be a list.");
   (Array.isArray(walls) ? walls : []).forEach((w, i) => {
-    if (!w || !finitePair(w.a) || !finitePair(w.b)) {
+    if (!w || !finitePair2(w.a) || !finitePair2(w.b)) {
       errors.push(`Wall ${i + 1} has a coordinate that is not a finite number.`);
       return;
     }
@@ -45524,7 +46600,7 @@ function validatePlan(data) {
     if (o.type != null && o.type !== "door" && o.type !== "window") errors.push(`Opening ${i + 1} is not a door or a window.`);
   });
   (Array.isArray(data.rooms) ? data.rooms : []).forEach((r, i) => {
-    if (!r || !finitePair(r.labelAt)) errors.push(`Room label ${i + 1} has a coordinate that is not a finite number.`);
+    if (!r || !finitePair2(r.labelAt)) errors.push(`Room label ${i + 1} has a coordinate that is not a finite number.`);
     if (r?.cover != null && !COVERINGS.includes(r.cover)) {
       errors.push(`Room label ${i + 1} covering must be tiles, timber, or carpet.`);
     }
@@ -45544,7 +46620,7 @@ function validatePlan(data) {
     }
   });
   (Array.isArray(data.pins) ? data.pins : []).forEach((p, i) => {
-    if (!finitePair(p)) errors.push(`Pin ${i + 1} has a coordinate that is not a finite number.`);
+    if (!finitePair2(p)) errors.push(`Pin ${i + 1} has a coordinate that is not a finite number.`);
   });
   (Array.isArray(data.decks) ? data.decks : []).forEach((d, i) => {
     if (!d || ["x", "z", "w", "d"].some((k) => !Number.isFinite(Number(d[k])))) {
@@ -45654,7 +46730,7 @@ function validatePlan(data) {
       }
     });
     (Array.isArray(data.electrical.cables) ? data.electrical.cables : []).forEach((c, i) => {
-      if (!c || !finitePair(c.a) || !finitePair(c.b)) {
+      if (!c || !finitePair2(c.a) || !finitePair2(c.b)) {
         errors.push(`Cable ${i + 1} has a coordinate that is not a finite number.`);
         return;
       }
@@ -45681,12 +46757,46 @@ function validatePlan(data) {
       }
     });
     (Array.isArray(data.plumbing.pipes) ? data.plumbing.pipes : []).forEach((p, i) => {
-      if (!p || !finitePair(p.a) || !finitePair(p.b)) {
+      if (!p || !finitePair2(p.a) || !finitePair2(p.b)) {
         errors.push(`Pipe ${i + 1} has a coordinate that is not a finite number.`);
         return;
       }
       if (p.type != null && !PIPE_TYPES.includes(p.type)) {
         errors.push(`Pipe ${i + 1} must be cold, hot, waste, or stormwater.`);
+      }
+    });
+  }
+  if (data.mep != null && (typeof data.mep !== "object" || Array.isArray(data.mep))) {
+    errors.push("MEP settings must be an object.");
+  } else if (data.mep) {
+    if (data.mep.wetWalls != null && !Array.isArray(data.mep.wetWalls)) errors.push("Wet walls must be a list.");
+    if (data.mep.ducts != null && !Array.isArray(data.mep.ducts)) errors.push("Ducts must be a list.");
+    if (data.mep.nodes != null && !Array.isArray(data.mep.nodes)) errors.push("MEP nodes must be a list.");
+    (Array.isArray(data.mep.wetWalls) ? data.mep.wetWalls : []).forEach((wall, i) => {
+      if (!wall || !finitePair2(wall.a) || !finitePair2(wall.b)) {
+        errors.push(`Wet wall ${i + 1} has a coordinate that is not a finite number.`);
+      }
+    });
+    (Array.isArray(data.mep.ducts) ? data.mep.ducts : []).forEach((duct, i) => {
+      if (!duct || !finitePair2(duct.a) || !finitePair2(duct.b)) {
+        errors.push(`Duct ${i + 1} has a coordinate that is not a finite number.`);
+        return;
+      }
+      if (duct.kind != null && !DUCT_KINDS.includes(duct.kind)) {
+        errors.push(`Duct ${i + 1} must be supply, return, exhaust, or refrigerant.`);
+      }
+      if (duct.size != null && !Number.isFinite(Number(duct.size))) {
+        errors.push(`Duct ${i + 1} has a size that is not a finite number.`);
+      }
+    });
+    (Array.isArray(data.mep.nodes) ? data.mep.nodes : []).forEach((node, i) => {
+      if (!node || typeof node !== "object") {
+        errors.push(`MEP node ${i + 1} is not an object.`);
+        return;
+      }
+      if (!NODE_KINDS.includes(node.kind)) errors.push(`MEP node ${i + 1} is not a known headend or outlet.`);
+      if (!Number.isFinite(Number(node.x)) || !Number.isFinite(Number(node.z))) {
+        errors.push(`MEP node ${i + 1} has a coordinate that is not a finite number.`);
       }
     });
   }
@@ -45943,6 +47053,7 @@ function serializePlan(state) {
         b: [p.b[0], p.b[1]]
       }))
     },
+    ...cloneMep(state.mep).wetWalls.length || cloneMep(state.mep).ducts.length || cloneMep(state.mep).nodes.length ? { mep: cloneMep(state.mep) } : {},
     equipment: (state.equipment || []).map((e) => {
       const item2 = cleanEquipment(e);
       if (!item2) return null;
@@ -45963,8 +47074,8 @@ function serializePlan(state) {
 function deserializePlan(data) {
   const walls = (data.walls || []).map((w) => ({
     id: uid("w"),
-    a: finitePair(w.a),
-    b: finitePair(w.b),
+    a: finitePair2(w.a),
+    b: finitePair2(w.b),
     ...readWallPaint(w)
   }));
   const openings = (data.openings || []).map((o) => {
@@ -45982,7 +47093,7 @@ function deserializePlan(data) {
   const labels = (data.rooms || []).map((r) => {
     const row = {
       name: String(r.name || "Room"),
-      at: finitePair(r.labelAt)
+      at: finitePair2(r.labelAt)
     };
     if (COVERINGS.includes(r.cover)) row.cover = r.cover;
     return row;
@@ -46001,7 +47112,7 @@ function deserializePlan(data) {
     name: f.name ? String(f.name) : "",
     locked: !!f.locked
   }));
-  const pins = (data.pins || []).map((p) => finitePair(p));
+  const pins = (data.pins || []).map((p) => finitePair2(p));
   const decks = (data.decks || []).map((d) => ({
     id: uid("deck"),
     kind: d.kind === "veranda" ? "veranda" : "deck",
@@ -46045,8 +47156,8 @@ function deserializePlan(data) {
   });
   const cables = (electrical.cables || []).map((c) => ({
     id: uid("cable"),
-    a: finitePair(c.a),
-    b: finitePair(c.b),
+    a: finitePair2(c.a),
+    b: finitePair2(c.b),
     type: cableType(c)
   }));
   const plumbing = data.plumbing && typeof data.plumbing === "object" && !Array.isArray(data.plumbing) ? data.plumbing : {};
@@ -46058,8 +47169,8 @@ function deserializePlan(data) {
   }));
   const pipes = (plumbing.pipes || []).map((p) => ({
     id: uid("pipe"),
-    a: finitePair(p.a),
-    b: finitePair(p.b),
+    a: finitePair2(p.a),
+    b: finitePair2(p.b),
     type: pipeType(p)
   }));
   return {
@@ -46084,7 +47195,8 @@ function deserializePlan(data) {
     cables,
     fixtures,
     pipes,
-    equipment
+    equipment,
+    mep: cloneMep(data.mep)
   };
 }
 function importPlanData(data) {
@@ -46133,6 +47245,7 @@ init_basement();
 init_constants();
 init_au_standards();
 init_electrical();
+init_mep();
 init_plumbing();
 init_elements();
 init_framing();
@@ -46377,6 +47490,95 @@ function createPlan2D(canvas, getState, actions) {
   }
   function drawCable(cable, cam, selected) {
     drawRun(cable, cam, selected, CABLE[cableType(cable)]);
+  }
+  function drawArrow(a, b, cam, color) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 18) return;
+    const ux = dx / len;
+    const uy = dy / len;
+    const mx = a.x + dx * 0.62;
+    const my = a.y + dy * 0.62;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(mx + ux * 7, my + uy * 7);
+    ctx.lineTo(mx - ux * 5 - uy * 4.2, my - uy * 5 + ux * 4.2);
+    ctx.lineTo(mx - ux * 5 + uy * 4.2, my - uy * 5 - ux * 4.2);
+    ctx.closePath();
+    ctx.fill();
+  }
+  function drawMepNode(node, cam, selected) {
+    const c = toScreen([node.x, node.z], cam);
+    const spec = NODE[node.kind] || NODE.diffuser;
+    ctx.save();
+    ctx.strokeStyle = selected ? COLORS.accent : COLORS.ink;
+    ctx.fillStyle = selected ? "rgba(47,93,80,0.16)" : COLORS.paper;
+    ctx.lineWidth = selected ? 2 : 1.3;
+    if (node.kind === "diffuser" || node.kind === "return" || node.kind === "wifiap") {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 3.2, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.strokeRect(c.x - 9, c.y - 7, 18, 14);
+      ctx.fillRect(c.x - 9, c.y - 7, 18, 14);
+    }
+    ctx.fillStyle = COLORS.ink;
+    ctx.font = "600 9px IBM Plex Sans, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(spec.mark, c.x, c.y + (node.kind === "diffuser" || node.kind === "return" || node.kind === "wifiap" ? 14 : 0));
+    ctx.restore();
+  }
+  function drawMepOverlay(s, cam) {
+    const lens = normalizeLens(s.utilityLens);
+    const paths = flowPaths(s, lens);
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (const path of paths) {
+      const a = toScreen(path.a, cam);
+      const b = toScreen(path.b, cam);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = path.color;
+      ctx.lineWidth = path.trunk || path.spine ? 3.4 : 1.8;
+      ctx.setLineDash(path.spine === "hall" ? [7, 4] : path.utility === "network" ? [2, 3] : []);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      drawArrow(a, b, cam, path.color);
+      if (s.showFlowLabels !== false && path.label && (path.trunk || path.spine) && cam.zoom > 22) {
+        ctx.fillStyle = path.color;
+        ctx.font = "500 10px IBM Plex Mono, ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(path.label, (a.x + b.x) / 2, (a.y + b.y) / 2 - 8);
+      }
+    }
+    if (lens === "all" || lens === "plumbing") {
+      ctx.strokeStyle = "#0891B2";
+      ctx.lineWidth = 4;
+      for (const wall of detectWetWalls(s)) {
+        const a = toScreen(wall.a, cam);
+        const b = toScreen(wall.b, cam);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+    }
+    if (lens === "all" || lens === "network" || lens === "hvac" || lens === "plumbing") {
+      for (const node of s.mep?.nodes || []) {
+        const util = NODE[node.kind]?.utility;
+        if (lens !== "all" && util && util !== lens) continue;
+        drawMepNode(node, cam, s.selection?.kind === "mep" && (node.id === s.selection.id || false));
+      }
+    }
+    ctx.restore();
   }
   function drawAuOverlays(s, cam) {
     ctx.save();
@@ -46833,6 +48035,7 @@ function createPlan2D(canvas, getState, actions) {
     canvas.dataset.camX = String(cam.x);
     canvas.dataset.camZ = String(cam.z);
     canvas.dataset.planPlane = plane;
+    canvas.dataset.utilityLens = normalizeLens(s.utilityLens);
     drawGrid(cam);
     if (sees("shadow")) drawShadow(cam);
     if (sees("basement") && (plane === "subfloor" || s.showBasement !== false)) drawBasement(cam);
@@ -46883,6 +48086,11 @@ function createPlan2D(canvas, getState, actions) {
     if (sees("steps")) {
       for (const step of s.steps || []) drawSteps(step, cam, false);
       if (s.draft?.type === "steps") drawSteps(s.draft, cam, true);
+    }
+    const lens = normalizeLens(s.utilityLens);
+    if (lens !== "all") {
+      ctx.save();
+      ctx.globalAlpha = 0.42;
     }
     if (sees("room")) {
       for (const room2 of s.rooms) {
@@ -47039,27 +48247,31 @@ function createPlan2D(canvas, getState, actions) {
         ctx.fillText(areaText, c.x, nameW < boxW - 8 && boxH > 28 ? c.y + 9 : c.y);
       }
     }
-    if (s.showPlumbing !== false && sees("pipe")) {
+    if (lens !== "all") ctx.restore();
+    if (s.showPlumbing !== false && sees("pipe") && (lens === "all" || lens === "plumbing")) {
       for (const pipe of s.pipes || []) {
         drawRun(pipe, cam, s.selection?.kind === "pipe" && s.selection.id === pipe.id, PIPE[pipeType(pipe)]);
       }
     }
-    if (s.showElectrical !== false && sees("fitting")) {
-      drawAuOverlays(s, cam);
+    if (s.showElectrical !== false && sees("fitting") && (lens === "all" || lens === "electrical" || lens === "network")) {
+      if (lens !== "network") drawAuOverlays(s, cam);
       for (const cable of s.cables || []) {
+        if (!lensShowsCable(lens, cable)) continue;
         drawCable(cable, cam, s.selection?.kind === "cable" && s.selection.id === cable.id);
       }
     }
-    if (s.showPlumbing !== false && sees("fixture")) {
+    if (s.showPlumbing !== false && sees("fixture") && (lens === "all" || lens === "plumbing")) {
       for (const fixture of s.fixtures || []) {
         drawFixture(fixture, cam, s.selection?.kind === "fixture" && s.selection.id === fixture.id);
       }
     }
-    if (s.showElectrical !== false && sees("fitting")) {
+    if (s.showElectrical !== false && sees("fitting") && (lens === "all" || lens === "electrical" || lens === "network")) {
       for (const fitting of s.fittings || []) {
+        if (!lensShowsFitting(lens, fitting)) continue;
         drawFitting(fitting, cam, s.selection?.kind === "fitting" && s.selection.id === fitting.id);
       }
     }
+    if (sees("fitting") || sees("pipe")) drawMepOverlay(s, cam);
     if (s.selection?.kind === "wall" && sees("wall")) {
       const wall = s.walls.find((wn) => wn.id === s.selection.id);
       if (wall) {
@@ -47346,6 +48558,7 @@ init_power();
 init_roof();
 init_site();
 init_sun();
+init_mep();
 
 // plans/belli-park-6x9-plan.json
 var belli_park_6x9_plan_default = {
@@ -48518,7 +49731,20 @@ var ICONS = {
   planeAll: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 8.2 12 4.5 20 8.2 12 11.9 Z"/><path d="M4 12.2 12 15.9 20 12.2"/><path d="M4 16.2 12 19.9 20 16.2"/></svg>`,
   planeMain: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4.5" y="5" width="15" height="14" rx="1"/><path d="M12 5 v14 M4.5 12 h15"/></svg>`,
   railClose: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14.5 6 9 12 l5.5 6"/></svg>`,
-  railOpen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9.5 6 15 12 l-5.5 6"/></svg>`
+  railOpen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9.5 6 15 12 l-5.5 6"/></svg>`,
+  lensAll: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="7.2"/><path d="M12 4.8 v14.4 M4.8 12 h14.4"/></svg>`,
+  lensPower: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M13 3.5 7.5 13 h4.2 L11 20.5 16.8 11 h-4.2 z"/></svg>`,
+  lensData: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="2.1"/><path d="M12 5.2 v2.2 M12 16.6 v2.2 M5.2 12 h2.2 M16.6 12 h2.2"/><path d="M7.4 7.4 l1.6 1.6 M15 15 l1.6 1.6 M16.6 7.4 15 9 M9 15 l-1.6 1.6"/></svg>`,
+  lensWater: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3.8 C12 3.8 6.8 10 6.8 13.6 a5.2 5.2 0 0 0 10.4 0 C17.2 10 12 3.8 12 3.8z"/></svg>`,
+  lensAir: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 9.5 h11 a2.4 2.4 0 1 0-2.2-3.3"/><path d="M4 14.5 h13.2 a2.2 2.2 0 1 1-2 3.1"/><path d="M4 12 h8"/></svg>`,
+  mep: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7 h16 M4 12 h16 M4 17 h10"/><circle cx="18" cy="17" r="2.1"/></svg>`
+};
+var LENS_ICON = {
+  all: "lensAll",
+  electrical: "lensPower",
+  network: "lensData",
+  plumbing: "lensWater",
+  hvac: "lensAir"
 };
 var PLANE_ICON = {
   all: "planeAll",
@@ -48531,10 +49757,16 @@ function planRailHtml() {
     const icon = ICONS[PLANE_ICON[plane.id]] || ICONS.planeAll;
     return `<button type="button" class="plan-rail-btn" data-plane="${plane.id}" title="${plane.hint}" aria-label="${plane.hint}" aria-pressed="${plane.id === "all" ? "true" : "false"}">${icon}<span>${plane.label}</span></button>`;
   }).join("");
+  const lensButtons = LENSES.map((id) => {
+    const info = LENS_INFO[id];
+    const icon = ICONS[LENS_ICON[id]] || ICONS.lensAll;
+    return `<button type="button" class="plan-rail-btn" data-lens="${id}" title="${info.hint}" aria-label="${info.hint}" aria-pressed="${id === "all" ? "true" : "false"}">${icon}<span>${info.label}</span></button>`;
+  }).join("");
   return `<div class="plan-rail" id="plan-rail" data-open="true">
         <button type="button" class="plan-rail-toggle" id="plan-rail-toggle" title="Hide plane tools" aria-label="Hide plane tools" aria-expanded="true" aria-controls="plan-rail-body">${ICONS.railClose}</button>
         <div class="plan-rail-body" id="plan-rail-body" role="toolbar" aria-label="Plan planes">${buttons}</div>
-      </div>`;
+      </div>
+      <div class="plan-lenses" id="plan-lenses" role="toolbar" aria-label="Utility lenses">${lensButtons}<button type="button" class="plan-rail-btn" id="mep-btn" title="MEP" aria-label="MEP">${ICONS.mep}<span>MEP</span></button></div>`;
 }
 function toolBtn(id, label, icon) {
   return `<button type="button" class="tool" data-tool="${id}" title="${label}" aria-label="${label}">${icon}</button>`;
@@ -49361,11 +50593,68 @@ function kickerFor(sel, obj) {
   if (sel.kind === "cable") return CABLE[obj.type]?.label || "Cable";
   if (sel.kind === "fixture") return FIXTURE[obj.kind]?.label || "Fixture";
   if (sel.kind === "pipe") return PIPE[obj.type]?.label || "Pipe";
+  if (sel.kind === "mep") return NODE[obj.kind]?.label || "MEP";
   const type = obj.type === "tank" ? "Blue-tongue" : FURN[obj.type]?.label || furnLabel(obj);
   return obj.locked ? `${type} · Locked` : type;
 }
 function roomAreaText(room2) {
   return fmtArea(internalArea(room2));
+}
+function gaugeHtml(id, label, gauge) {
+  const pct = Math.max(0, Math.min(100, Number(gauge?.pct) || 0));
+  const tone = pct > 100 ? "over" : pct > 80 ? "warn" : "ok";
+  return `<div class="mep-gauge" data-gauge="${id}">
+      <div class="mep-gauge-top"><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(gauge.used))} / ${escapeHtml(String(gauge.max))}</strong></div>
+      <div class="mep-gauge-bar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${escapeHtml(label)}"><span class="${tone}" style="width:${pct}%"></span></div>
+    </div>`;
+}
+function mepResultHtml(plan) {
+  const caps = capacity(plan);
+  const notes = advisors(plan);
+  const advisor = notes.length ? notes.slice(0, 8).map((note) => `<button type="button" class="mep-advisor ${note.severity}" data-advisor="${escapeHtml(note.code)}">${escapeHtml(note.text)}</button>`).join("") : `<p class="solar-note">No advisor warnings on this plan.</p>`;
+  return `<div id="mep-gauges">
+      ${gaugeHtml("msb", "Main switchboard 63 A", caps.msb)}
+      ${gaugeHtml("poe", "PoE+ switch 180 W", caps.poe)}
+      ${gaugeHtml("water", "Water / DWV fixtures", caps.water)}
+      ${gaugeHtml("hvac", "HVAC airflow 420 L/s", caps.hvac)}
+    </div>
+    <div id="mep-advisors" class="mep-advisors">${advisor}</div>
+    <p class="solar-note">${escapeHtml(MEP_NOTE)}</p>`;
+}
+function roomMepHtml(plan, room2) {
+  const info = roomMep(plan, room2);
+  if (!info) return "";
+  const stamps = STAMPS.map(
+    (id) => `<button type="button" class="chip${info.stamp === id ? " active" : ""}" data-stamp="${id}">${escapeHtml(STAMP_INFO[id].label)}</button>`
+  ).join("");
+  return `<div class="mep-room">
+      <p class="insp-read">Circuits ${escapeHtml(info.circuits.join(", ") || "none")}</p>
+      <p class="insp-read">Data drops ${info.data} · Air ${info.airflow} L/s${info.exhaust ? " · exhaust" : ""}</p>
+      <p class="insp-read">Plumbing ${escapeHtml(info.plumbing.join(", ") || "none")}</p>
+      <div class="chips">${stamps}</div>
+    </div>`;
+}
+function mepFormHtml(plan, lens, showLabels) {
+  const active = normalizeLens(lens);
+  const lenses = LENSES.map((id) => {
+    const info = LENS_INFO[id];
+    return `<button type="button" class="chip${active === id ? " active" : ""}" data-lens="${id}">${escapeHtml(info.hint)}</button>`;
+  }).join("");
+  const stamps = STAMPS.map((id) => `<button type="button" class="chip" data-stamp="${id}">${escapeHtml(STAMP_INFO[id].label)}</button>`).join("");
+  return `<form class="pop-form" id="mep-form" autocomplete="off">
+    <p class="pop-title">MEP utilities</p>
+    <p class="solar-note">Lenses dim the architecture so flow paths, headends, and room outlets stand out. Keys 1–5 switch lenses when you are not typing.</p>
+    <div class="chips">${lenses}</div>
+    <label class="keep"><input type="checkbox" name="showLabels"${showLabels === false ? "" : " checked"} /> Flow and sizing labels</label>
+    <p class="solar-note">Select a room, then stamp it. Route rebuilds trunk-and-branch runs from the headends.</p>
+    <div class="chips">${stamps}</div>
+    <div class="solar-actions">
+      <button type="button" data-mep="stamp">Stamp selected room</button>
+      <button type="button" data-mep="route">Auto-route services</button>
+      <button type="button" data-mep="wet">Mark selected wall wet</button>
+    </div>
+    <div id="mep-result" class="solar-result">${mepResultHtml(plan)}</div>
+  </form>`;
 }
 
 // js/app.js
@@ -49380,6 +50669,7 @@ init_sun();
 // js/store.js
 init_constants();
 init_electrical();
+init_mep();
 init_plumbing();
 init_furniture();
 init_insulation();
@@ -49404,6 +50694,7 @@ function createState() {
     cables: [],
     fixtures: [],
     pipes: [],
+    mep: defaultMep(),
     power: defaultPower(),
     materials: defaultMaterials(),
     insulation: defaultInsulation(),
@@ -49424,6 +50715,9 @@ function createState() {
     showPlumbing: true,
     planPlane: "all",
     planRailOpen: true,
+    utilityLens: "all",
+    showFlowLabels: true,
+    mepStamp: "kitchen",
     cableType: "power",
     pipeType: "cold",
     snap: SNAP,
@@ -49458,6 +50752,7 @@ function snapshot(state) {
     cables: cloneCables(state.cables),
     fixtures: cloneFixtures(state.fixtures),
     pipes: clonePipes(state.pipes),
+    mep: cloneMep(state.mep),
     power: clonePower(state.power),
     materials: cloneMaterials(state.materials),
     insulation: cloneInsulation(state.insulation),
@@ -49482,6 +50777,7 @@ function applySnapshot(state, s) {
   state.cables = cloneCables(s.cables);
   state.fixtures = cloneFixtures(s.fixtures);
   state.pipes = clonePipes(s.pipes);
+  state.mep = cloneMep(s.mep);
   state.power = clonePower(s.power);
   state.materials = cloneMaterials(s.materials);
   state.insulation = cloneInsulation(s.insulation);
@@ -49682,8 +50978,10 @@ function mount(root) {
     state.cables = (plan.cables || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b], type: cableType(c) }));
     state.fixtures = (plan.fixtures || []).map((f) => ({ ...f }));
     state.pipes = (plan.pipes || []).map((p) => ({ ...p, a: [...p.a], b: [...p.b], type: pipeType(p) }));
+    state.mep = cloneMep(plan.mep);
     state.showElectrical = true;
     state.showPlumbing = true;
+    state.utilityLens = "all";
     state.title = plan.title || "";
     if (plan.dimMode) state.dimMode = plan.dimMode;
     state.chain = null;
@@ -50061,7 +51359,8 @@ function mount(root) {
       if (dragging?.type === "move-fixture") {
         const fixture = state.fixtures.find((f) => f.id === dragging.id);
         if (!fixture) return;
-        const p = snapPt(world, g);
+        const snapped = snapToWetWall(world, state, fixture.kind);
+        const p = snapped.snapped ? [snapped.x, snapped.z] : snapPt(world, g);
         fixture.x = p[0];
         fixture.z = p[1];
         render();
@@ -50242,6 +51541,8 @@ function mount(root) {
     syncInspector();
     const electrical = pop.hidden ? null : pop.querySelector("#electrical-result");
     if (electrical) electrical.innerHTML = electricalResultHtml(state);
+    const mepResult = pop.hidden ? null : pop.querySelector("#mep-result");
+    if (mepResult) mepResult.innerHTML = mepResultHtml(state);
   }
   function updateStatus() {
     const net = state.rooms.reduce((s, r) => s + internalArea(r), 0);
@@ -50284,6 +51585,7 @@ function mount(root) {
     if (state.showInsulation) extra += " · insulation";
     if (state.showBarriers) extra += " · barriers";
     if (normalizePlane(state.planPlane) !== "all") extra += ` · ${PLANE_INFO[normalizePlane(state.planPlane)].label.toLowerCase()}`;
+    if (normalizeLens(state.utilityLens) !== "all") extra += ` · ${LENS_INFO[normalizeLens(state.utilityLens)].hint.toLowerCase()}`;
     if (state.note) extra += ` · ${state.note}`;
     const summary = `${state.title ? `${state.title} · ` : ""}${state.rooms.length} rooms · net ${fmtArea(net)} · GFA ${fmtArea(gfa)}${extra}`;
     const toolName = {
@@ -50415,6 +51717,17 @@ function mount(root) {
         btn.setAttribute("aria-pressed", on ? "true" : "false");
       });
     }
+    const lens = normalizeLens(state.utilityLens);
+    root.querySelectorAll("#plan-lenses [data-lens]").forEach((btn) => {
+      const on = btn.dataset.lens === lens;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    $("#mep-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#mep-form"));
+  }
+  function setUtilityLens(lens) {
+    state.utilityLens = normalizeLens(lens);
+    render();
   }
   function setPlanPlane(plane) {
     state.planPlane = normalizePlane(plane);
@@ -50475,7 +51788,7 @@ function mount(root) {
   function hidePop() {
     pop.hidden = true;
     pop.innerHTML = "";
-    pop.classList.remove("solar-open", "materials-open", "roof-open", "sun-open", "electrical-open", "plumbing-open", "basement-open");
+    pop.classList.remove("solar-open", "materials-open", "roof-open", "sun-open", "electrical-open", "plumbing-open", "basement-open", "mep-open");
     syncTools();
   }
   function showPop(anchor, html, width = 320) {
@@ -50986,6 +52299,81 @@ function mount(root) {
     });
     syncTools();
   }
+  function selectedRoom() {
+    if (state.selection?.kind === "room") return state.rooms.find((room2) => room2.id === state.selection.id) || null;
+    return null;
+  }
+  function stampRoomNow(stampId) {
+    const room2 = selectedRoom();
+    if (!room2) {
+      flash("Select a room to stamp");
+      return false;
+    }
+    checkpoint(state);
+    if (!applyStampToPlan(state, room2, stampId || state.mepStamp)) {
+      state.past.pop();
+      flash("That room cannot take this stamp");
+      return false;
+    }
+    state.showElectrical = true;
+    state.showPlumbing = true;
+    commit();
+    flash(`${room2.name} stamped`);
+    return true;
+  }
+  function routeMepNow() {
+    checkpoint(state);
+    applyRouteToPlan(state);
+    state.showElectrical = true;
+    state.showPlumbing = true;
+    commit();
+    flash("Services routed");
+  }
+  function markWetWall() {
+    if (state.selection?.kind !== "wall") {
+      flash("Select a wall to mark as wet");
+      return;
+    }
+    const wall = state.walls.find((w) => w.id === state.selection.id);
+    if (!wall) return;
+    checkpoint(state);
+    state.mep = cloneMep(state.mep);
+    state.mep.wetWalls.push({ a: [...wall.a], b: [...wall.b] });
+    commit();
+  }
+  function mepPopover(anchor) {
+    showPop(anchor, mepFormHtml(state, state.utilityLens, state.showFlowLabels !== false), 460);
+    pop.classList.add("mep-open");
+    const form = pop.querySelector("#mep-form");
+    form.addEventListener("submit", (e) => e.preventDefault());
+    form.elements.showLabels?.addEventListener("change", (e) => {
+      state.showFlowLabels = !!e.target.checked;
+      render();
+    });
+    form.addEventListener("click", (e) => {
+      const lens = e.target.closest("[data-lens]");
+      if (lens) {
+        setUtilityLens(lens.dataset.lens);
+        return;
+      }
+      const stamp = e.target.closest("[data-stamp]");
+      if (stamp) {
+        state.mepStamp = stamp.dataset.stamp;
+        stampRoomNow(stamp.dataset.stamp);
+        return;
+      }
+      const act = e.target.closest("[data-mep]");
+      if (!act) return;
+      if (act.dataset.mep === "stamp") stampRoomNow(state.mepStamp);
+      else if (act.dataset.mep === "route") routeMepNow();
+      else if (act.dataset.mep === "wet") markWetWall();
+    });
+    pop.querySelector("#mep-advisors")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-advisor]");
+      if (btn) flash(btn.textContent);
+    });
+    syncTools();
+  }
   function readRoof(form, prev) {
     const shape = form.querySelector("[data-shape].active")?.dataset.shape === "gable" ? "gable" : "skillion";
     const high = form.querySelector("[data-high].active")?.dataset.high || prev.high;
@@ -51207,7 +52595,7 @@ function mount(root) {
     if (sel.kind === "furniture") return `f:${obj.id}:${obj.type}:${obj.locked ? 1 : 0}`;
     if (sel.kind === "opening") return `o:${obj.id}:${obj.type}`;
     if (sel.kind === "wall") return `w:${obj.id}`;
-    if (sel.kind === "room") return `r:${obj.id}`;
+    if (sel.kind === "room") return `r:${obj.id}:${(state.fittings || []).length}:${(state.fixtures || []).length}:${(state.mep?.nodes || []).length}`;
     if (sel.kind === "deck") return `deck:${obj.id}:${obj.kind}`;
     if (sel.kind === "steps") return `steps:${obj.id}`;
     if (sel.kind === "stump") return `stump:${obj.id}`;
@@ -51216,6 +52604,7 @@ function mount(root) {
     if (sel.kind === "cable") return `cable:${obj.id}:${obj.type}:${dist(obj.a, obj.b).toFixed(2)}`;
     if (sel.kind === "fixture") return `fix:${obj.id}:${obj.kind}`;
     if (sel.kind === "pipe") return `pipe:${obj.id}:${obj.type}:${dist(obj.a, obj.b).toFixed(2)}`;
+    if (sel.kind === "mep") return `mep:${obj.id || obj.kind}:${obj.x}:${obj.z}`;
     if (sel.kind === "equipment") return `eq:${obj.id}:${obj.kind}:${obj.mount}`;
     return "";
   }
@@ -51381,7 +52770,7 @@ function mount(root) {
       return bits.join("");
     }
     if (sel.kind === "room") {
-      return `${nameField(obj.name || "")}${coverField(roomCover(obj))}<p class="insp-read">${escapeHtml(roomAreaText(obj))}</p>`;
+      return `${nameField(obj.name || "")}${coverField(roomCover(obj))}<p class="insp-read">${escapeHtml(roomAreaText(obj))}</p>${roomMepHtml(state, obj)}${mepResultHtml(state)}`;
     }
     if (sel.kind === "deck") {
       return [nameField(obj.name || ""), inspField("w", "Width m", fieldValue(obj, "w")), inspField("d", "Depth m", fieldValue(obj, "d"))].join("");
@@ -51406,6 +52795,7 @@ function mount(root) {
     if (sel.kind === "cable") return `<p class="insp-read">${escapeHtml(fmt(dist(obj.a, obj.b)))}</p>`;
     if (sel.kind === "fixture") return `<p class="insp-read">${escapeHtml(FIXTURE[obj.kind]?.label || "Fixture")}</p>`;
     if (sel.kind === "pipe") return `<p class="insp-read">${escapeHtml(fmt(dist(obj.a, obj.b)))}</p>`;
+    if (sel.kind === "mep") return `<p class="insp-read">${escapeHtml(NODE[obj.kind]?.label || "MEP node")}</p>`;
     if (sel.kind === "equipment") {
       const bits = [nameField(obj.name || ""), inspField("w", "Width m", fieldValue(obj, "w")), inspField("d", "Depth m", fieldValue(obj, "d"))];
       if (obj.kind === "array") {
@@ -51656,6 +53046,12 @@ function mount(root) {
     }
     const planeBtn = e.target.closest("[data-plane]");
     if (planeBtn) setPlanPlane(planeBtn.dataset.plane);
+    const lensBtn = e.target.closest("[data-lens]");
+    if (lensBtn) setUtilityLens(lensBtn.dataset.lens);
+    const stampBtn = e.target.closest("#inspector [data-stamp]");
+    if (stampBtn) stampRoomNow(stampBtn.dataset.stamp);
+    const advisorBtn = e.target.closest("#inspector [data-advisor]");
+    if (advisorBtn) flash(advisorBtn.textContent);
     if (e.target.closest("#gen-btn")) genPopover(e.target.closest("#gen-btn"));
     if (e.target.closest("#solar-btn")) solarPopover(e.target.closest("#solar-btn"));
     if (e.target.closest("#materials-btn")) materialsPopover(e.target.closest("#materials-btn"));
@@ -51664,6 +53060,7 @@ function mount(root) {
     if (e.target.closest("#sun-btn")) sunPopover(e.target.closest("#sun-btn"));
     if (e.target.closest("#electrical-btn")) electricalPopover(e.target.closest("#electrical-btn"));
     if (e.target.closest("#plumbing-btn")) plumbingPopover(e.target.closest("#plumbing-btn"));
+    if (e.target.closest("#mep-btn")) mepPopover(e.target.closest("#mep-btn"));
     if (e.target.closest("#furnish-btn")) setTool(state.tool === "furnish" ? "select" : "furnish");
     const furnCatBtn = e.target.closest("[data-furn-cat]");
     if (furnCatBtn) {
@@ -51901,10 +53298,16 @@ function mount(root) {
     }
     const map = { v: "select", w: "wall", d: "door", n: "window" };
     if (map[e.key.toLowerCase()] && !e.metaKey && !e.ctrlKey) setTool(map[e.key.toLowerCase()]);
+    const lensKeys = { 1: "all", 2: "electrical", 3: "network", 4: "plumbing", 5: "hvac" };
+    if (lensKeys[e.key] && !e.metaKey && !e.ctrlKey && !e.altKey) setUtilityLens(lensKeys[e.key]);
+    if (e.key.toLowerCase() === "l" && !e.metaKey && !e.ctrlKey) {
+      state.showFlowLabels = state.showFlowLabels === false;
+      render();
+    }
   }
   document.addEventListener("pointerdown", (e) => {
     if (fileMenu && !fileMenu.hidden && !fileMenu.contains(e.target) && !e.target.closest("#file-btn")) closeFileMenu();
-    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #basement-btn, #roof-btn, #sun-btn, #electrical-btn, #plumbing-btn, #file-btn, [data-tool=room]")) hidePop();
+    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #basement-btn, #roof-btn, #sun-btn, #electrical-btn, #plumbing-btn, #mep-btn, #file-btn, [data-tool=room]")) hidePop();
     const menu = $("#ctx-menu");
     if (menu && !menu.hidden && !menu.contains(e.target) && !e.target.closest("#insp-more")) hideMenu();
   });

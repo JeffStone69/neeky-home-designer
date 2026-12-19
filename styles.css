@@ -336,6 +336,50 @@
   display: none;
 }
 
+.plan-lenses {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 12;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.app[data-view="model"] .plan-lenses {
+  display: none;
+}
+
+.plan-rail-btn[data-lens="electrical"].active { background: #F59E0B; color: #1c1917; }
+.plan-rail-btn[data-lens="network"].active { background: #2563EB; }
+.plan-rail-btn[data-lens="plumbing"].active { background: #06B6D4; color: #1c1917; }
+.plan-rail-btn[data-lens="hvac"].active { background: #10B981; color: #1c1917; }
+
+.mep-gauge { display: grid; gap: 4px; margin: 8px 0; }
+.mep-gauge-top { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+.mep-gauge-bar { height: 8px; border-radius: 99px; background: var(--linen); overflow: hidden; }
+.mep-gauge-bar span { display: block; height: 100%; background: var(--accent); }
+.mep-gauge-bar span.warn { background: #c9a227; }
+.mep-gauge-bar span.over { background: #c44536; }
+.mep-advisors { display: grid; gap: 6px; margin-top: 8px; }
+.mep-advisor {
+  text-align: left;
+  border: 0;
+  border-radius: 8px;
+  padding: 7px 9px;
+  background: var(--linen);
+  color: var(--ink);
+  font: 500 12px var(--font);
+  cursor: pointer;
+}
+.mep-advisor.warning { background: #f3e6c4; }
+.mep-advisor.error { background: #f0d2cc; }
+.mep-room { display: grid; gap: 6px; grid-column: 1 / -1; }
+
 .plan-rail[data-open="false"] .plan-rail-btn span,
 .plan-rail-btn span {
   display: none;
@@ -350,6 +394,9 @@
     min-width: 108px;
   }
   .plan-rail[data-open="true"] .plan-rail-btn span {
+    display: inline;
+  }
+  .plan-lenses .plan-rail-btn span {
     display: inline;
   }
 }
@@ -455,14 +502,14 @@
   background: currentColor;
 }
 
-.swatch-power { background: #c45c26; }
-.swatch-lighting { background: #c9a227; }
-.swatch-data { background: #2a6f97; }
-.swatch-submain { background: #6b3fa0; }
-.swatch-cold { background: #1d6a9a; }
-.swatch-hot { background: #c44536; }
-.swatch-waste { background: #6b5344; }
-.swatch-storm { background: #2f6b4f; }
+.swatch-power { background: #FBBF24; }
+.swatch-lighting { background: #FBBF24; }
+.swatch-data { background: #3B82F6; }
+.swatch-submain { background: #F59E0B; }
+.swatch-cold { background: #06B6D4; }
+.swatch-hot { background: #EF4444; }
+.swatch-waste { background: #64748B; }
+.swatch-storm { background: #94A3B8; }
 
 .popover {
   position: absolute;
@@ -1050,6 +1097,17 @@
   max-height: min(440px, calc(100% - 108px));
   overflow: auto;
   padding: 10px;
+}
+
+.inspector:has(.mep-gauge) {
+  width: min(300px, calc(100% - 24px));
+  max-height: min(620px, calc(100% - 108px));
+}
+
+.inspector .mep-gauge-top {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
 }
 
 .inspector.docked {

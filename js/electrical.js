@@ -26,10 +26,10 @@ export const FITTING = {
 export const CABLE_TYPES = ["power", "lighting", "data", "submain"];
 
 export const CABLE = {
-  power: { label: "Power cable", color: "#c45c26", dash: [], width: 2.2, y: 0.42, size: 0.1 },
-  lighting: { label: "Lighting cable", color: "#c9a227", dash: [8, 5], sheetDash: [2.4, 1.2], width: 1.8, y: 2.48, size: 0.08 },
-  data: { label: "Data cable", color: "#2a6f97", dash: [2, 4], sheetDash: [0.7, 1.1], width: 1.8, y: 0.62, size: 0.08 },
-  submain: { label: "Submain", color: "#6b3fa0", dash: [12, 3, 2, 3], sheetDash: [3.4, 0.8, 0.5, 0.8], width: 2.6, y: 1.2, size: 0.12 },
+  power: { label: "Power cable", color: "#FBBF24", dash: [], width: 2.2, y: 0.42, size: 0.1 },
+  lighting: { label: "Lighting cable", color: "#FBBF24", dash: [8, 5], sheetDash: [2.4, 1.2], width: 1.8, y: 2.48, size: 0.08 },
+  data: { label: "Data cable", color: "#3B82F6", dash: [2, 4], sheetDash: [0.7, 1.1], width: 1.8, y: 0.62, size: 0.08 },
+  submain: { label: "Submain", color: "#F59E0B", dash: [12, 3, 2, 3], sheetDash: [3.4, 0.8, 0.5, 0.8], width: 2.6, y: 1.2, size: 0.12 },
 };
 
 export const ELECTRICAL_NOTE =
