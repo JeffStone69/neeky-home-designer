@@ -4,7 +4,7 @@ import { FITTING, cableType } from "./electrical.js";
 import { FIXTURE, pipeType } from "./plumbing.js";
 import { createCommands } from "./commands.js";
 import { normalizeDeck } from "./elements.js";
-import { FURN, cloneFurn, ensurePlants, furnLabel, moveFurniture, placeDefaultFurniture, placeFurniture, setFurnitureDim } from "./furniture.js";
+import { FURN, cloneFurn, ensurePlants, furnLabel, furnMatches, moveFurniture, placeDefaultFurniture, placeFurniture, setFurnitureDim } from "./furniture.js";
 import { PRESETS, familyPlan, generateFromSpec, parseBrief, studioPlan, twoBedPlan } from "./generate.js";
 import {
   assignLabels,
@@ -92,7 +92,17 @@ export function mount(root) {
   const status = $("#status");
   const pop = $("#popover");
   const appEl = root.querySelector(".app");
-  $("#furn-grid").innerHTML = paletteHtml();
+  $("#furn-browse").innerHTML = paletteHtml();
+  let furnCat = "all";
+  const filterFurnPalette = () => {
+    const query = $("#furn-search")?.value || "";
+    root.querySelectorAll("[data-furn]").forEach((btn) => {
+      btn.hidden = !furnMatches(btn.dataset.furn, query, furnCat);
+    });
+    root.querySelectorAll("[data-furn-cat]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.furnCat === furnCat);
+    });
+  };
 
   const state = createState();
   const persist = createPersist(() => state);
@@ -2057,6 +2067,11 @@ export function mount(root) {
     if (e.target.closest("#electrical-btn")) electricalPopover(e.target.closest("#electrical-btn"));
     if (e.target.closest("#plumbing-btn")) plumbingPopover(e.target.closest("#plumbing-btn"));
     if (e.target.closest("#furnish-btn")) setTool(state.tool === "furnish" ? "select" : "furnish");
+    const furnCatBtn = e.target.closest("[data-furn-cat]");
+    if (furnCatBtn) {
+      furnCat = furnCatBtn.dataset.furnCat;
+      filterFurnPalette();
+    }
     const furn = e.target.closest("[data-furn]");
     if (furn) {
       state.furnish = furn.dataset.furn;
@@ -2091,6 +2106,8 @@ export function mount(root) {
     }
   });
 
+  $("#furn-search")?.addEventListener("input", filterFurnPalette);
+  filterFurnPalette();
   window.addEventListener("keydown", onKey, true);
   window.addEventListener("keyup", onKey, true);
   window.addEventListener("pagehide", () => persist.persistNow());

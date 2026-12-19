@@ -2,7 +2,7 @@ import { basementModel, basementQuantities } from "./basement.js";
 import { APP_VERSION_LABEL } from "./constants.js";
 import { CABLE, CABLE_TYPES, ELECTRICAL_NOTE, FITTING, FITTING_KINDS, electricalOrderLines } from "./electrical.js";
 import { FIXTURE, FIXTURE_KINDS, PIPE, PIPE_TYPES, PLUMBING_NOTE, plumbingOrderLines } from "./plumbing.js";
-import { FURN, furnLabel } from "./furniture.js";
+import { FURN, FURN_CATS, furnDimText, furnLabel } from "./furniture.js";
 import { fmtArea, internalArea } from "./geom.js";
 import { MATERIALS_LIMIT, MATERIALS_NOTE, cutLabel, footingName } from "./materials.js";
 import {
@@ -116,7 +116,7 @@ export function shellHtml() {
     </header>
     <aside class="palette" id="palette">
       <p class="pop-title">Furnish</p>
-      <div class="furn-grid" id="furn-grid"></div>
+      <div class="furn-browse" id="furn-browse"></div>
       <button type="button" class="plants-toggle" id="plants-toggle">Hide plants</button>
       <p class="dim-note">Drag onto the plan. Select anything to edit it. Right-click, or Tools, for more.</p>
     </aside>
@@ -187,21 +187,46 @@ export function statusBarHtml({ snap, dim, tool, action = "", summary, hint }) {
       <span class="hint">${escapeHtml(hint || viewHint("plan"))}</span>`;
 }
 
+function furnIcon(id, spec) {
+  if (id === "tank") return ICONS.lizard;
+  if (ICONS[id]) return ICONS[id];
+  const form = spec?.form;
+  if (form === "seat" || form === "sofa" || form === "sectional") return ICONS.sofa;
+  if (form === "bed" || form === "bunk") return ICONS.bed;
+  if (form === "table" || form === "bench") return ICONS.table;
+  if (form === "cabinet" || form === "robe") return ICONS.robe;
+  if (form === "wc" || form === "sanitary" || form === "tub") return ICONS.wc;
+  if (form === "plant") return ICONS.plant;
+  if (form === "lamp") {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 20 V10"/><path d="M8 10 h8 l-1.4-5 H9.4z"/><path d="M9 20 h6"/></svg>`;
+  }
+  if (form === "device" || form === "wall" || form === "camera" || form === "screen" || form === "vacuum") {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="6" y="6" width="12" height="12" rx="2"/><circle cx="12" cy="12" r="2"/></svg>`;
+  }
+  if (form === "appliance") {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="6" y="3.5" width="12" height="17" rx="1"/><path d="M6 9 h12"/><circle cx="12" cy="14.5" r="2.2"/></svg>`;
+  }
+  return ICONS.table;
+}
+
 export function paletteHtml() {
-  const item = (id, name, dim) => {
-    const icon = id === "tank" ? ICONS.lizard : ICONS[id];
-    return `<button type="button" class="furn-item${id === "tank" ? " furn-tank" : ""}" data-furn="${id}">${icon}<span class="copy"><strong>${name}</strong><span class="dim">${dim}</span></span></button>`;
-  };
-  return [
-    item("plant", "Plant", "0.45 m"),
-    item("sofa", "Sofa", "2.20 × 0.90 m"),
-    item("bed", "Bed", "2.00 × 1.60 m"),
-    item("table", "Table", "1.40 × 0.80 m"),
-    item("bench", "Bench", "2.40 × 0.60 m"),
-    item("robe", "Robe", "1.80 × 0.60 m"),
-    item("wc", "WC", "0.40 × 0.70 m"),
-    item("tank", "Blue-tongue", "1.80 × 0.60 m · wall"),
+  const cats = [
+    `<button type="button" class="furn-cat active" data-furn-cat="all">All</button>`,
+    ...FURN_CATS.map(
+      (c) => `<button type="button" class="furn-cat" data-furn-cat="${c.id}">${escapeHtml(c.label)}</button>`,
+    ),
   ].join("");
+  const items = Object.entries(FURN)
+    .map(([id, spec]) => {
+      const icon = furnIcon(id, spec);
+      return `<button type="button" class="furn-item${id === "tank" ? " furn-tank" : ""}" data-furn="${id}" data-cat="${spec.category}" data-label="${escapeHtml(spec.label)}">${icon}<span class="copy"><strong>${escapeHtml(spec.label)}</strong><span class="dim">${escapeHtml(furnDimText(id))}</span></span></button>`;
+    })
+    .join("");
+  return `<div class="furn-tools">
+      <input id="furn-search" type="search" placeholder="Search furniture" aria-label="Search furniture" autocomplete="off" />
+      <div class="furn-cats" role="tablist" aria-label="Furniture categories">${cats}</div>
+    </div>
+    <div class="furn-grid" id="furn-grid">${items}</div>`;
 }
 
 export function applianceRowHtml(a = {}) {
@@ -810,9 +835,11 @@ export function menuHtml(state, obj, splitT) {
     act("hide", "Hide");
     sep();
     heading("Change to");
-    for (const [id, spec] of Object.entries(FURN)) {
-      if (id === obj.type) continue;
-      act("retype", spec.label, `data-type="${id}"`);
+    for (const cat of FURN_CATS) {
+      const ids = Object.keys(FURN).filter((id) => FURN[id].category === cat.id && id !== obj.type);
+      if (!ids.length) continue;
+      heading(cat.label);
+      for (const id of ids) act("retype", FURN[id].label, `data-type="${id}"`);
     }
     sep();
     act("del", "Delete", `class="danger"`);
