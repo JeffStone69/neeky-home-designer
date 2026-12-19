@@ -72,6 +72,9 @@ export function createView3D(canvas) {
   controls.screenSpacePanning = limits.screenSpacePanning;
   controls.mouseButtons.MIDDLE = -1;
   controls.target.set(6, 0, 6);
+  controls.addEventListener("change", () => {
+    dirty = true;
+  });
 
   const hemi = new THREE.HemisphereLight(VIEW3D_LOOK.sky, VIEW3D_LOOK.bounce, 0.85);
   scene.add(hemi);
@@ -111,6 +114,12 @@ export function createView3D(canvas) {
   let selectedRoomId = null;
   let raf = 0;
   let running = true;
+  let dirty = true;
+
+  function paneVisible() {
+    const el = canvas.parentElement || canvas;
+    return el.clientWidth > 1 && el.clientHeight > 1;
+  }
 
   function resize() {
     const el = canvas.parentElement || canvas;
@@ -119,6 +128,7 @@ export function createView3D(canvas) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    dirty = true;
   }
 
   function clearHouse() {
@@ -409,6 +419,7 @@ export function createView3D(canvas) {
     const built = buildHouse(plan, selectedRoomId);
     while (built.children.length) house.add(built.children[0]);
     placeSun(plan);
+    dirty = true;
   }
 
   function fit(plan) {
@@ -471,6 +482,7 @@ export function createView3D(canvas) {
     const lookZ = pitLook ? pitLook.rect.z + pitLook.rect.d / 2 : cz;
     controls.target.set(lookX, lookY, lookZ);
     controls.update();
+    dirty = true;
   }
 
   function topView(plan) {
@@ -481,11 +493,16 @@ export function createView3D(canvas) {
     camera.position.set(cx, span * 1.6, cz + 0.05);
     controls.target.set(cx, 0, cz);
     controls.update();
+    dirty = true;
   }
 
   function tick() {
     if (!running) return;
-    controls.update();
+    raf = requestAnimationFrame(tick);
+    if (!paneVisible()) return;
+    const moved = controls.update();
+    if (!moved && !dirty) return;
+    dirty = false;
     canvas.dataset.distance = controls.getDistance().toFixed(3);
     canvas.dataset.polar = controls.getPolarAngle().toFixed(4);
     canvas.dataset.targetX = controls.target.x.toFixed(3);
@@ -495,7 +512,6 @@ export function createView3D(canvas) {
     renderer.render(scene, camera);
     canvas.dataset.drawCalls = String(renderer.info.render.calls);
     canvas.dataset.triangles = String(renderer.info.render.triangles);
-    raf = requestAnimationFrame(tick);
   }
 
   function pickHit(e) {
@@ -535,6 +551,7 @@ export function createView3D(canvas) {
     const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
     controls.target.copy(camera.position).addScaledVector(forward, dist);
     controls.update();
+    dirty = true;
   }
   canvas.addEventListener("pointerdown", (e) => {
     if (e.button === 1) {

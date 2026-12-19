@@ -43,6 +43,9 @@ test("3D daylight look uses ACES tone mapping and a fitted shadow rig", () => {
   assert.match(src, /PCFSoftShadowMap/);
   assert.match(src, /devicePixelRatio \|\| 1, 2/);
   assert.match(src, /toneMapped: false/);
+  assert.match(src, /paneVisible/);
+  assert.match(src, /if \(!moved && !dirty\) return/);
+  assert.match(src, /controls.addEventListener\("change"/);
   assert.equal(orbitLimits().minDistance, 0.6);
 });
 
