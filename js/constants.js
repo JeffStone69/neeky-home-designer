@@ -9,6 +9,9 @@ export const DIM_MODES = ["centreline", "inside", "outside"];
 
 export const WALL_THICK = 0.2;
 export const WALL_HEIGHT = 2.7;
+export const STUD_SPACING = 0.6;
+export const STUD_THICK = 0.045;
+export const STUD_DEPTH = 0.09;
 export const DOOR_W = 0.9;
 export const DOOR_H = 2.1;
 export const WIN_W = 1.2;

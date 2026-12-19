@@ -136,6 +136,7 @@ test("the framing view exports studs, plates, and rafters", async () => {
   const names = (json.nodes || []).map((node) => node.name);
   assert.ok(names.includes("stud"));
   assert.ok(names.includes("plate"));
+  assert.ok(names.includes("noggin"));
   assert.ok(names.includes("rafter"));
   assert.equal(names.includes("wall"), false);
   assert.equal(names.includes("roof"), false);

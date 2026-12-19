@@ -63,6 +63,10 @@ test("a rectangular room with one door and one window has known stud, plate and 
   assert.equal(platesDoor.sticks, 1);
   assert.equal(platesDoor.per, 2);
   assert.ok(Math.abs(r.plateMetres - 27.1) < 1e-6);
+  assert.ok(r.noggins > 0);
+  assert.equal(r.nogginsOrder, r.noggins);
+  assert.ok(r.nogginMetres > 0);
+  assert.ok(r.cuts.some((c) => c.kind === "noggin"));
 
   // One lining face and one cladding face on every external wall.
   // 14 m × 2.70 m minus the door (0.90 × 2.10) and the window (1.20 × 1.20).
@@ -85,6 +89,9 @@ test("ten percent wastage is the default and rounds orders up", () => {
   assert.equal(named.wastage, 0.1);
   assert.equal(named.studs, 32);
   assert.equal(named.studsOrder, 36);
+  assert.equal(named.noggins, plain.noggins);
+  assert.ok(named.nogginsOrder > named.noggins);
+  assert.ok(Math.abs(named.nogginMetres - plain.nogginMetres) < 1e-6);
   const studs = cut(named.cuts, "stud", 2.7);
   assert.equal(studs.count, 36);
   assert.equal(studs.sticks, 18);
@@ -140,6 +147,9 @@ test("an empty plan orders nothing", () => {
   assert.equal(r.studs, 0);
   assert.equal(r.studsOrder, 0);
   assert.equal(r.plateMetres, 0);
+  assert.equal(r.noggins, 0);
+  assert.equal(r.nogginsOrder, 0);
+  assert.equal(r.nogginMetres, 0);
   assert.equal(r.liningSheets, 0);
   assert.equal(r.floorSheets, 0);
   assert.equal(r.claddingArea, 0);
@@ -152,6 +162,7 @@ test("the sheet lists the order and the planning note", () => {
   const lines = materialsSheetLines(plan);
   assert.equal(lines[0], "Materials");
   assert.ok(lines.some((line) => line.includes("Studs 36")));
+  assert.ok(lines.some((line) => line.includes("Noggins")));
   assert.ok(lines.some((line) => line.includes("14 sheets")));
   assert.equal(lines.join(" ").includes(POWER_NOTE), true);
   const svg = toSvg(layoutSheet(plan, { scale: 50, date: "2026-11-10" }));

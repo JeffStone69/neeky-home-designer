@@ -1,7 +1,7 @@
 // Solids the 3D view draws. The glTF download exports this same group.
 import * as THREE from "./vendor/three.module.js";
 import { basementModel, stairCorners } from "./basement.js";
-import { COLORS, WALL_HEIGHT, WALL_THICK } from "./constants.js";
+import { COLORS, STUD_DEPTH, STUD_THICK, WALL_HEIGHT, WALL_THICK } from "./constants.js";
 import { deckCorners, normalizeDeck } from "./elements.js";
 import { addFurniture3d } from "./furniture.js";
 import { bearerRuns, framingMembers } from "./framing.js";
@@ -413,14 +413,14 @@ export function buildHouse(plan, selectedRoomId = null) {
     if (plate.y0 != null || plate.y1 != null) {
       const y0 = plate.y0 ?? WALL_HEIGHT;
       const y1 = plate.y1 ?? y0;
-      addStick(plate.a[0], y0, plate.a[1], plate.b[0], y1, plate.b[1], 0.045, 0.09, timber, "plate", 0.02, 0.0225);
+      addStick(plate.a[0], y0, plate.a[1], plate.b[0], y1, plate.b[1], STUD_THICK, STUD_DEPTH, timber, "plate", 0.02, 0.0225);
       return;
     }
     const dx = plate.b[0] - plate.a[0];
     const dz = plate.b[1] - plate.a[1];
     const len = Math.hypot(dx, dz);
     if (len < 0.02) return;
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, 0.045, 0.09), timber);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, STUD_THICK, STUD_DEPTH), timber);
     mesh.name = "plate";
     const y = plate.role === "top" ? WALL_HEIGHT - 0.022 : 0.022;
     mesh.position.set((plate.a[0] + plate.b[0]) / 2, y, (plate.a[1] + plate.b[1]) / 2);
@@ -432,10 +432,23 @@ export function buildHouse(plan, selectedRoomId = null) {
   function addStud(stud) {
     const height = stud.height || WALL_HEIGHT;
     const y0 = stud.y0 ?? 0;
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.045, height, 0.09), studMat);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(STUD_THICK, height, STUD_DEPTH), studMat);
     mesh.name = "stud";
     mesh.position.set(stud.x, y0 + height / 2, stud.z);
     mesh.rotation.y = -stud.rot;
+    mesh.castShadow = true;
+    house.add(mesh);
+  }
+
+  function addNoggin(noggin) {
+    const dx = noggin.b[0] - noggin.a[0];
+    const dz = noggin.b[1] - noggin.a[1];
+    const len = Math.hypot(dx, dz);
+    if (len < 0.02) return;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, STUD_THICK, STUD_DEPTH), studMat);
+    mesh.name = "noggin";
+    mesh.position.set((noggin.a[0] + noggin.b[0]) / 2, noggin.y, (noggin.a[1] + noggin.b[1]) / 2);
+    mesh.rotation.y = -noggin.rot;
     mesh.castShadow = true;
     house.add(mesh);
   }
@@ -448,6 +461,7 @@ export function buildHouse(plan, selectedRoomId = null) {
     const frame = framingMembers(framePlan);
     for (const plate of frame.plates) addPlate(plate);
     for (const stud of frame.studs) addStud(stud);
+    for (const noggin of frame.noggins || []) addNoggin(noggin);
     for (const rafter of frame.rafters) addRafter(rafter);
   }
 

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { WALL_HEIGHT } from "../js/constants.js";
+import { STUD_THICK, WALL_HEIGHT } from "../js/constants.js";
 import { bearerRuns, framingMembers } from "../js/framing.js";
-import { normalizePlan } from "../js/geom.js";
+import { normalizePlan, wallLen } from "../js/geom.js";
 import { STUD_SPACING, takeoff } from "../js/materials.js";
 import { defaultRoof, roofModel } from "../js/roof.js";
 import { importPlanData, serializePlan } from "../js/schema.js";
@@ -53,6 +53,11 @@ test("studs, jacks and plates match the materials takeoff", () => {
   const studs = wallStuds(frame);
   assert.equal(studs.length, order.studs);
   assert.equal(studs.length, 32);
+  assert.equal(frame.noggins.length, order.noggins);
+  near(
+    frame.noggins.reduce((sum, n) => sum + n.length, 0),
+    order.nogginMetres,
+  );
   assert.equal(frame.studs.filter((s) => s.jack).length, 4);
   assert.ok(studs.every((s) => s.height === WALL_HEIGHT));
   assert.ok(studs.every((s) => s.y0 == null && s.y1 == null));
@@ -395,6 +400,130 @@ test("a gable grows end studs, raked plates, and a ridge beam", () => {
     assert.ok(plateJoins(beams[0], model.ridge[0], model.ridge[1]), axis);
     assert.equal(wallStuds(frame).length, takeoff(plan, { wastage: 0 }).studs);
   }
+});
+
+function wallNoggins(frame) {
+  return frame.noggins || [];
+}
+
+function nogginAlong(wall, noggin) {
+  const length = wallLen(wall);
+  const dx = (wall.b[0] - wall.a[0]) / length;
+  const dz = (wall.b[1] - wall.a[1]) / length;
+  const at = (p) => (p[0] - wall.a[0]) * dx + (p[1] - wall.a[1]) * dz;
+  const a = at(noggin.a);
+  const b = at(noggin.b);
+  return { start: Math.min(a, b), end: Math.max(a, b), mid: (a + b) / 2 };
+}
+
+function openingAlong(opening, length) {
+  const width = Math.min(Math.max(Number(opening.width) || 0, 0), length);
+  const centre = length * (Number(opening.t) || 0);
+  return { a: Math.max(0, centre - width / 2), b: Math.min(length, centre + width / 2) };
+}
+
+test("noggins sit at mid-height between every pair of studs on a plain wall", () => {
+  const plan = {
+    walls: [{ id: "s", a: [0, 0], b: [4, 0] }],
+    openings: [],
+  };
+  const frame = framingMembers(plan);
+  const studs = wallStuds(frame).filter((s) => s.wallId === "s").sort((p, q) => p.at - q.at);
+  const noggins = wallNoggins(frame);
+  assert.equal(studs.length, 8);
+  assert.equal(noggins.length, 7);
+  assert.ok(noggins.every((n) => n.wallId === "s"));
+  assert.ok(noggins.every((n) => Math.abs(n.y - WALL_HEIGHT / 2) < 1e-9));
+  assert.ok(noggins.every((n) => Math.abs(n.y - 1.35) < 1e-9));
+  for (let i = 0; i < noggins.length; i++) {
+    const left = studs[i];
+    const right = studs[i + 1];
+    const span = nogginAlong(plan.walls[0], noggins[i]);
+    near(span.start, left.at + STUD_THICK / 2, 0.002);
+    near(span.end, right.at - STUD_THICK / 2, 0.002);
+    near(noggins[i].length, right.at - left.at - STUD_THICK, 0.002);
+    assert.ok(span.mid > left.at && span.mid < right.at);
+  }
+  const order = takeoff(plan, { wastage: 0 });
+  assert.equal(order.noggins, noggins.length);
+  near(order.nogginMetres, noggins.reduce((sum, n) => sum + n.length, 0));
+});
+
+test("noggins skip door and window openings and still span the solid bays", () => {
+  const plan = room();
+  const frame = framingMembers(plan);
+  const noggins = wallNoggins(frame);
+  assert.ok(noggins.length > 0);
+  assert.ok(noggins.every((n) => Math.abs(n.y - WALL_HEIGHT / 2) < 1e-9));
+
+  for (const wall of plan.walls) {
+    const length = wallLen(wall);
+    const studs = wallStuds(frame).filter((s) => s.wallId === wall.id).sort((p, q) => p.at - q.at);
+    const holes = plan.openings.filter((o) => o.wallId === wall.id).map((o) => openingAlong(o, length));
+    const onWall = noggins.filter((n) => n.wallId === wall.id);
+    for (const noggin of onWall) {
+      const span = nogginAlong(wall, noggin);
+      for (const hole of holes) {
+        const overlap = Math.min(span.end, hole.b) - Math.max(span.start, hole.a);
+        assert.ok(overlap <= 1e-4, `${wall.id} noggin ${span.start}-${span.end} crosses ${hole.a}-${hole.b}`);
+      }
+      const pair = studs.findIndex((s, i) => i < studs.length - 1 && span.mid > s.at && span.mid < studs[i + 1].at);
+      assert.ok(pair >= 0, `${wall.id} noggin is not between a stud pair`);
+    }
+    for (let i = 0; i < studs.length - 1; i++) {
+      const left = studs[i].at;
+      const right = studs[i + 1].at;
+      const blocked = holes.some((hole) => Math.min(right, hole.b) - Math.max(left, hole.a) > 1e-4);
+      const short = right - left - STUD_THICK <= 0.02;
+      const hit = onWall.some((n) => {
+        const span = nogginAlong(wall, n);
+        return span.mid > left && span.mid < right;
+      });
+      assert.equal(hit, !blocked && !short, `${wall.id} bay ${left}-${right}`);
+    }
+  }
+
+  const south = noggins.filter((n) => n.wallId === "s");
+  const east = noggins.filter((n) => n.wallId === "e");
+  assert.ok(south.every((n) => {
+    const span = nogginAlong(plan.walls[0], n);
+    return span.end <= 1.55 + 1e-4 || span.start >= 2.45 - 1e-4;
+  }));
+  assert.ok(east.every((n) => {
+    const span = nogginAlong(plan.walls[1], n);
+    return span.end <= 0.9 + 1e-4 || span.start >= 2.1 - 1e-4;
+  }));
+  assert.ok(south.length >= 4);
+  assert.ok(east.length >= 2);
+
+  const order = takeoff(plan, { wastage: 0 });
+  assert.equal(order.noggins, noggins.length);
+  near(
+    order.nogginMetres,
+    noggins.reduce((sum, n) => sum + n.length, 0),
+  );
+  const wasted = takeoff(plan, { wastage: 0.1 });
+  assert.equal(wasted.noggins, order.noggins);
+  assert.ok(wasted.nogginsOrder > order.noggins);
+  near(wasted.nogginMetres, order.nogginMetres);
+});
+
+test("a saved schema 7 plan keeps noggins off the file and on the takeoff", () => {
+  const file = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+  const imported = importPlanData(file);
+  const saved = serializePlan(imported);
+  assert.equal(saved.version, 7);
+  assert.equal(saved.noggins, undefined);
+  const plan = normalizePlan(imported);
+  const frame = framingMembers(plan);
+  const order = takeoff(plan, { wastage: 0 });
+  assert.ok(frame.noggins.length > 0);
+  assert.equal(frame.noggins.length, order.noggins);
+  near(
+    frame.noggins.reduce((sum, n) => sum + n.length, 0),
+    order.nogginMetres,
+  );
+  assert.ok(frame.noggins.every((n) => Math.abs(n.y - WALL_HEIGHT / 2) < 1e-9));
 });
 
 test("upper fill framing is omitted when the walls are not filled", () => {

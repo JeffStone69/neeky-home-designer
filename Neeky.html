@@ -1522,7 +1522,7 @@ var __export = (target, all) => {
 };
 
 // js/constants.js
-var APP, APP_VERSION_LABEL, SCHEMA_VERSION, STORAGE_KEY, STORAGE_BACKUP_KEY, DIM_MODES, WALL_THICK, WALL_HEIGHT, DOOR_W, DOOR_H, WIN_W, WIN_H, WIN_SILL, SNAP, SNAP_FINE, MINOR, MAJOR, MIN_ROOM_AREA, STUMP_SPACING, STUMP_SIZE, STUMP_HEIGHT, COLORS;
+var APP, APP_VERSION_LABEL, SCHEMA_VERSION, STORAGE_KEY, STORAGE_BACKUP_KEY, DIM_MODES, WALL_THICK, WALL_HEIGHT, STUD_SPACING, STUD_THICK, STUD_DEPTH, DOOR_W, DOOR_H, WIN_W, WIN_H, WIN_SILL, SNAP, SNAP_FINE, MINOR, MAJOR, MIN_ROOM_AREA, STUMP_SPACING, STUMP_SIZE, STUMP_HEIGHT, COLORS;
 var init_constants = __esm({
   "js/constants.js"() {
     APP = "neeky-home-designer";
@@ -1533,6 +1533,9 @@ var init_constants = __esm({
     DIM_MODES = ["centreline", "inside", "outside"];
     WALL_THICK = 0.2;
     WALL_HEIGHT = 2.7;
+    STUD_SPACING = 0.6;
+    STUD_THICK = 0.045;
+    STUD_DEPTH = 0.09;
     DOOR_W = 0.9;
     DOOR_H = 2.1;
     WIN_W = 1.2;
@@ -5364,89 +5367,26 @@ var init_roof = __esm({
   }
 });
 
-// js/materials.js
-function defaultMaterials() {
-  return { wastage: DEFAULT_WASTAGE };
-}
-function normalizeMaterials(raw) {
-  const d = defaultMaterials();
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return d;
-  return { wastage: normalizeWastage(raw.wastage) };
-}
-function cloneMaterials(raw) {
-  return normalizeMaterials(raw);
-}
-function normalizeWastage(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return DEFAULT_WASTAGE;
-  return Math.min(1, Math.max(0, n));
-}
+// js/framing.js
 function roundMm4(n) {
   return Math.round(n * 1e3) / 1e3;
 }
-function orderCount(count, wastage) {
-  if (!(count > 0)) return 0;
-  return Math.ceil(count * (1 + wastage) - 1e-9);
-}
-function sheetCount(area2, wastage) {
-  if (!(area2 > 0)) return 0;
-  return Math.ceil(area2 * (1 + wastage) / SHEET_AREA - 1e-9);
-}
-function splitToStock(length) {
-  const parts = [];
-  let left = roundMm4(length);
-  if (!(left > 0)) return parts;
-  while (left > MAX_STOCK + 1e-9) {
-    parts.push(MAX_STOCK);
-    left = roundMm4(left - MAX_STOCK);
+function stations(length, spacing) {
+  if (!(length > 1e-6) || !(spacing > 0)) return [];
+  const n = Math.ceil(length / spacing - 1e-9) + 1;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const d = i === n - 1 ? length : Math.min(length, i * spacing);
+    const v = roundMm4(d);
+    if (!out.length || Math.abs(out[out.length - 1] - v) > 1e-4) out.push(v);
   }
-  if (left > 1e-6) parts.push(left);
-  return parts;
-}
-function bestBuy(length, count) {
-  let best = null;
-  for (const stock of STOCK_LENGTHS) {
-    if (stock + 1e-9 < length) continue;
-    const per = Math.floor((stock + 1e-9) / length);
-    if (per < 1) continue;
-    const sticks = Math.ceil(count / per - 1e-9);
-    const metres2 = sticks * stock;
-    const cand = { length, count, stock, per, sticks, metres: metres2 };
-    const better = !best || metres2 < best.metres - 1e-9 || Math.abs(metres2 - best.metres) < 1e-9 && sticks < best.sticks || Math.abs(metres2 - best.metres) < 1e-9 && sticks === best.sticks && stock < best.stock;
-    if (better) best = cand;
-  }
-  return best;
-}
-function interiorFaces(walls) {
-  return closedFaces(walls).filter((face) => face.area > 1e-4);
-}
-function faceCounts(wall, interiors) {
-  const len = wallLen(wall);
-  if (!(len > 1e-6)) return { lining: 0, cladding: 0, length: 0 };
-  const dx = (wall.b[0] - wall.a[0]) / len;
-  const dz = (wall.b[1] - wall.a[1]) / len;
-  const mx = (wall.a[0] + wall.b[0]) / 2;
-  const mz = (wall.a[1] + wall.b[1]) / 2;
-  const nx = -dz;
-  const nz = dx;
-  let lining = 0;
-  let cladding = 0;
-  for (const sign2 of [1, -1]) {
-    const p = [mx + nx * 0.05 * sign2, mz + nz * 0.05 * sign2];
-    const inside = interiors.some((face) => pointInPoly(p, face.points));
-    if (inside) lining += 1;
-    else cladding += 1;
-  }
-  return { lining, cladding, length: len };
+  return out;
 }
 function openingSpan(opening, length) {
   const width = Math.min(Math.max(Number(opening.width) || 0, 0), length);
-  const height = Math.min(Math.max(Number(opening.height) || 0, 0), WALL_HEIGHT);
   if (!(width > 0.01)) return null;
   const centre = length * (Number(opening.t) || 0);
   return {
-    width,
-    height,
     a: Math.max(0, centre - width / 2),
     b: Math.min(length, centre + width / 2),
     door: opening.type === "door"
@@ -5463,283 +5403,10 @@ function platePieces(length, doors) {
   const pieces = [];
   let cursor = 0;
   for (const gap of merged) {
-    if (gap.a - cursor > 1e-4) pieces.push(roundMm4(gap.a - cursor));
+    if (gap.a - cursor > 1e-4) pieces.push({ start: cursor, end: gap.a, length: roundMm4(gap.a - cursor) });
     cursor = gap.b;
   }
-  if (length - cursor > 1e-4) pieces.push(roundMm4(length - cursor));
-  return pieces;
-}
-function memberCuts(kind, length, count, wastage) {
-  const grouped = /* @__PURE__ */ new Map();
-  if (!(count > 0) || !(length > 0)) return [];
-  for (let i = 0; i < count; i++) {
-    for (const part of splitToStock(length)) {
-      const key = part.toFixed(3);
-      grouped.set(key, (grouped.get(key) || 0) + 1);
-    }
-  }
-  const cuts = [];
-  for (const [key, n] of grouped) {
-    const order = orderCount(n, wastage);
-    if (!(order > 0)) continue;
-    const buy = bestBuy(Number(key), order);
-    if (buy) cuts.push({ kind, ...buy });
-  }
-  cuts.sort((a, b) => b.length - a.length);
-  return cuts;
-}
-function roofSection(plan, wastage) {
-  const model = roofModel(plan?.walls, plan?.roof);
-  if (!model) return { section: null, cuts: [] };
-  return {
-    section: {
-      shape: model.shape,
-      pitch: model.pitch,
-      high: model.high,
-      planes: model.planes,
-      catchment: model.catchment,
-      litres: model.litres,
-      rainfall: model.rainfall,
-      runoff: model.runoff,
-      gutters: model.gutters,
-      gutterLength: model.gutterLength,
-      downpipes: model.downpipes,
-      rafterLength: model.rafterLength,
-      rafters: model.rafterCount,
-      raftersOrder: orderCount(model.rafterCount, wastage),
-      battenLength: model.battenLength,
-      battens: model.battenCount,
-      battensOrder: orderCount(model.battenCount, wastage),
-      sheetLength: model.sheetLength,
-      sheets: model.sheetCount,
-      sheetsOrder: orderCount(model.sheetCount, wastage),
-      ridgeLength: model.ridgeLength,
-      flashingLength: model.flashingLength,
-      fillWalls: model.fillWalls,
-      fillWallArea: model.fillWallArea
-    },
-    cuts: [
-      ...memberCuts("rafter", model.rafterLength, model.rafterCount, wastage),
-      ...memberCuts("batten", model.battenLength, model.battenCount, wastage)
-    ]
-  };
-}
-function footingSchedule(plan) {
-  const foundation = plan?.site?.foundation;
-  if (foundation === "slab") return { foundation, count: 0, metres: 0, lines: [] };
-  const groups = /* @__PURE__ */ new Map();
-  let metres2 = 0;
-  let count = 0;
-  for (const stump of plan?.stumps || []) {
-    const raw = Number(stump?.height);
-    if (!(raw > 0)) continue;
-    const height = Math.round(raw * 100) / 100;
-    groups.set(height, (groups.get(height) || 0) + 1);
-    metres2 += height;
-    count += 1;
-  }
-  if (!count) return null;
-  const lines = [...groups.entries()].map(([height, n]) => ({ height, count: n })).sort((a, b) => a.height - b.height);
-  return { foundation: foundation || "stumps", count, metres: metres2, lines };
-}
-function footingName(foundation) {
-  if (foundation === "piers") return "Piers";
-  if (foundation === "skids") return "Skids";
-  if (foundation === "slab") return "Slab";
-  return "Stumps";
-}
-function wastageOf(plan, opts) {
-  if (opts && opts.wastage != null) return normalizeWastage(opts.wastage);
-  if (plan?.materials && plan.materials.wastage != null) return normalizeWastage(plan.materials.wastage);
-  return DEFAULT_WASTAGE;
-}
-function takeoff(plan, opts = {}) {
-  const walls = plan?.walls || [];
-  const openings = plan?.openings || [];
-  const wastage = wastageOf(plan, opts);
-  const interiors = walls.length ? interiorFaces(walls) : [];
-  let studs = 0;
-  let liningArea = 0;
-  let claddingArea = 0;
-  let plateMetres = 0;
-  const plateLengths = [];
-  for (const wall of walls) {
-    const faces = faceCounts(wall, interiors);
-    if (!(faces.length > 1e-6)) continue;
-    const spans = [];
-    for (const opening of openings) {
-      if (!opening || opening.wallId !== wall.id) continue;
-      const span = openingSpan(opening, faces.length);
-      if (span) spans.push(span);
-    }
-    const bays = Math.ceil(faces.length / STUD_SPACING - 1e-9);
-    studs += bays + 1 + spans.length * 2;
-    let hole = 0;
-    for (const span of spans) hole += span.width * span.height;
-    const faceArea = Math.max(0, faces.length * WALL_HEIGHT - hole);
-    liningArea += faces.lining * faceArea;
-    claddingArea += faces.cladding * faceArea;
-    const doors = spans.filter((span) => span.door);
-    const bottom = platePieces(faces.length, doors);
-    const top = platePieces(faces.length, []);
-    for (const piece2 of [...top, ...bottom]) {
-      plateMetres += piece2;
-      plateLengths.push(piece2);
-    }
-  }
-  const cuts = [];
-  const studsOrder = orderCount(studs, wastage);
-  if (studsOrder > 0) {
-    const buy = bestBuy(WALL_HEIGHT, studsOrder);
-    if (buy) cuts.push({ kind: "stud", ...buy });
-  }
-  const grouped = /* @__PURE__ */ new Map();
-  for (const piece2 of plateLengths) {
-    for (const part of splitToStock(piece2)) {
-      const key = part.toFixed(3);
-      grouped.set(key, (grouped.get(key) || 0) + 1);
-    }
-  }
-  const plateCuts = [];
-  for (const [key, count] of grouped) {
-    const order = orderCount(count, wastage);
-    if (!(order > 0)) continue;
-    const buy = bestBuy(Number(key), order);
-    if (buy) plateCuts.push({ kind: "plate", ...buy });
-  }
-  plateCuts.sort((a, b) => b.length - a.length);
-  cuts.push(...plateCuts);
-  const floorArea = walls.length ? grossFloorArea(walls) : 0;
-  const roofed = roofSection(plan, wastage);
-  const fill2 = roofed.section?.fillWallArea || 0;
-  liningArea += fill2;
-  claddingArea += fill2;
-  cuts.push(...roofed.cuts);
-  return {
-    wastage,
-    studSpacing: STUD_SPACING,
-    studLength: WALL_HEIGHT,
-    sheet: { w: SHEET_W, h: SHEET_H },
-    studs,
-    studsOrder,
-    plateMetres,
-    liningArea,
-    liningSheets: sheetCount(liningArea, wastage),
-    claddingArea,
-    claddingOrder: claddingArea * (1 + wastage),
-    floorArea,
-    floorSheets: sheetCount(floorArea, wastage),
-    cuts,
-    roof: roofed.section,
-    electrical: electricalOrderLines(plan),
-    plumbing: plumbingOrderLines(plan),
-    footings: footingSchedule(plan),
-    basement: basementQuantities(plan)
-  };
-}
-function footingSheetLines(footings) {
-  if (!footings) return [];
-  if (footings.foundation === "slab") return ["Slab"];
-  const name = footingName(footings.foundation);
-  return [
-    `${name} ${footings.count}`,
-    ...footings.lines.map((line) => `${line.count} x ${formatNum(line.height)} m ${name.toLowerCase()}`),
-    `${name} height ${formatNum(footings.metres)} m`
-  ];
-}
-function cutLabel(cut) {
-  const names = { stud: "stud", plate: "plate", rafter: "rafter", batten: "batten" };
-  const name = names[cut.kind] || cut.kind;
-  return `${cut.count} x ${formatNum(cut.length)} m ${name} from ${cut.sticks} x ${formatNum(cut.stock)} m`;
-}
-function materialsSheetLines(plan) {
-  const walls = plan?.walls || [];
-  const basementLines = basementOrderLines(basementQuantities(plan));
-  if (!walls.some((wall) => wallLen(wall) > 1e-6)) return basementLines;
-  const r = takeoff(plan);
-  const pct = r.wastage * 100;
-  const lines = [
-    "Materials",
-    `Wastage ${formatNum(pct, pct % 1 ? 1 : 0)}%`,
-    `Studs ${r.studsOrder} x ${formatNum(r.studLength)} m`,
-    `Lining ${r.liningSheets} sheets`,
-    `Cladding ${formatNum(r.claddingOrder)} m2`,
-    `Floor ${formatNum(r.floorArea)} m2`,
-    `Floor sheets ${r.floorSheets}`,
-    ...footingSheetLines(r.footings),
-    "Cut list",
-    ...r.cuts.map(cutLabel),
-    ...roofOrderLines(r.roof),
-    ...basementOrderLines(r.basement)
-  ];
-  lines.push(...wrapWords(MATERIALS_NOTE, 40));
-  lines.push(...wrapWords(MATERIALS_LIMIT, 40));
-  lines.push(...electricalOrderLines(plan));
-  lines.push(...plumbingOrderLines(plan));
-  return lines;
-}
-var STUD_SPACING, SHEET_W, SHEET_H, STOCK_LENGTHS, DEFAULT_WASTAGE, MATERIALS_NOTE, MATERIALS_LIMIT, SHEET_AREA, MAX_STOCK;
-var init_materials = __esm({
-  "js/materials.js"() {
-    init_basement();
-    init_constants();
-    init_electrical();
-    init_plumbing();
-    init_geom();
-    init_power();
-    init_roof();
-    STUD_SPACING = 0.6;
-    SHEET_W = 1.2;
-    SHEET_H = 2.4;
-    STOCK_LENGTHS = [2.4, 3, 3.6, 4.2, 4.8, 5.4, 6];
-    DEFAULT_WASTAGE = 0.1;
-    MATERIALS_NOTE = POWER_NOTE;
-    MATERIALS_LIMIT = "Studs are the full wall height. No lintels, noggings, or deck.";
-    SHEET_AREA = SHEET_W * SHEET_H;
-    MAX_STOCK = STOCK_LENGTHS[STOCK_LENGTHS.length - 1];
-  }
-});
-
-// js/framing.js
-function roundMm5(n) {
-  return Math.round(n * 1e3) / 1e3;
-}
-function stations(length, spacing) {
-  if (!(length > 1e-6) || !(spacing > 0)) return [];
-  const n = Math.ceil(length / spacing - 1e-9) + 1;
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const d = i === n - 1 ? length : Math.min(length, i * spacing);
-    const v = roundMm5(d);
-    if (!out.length || Math.abs(out[out.length - 1] - v) > 1e-4) out.push(v);
-  }
-  return out;
-}
-function openingSpan2(opening, length) {
-  const width = Math.min(Math.max(Number(opening.width) || 0, 0), length);
-  if (!(width > 0.01)) return null;
-  const centre = length * (Number(opening.t) || 0);
-  return {
-    a: Math.max(0, centre - width / 2),
-    b: Math.min(length, centre + width / 2),
-    door: opening.type === "door"
-  };
-}
-function platePieces2(length, doors) {
-  const gaps = doors.map((d) => ({ a: d.a, b: d.b })).filter((d) => d.b - d.a > 1e-6).sort((p, q) => p.a - q.a);
-  const merged = [];
-  for (const gap of gaps) {
-    const last = merged[merged.length - 1];
-    if (!last || gap.a > last.b + 1e-6) merged.push({ ...gap });
-    else last.b = Math.max(last.b, gap.b);
-  }
-  const pieces = [];
-  let cursor = 0;
-  for (const gap of merged) {
-    if (gap.a - cursor > 1e-4) pieces.push({ start: cursor, end: gap.a, length: roundMm5(gap.a - cursor) });
-    cursor = gap.b;
-  }
-  if (length - cursor > 1e-4) pieces.push({ start: cursor, end: length, length: roundMm5(length - cursor) });
+  if (length - cursor > 1e-4) pieces.push({ start: cursor, end: length, length: roundMm4(length - cursor) });
   return pieces;
 }
 function along(wall, dist2, length) {
@@ -5748,12 +5415,12 @@ function along(wall, dist2, length) {
 }
 function jackStation(edge, span, length, grid) {
   const hit = grid.some((d2) => Math.abs(d2 - edge) < 0.02);
-  if (!hit) return roundMm5(edge);
+  if (!hit) return roundMm4(edge);
   const centre = (span.a + span.b) / 2;
   const outside = edge <= centre ? -1 : 1;
   let d = edge + outside * JACK_NUDGE;
   if (d < 0.02 || d > length - 0.02) d = edge - outside * JACK_NUDGE;
-  return roundMm5(Math.min(length, Math.max(0, d)));
+  return roundMm4(Math.min(length, Math.max(0, d)));
 }
 function bearerRuns(stumps) {
   const rows = /* @__PURE__ */ new Map();
@@ -5864,7 +5531,7 @@ function pushTopPlate(plates, a, b, y0, y1, role) {
     role,
     a: [a[0], a[1]],
     b: [b[0], b[1]],
-    length: roundMm5(length),
+    length: roundMm4(length),
     rot: Math.atan2(dz, dx),
     y0,
     y1
@@ -5927,6 +5594,30 @@ function appendFillFraming(model, studs, plates) {
   if (model.shape === "gable") gableFill(model, studs, plates);
   else skillionFill(model, studs, plates);
 }
+function bayOpen(a, b, spans) {
+  return spans.some((span) => Math.min(b, span.b) - Math.max(a, span.a) > 1e-4);
+}
+function nogginsOnWall(wall, wallStuds, spans, length, rot) {
+  const ordered = [...wallStuds].sort((p, q) => p.at - q.at);
+  const noggins = [];
+  const y = WALL_HEIGHT / 2;
+  for (let i = 0; i < ordered.length - 1; i++) {
+    const left = ordered[i].at;
+    const right = ordered[i + 1].at;
+    if (bayOpen(left, right, spans)) continue;
+    const gap = right - left - STUD_THICK;
+    if (!(gap > 0.02)) continue;
+    noggins.push({
+      wallId: wall.id,
+      a: along(wall, left + STUD_THICK / 2, length),
+      b: along(wall, right - STUD_THICK / 2, length),
+      length: roundMm4(gap),
+      rot,
+      y
+    });
+  }
+  return noggins;
+}
 function studAt(wall, dist2, length, rot, nx, nz, jack) {
   const p = along(wall, dist2, length);
   const half = WALL_THICK / 2;
@@ -5947,6 +5638,7 @@ function framingMembers(plan) {
   const openings = plan?.openings || [];
   const studs = [];
   const plates = [];
+  const noggins = [];
   for (const wall of walls) {
     const length = wallLen(wall);
     if (!(length > 1e-6)) continue;
@@ -5958,20 +5650,23 @@ function framingMembers(plan) {
     const spans = [];
     for (const opening of openings) {
       if (!opening || opening.wallId !== wall.id) continue;
-      const span = openingSpan2(opening, length);
+      const span = openingSpan(opening, length);
       if (span) spans.push(span);
     }
     const grid = stations(length, STUD_SPACING);
-    for (const dist2 of grid) studs.push(studAt(wall, dist2, length, rot, nx, nz, false));
+    const wallStuds = [];
+    for (const dist2 of grid) wallStuds.push(studAt(wall, dist2, length, rot, nx, nz, false));
     for (const span of spans) {
       for (const edge of [span.a, span.b]) {
         const dist2 = jackStation(edge, span, length, grid);
-        studs.push(studAt(wall, dist2, length, rot, nx, nz, true));
+        wallStuds.push(studAt(wall, dist2, length, rot, nx, nz, true));
       }
     }
+    studs.push(...wallStuds);
+    noggins.push(...nogginsOnWall(wall, wallStuds, spans, length, rot));
     const doors = spans.filter((span) => span.door);
     for (const role of ["top", "bottom"]) {
-      const pieces = platePieces2(length, role === "bottom" ? doors : []);
+      const pieces = platePieces(length, role === "bottom" ? doors : []);
       for (const piece2 of pieces) {
         plates.push({
           wallId: wall.id,
@@ -6003,6 +5698,7 @@ function framingMembers(plan) {
   return {
     studs,
     plates,
+    noggins,
     rafters: rafterLines(model),
     bearers: bearerRuns(plan?.stumps),
     stumps
@@ -6012,7 +5708,6 @@ var JACK_NUDGE;
 var init_framing = __esm({
   "js/framing.js"() {
     init_constants();
-    init_materials();
     init_roof();
     init_geom();
     JACK_NUDGE = 0.045;
@@ -37940,14 +37635,14 @@ function buildHouse(plan, selectedRoomId = null) {
     if (plate.y0 != null || plate.y1 != null) {
       const y0 = plate.y0 ?? WALL_HEIGHT;
       const y1 = plate.y1 ?? y0;
-      addStick(plate.a[0], y0, plate.a[1], plate.b[0], y1, plate.b[1], 0.045, 0.09, timber, "plate", 0.02, 0.0225);
+      addStick(plate.a[0], y0, plate.a[1], plate.b[0], y1, plate.b[1], STUD_THICK, STUD_DEPTH, timber, "plate", 0.02, 0.0225);
       return;
     }
     const dx = plate.b[0] - plate.a[0];
     const dz = plate.b[1] - plate.a[1];
     const len = Math.hypot(dx, dz);
     if (len < 0.02) return;
-    const mesh = new Mesh(new BoxGeometry(len, 0.045, 0.09), timber);
+    const mesh = new Mesh(new BoxGeometry(len, STUD_THICK, STUD_DEPTH), timber);
     mesh.name = "plate";
     const y = plate.role === "top" ? WALL_HEIGHT - 0.022 : 0.022;
     mesh.position.set((plate.a[0] + plate.b[0]) / 2, y, (plate.a[1] + plate.b[1]) / 2);
@@ -37958,10 +37653,22 @@ function buildHouse(plan, selectedRoomId = null) {
   function addStud(stud) {
     const height = stud.height || WALL_HEIGHT;
     const y0 = stud.y0 ?? 0;
-    const mesh = new Mesh(new BoxGeometry(0.045, height, 0.09), studMat);
+    const mesh = new Mesh(new BoxGeometry(STUD_THICK, height, STUD_DEPTH), studMat);
     mesh.name = "stud";
     mesh.position.set(stud.x, y0 + height / 2, stud.z);
     mesh.rotation.y = -stud.rot;
+    mesh.castShadow = true;
+    house.add(mesh);
+  }
+  function addNoggin(noggin) {
+    const dx = noggin.b[0] - noggin.a[0];
+    const dz = noggin.b[1] - noggin.a[1];
+    const len = Math.hypot(dx, dz);
+    if (len < 0.02) return;
+    const mesh = new Mesh(new BoxGeometry(len, STUD_THICK, STUD_DEPTH), studMat);
+    mesh.name = "noggin";
+    mesh.position.set((noggin.a[0] + noggin.b[0]) / 2, noggin.y, (noggin.a[1] + noggin.b[1]) / 2);
+    mesh.rotation.y = -noggin.rot;
     mesh.castShadow = true;
     house.add(mesh);
   }
@@ -37972,6 +37679,7 @@ function buildHouse(plan, selectedRoomId = null) {
     const frame = framingMembers(framePlan);
     for (const plate of frame.plates) addPlate(plate);
     for (const stud of frame.studs) addStud(stud);
+    for (const noggin of frame.noggins || []) addNoggin(noggin);
     for (const rafter of frame.rafters) addRafter(rafter);
   }
   function addArray(eq, drop2, selected) {
@@ -40911,14 +40619,370 @@ init_geom();
 init_constants();
 init_electrical();
 init_plumbing();
-init_materials();
+
+// js/materials.js
+init_basement();
+init_constants();
+init_framing();
+init_electrical();
+init_plumbing();
+init_geom();
+init_power();
+init_roof();
+var SHEET_W = 1.2;
+var SHEET_H = 2.4;
+var STOCK_LENGTHS = [2.4, 3, 3.6, 4.2, 4.8, 5.4, 6];
+var DEFAULT_WASTAGE = 0.1;
+var MATERIALS_NOTE = POWER_NOTE;
+var MATERIALS_LIMIT = "Studs are the full wall height. No lintels, or deck framing.";
+var SHEET_AREA = SHEET_W * SHEET_H;
+var MAX_STOCK = STOCK_LENGTHS[STOCK_LENGTHS.length - 1];
+function defaultMaterials() {
+  return { wastage: DEFAULT_WASTAGE };
+}
+function normalizeMaterials(raw) {
+  const d = defaultMaterials();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return d;
+  return { wastage: normalizeWastage(raw.wastage) };
+}
+function cloneMaterials(raw) {
+  return normalizeMaterials(raw);
+}
+function normalizeWastage(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return DEFAULT_WASTAGE;
+  return Math.min(1, Math.max(0, n));
+}
+function roundMm5(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function orderCount(count, wastage) {
+  if (!(count > 0)) return 0;
+  return Math.ceil(count * (1 + wastage) - 1e-9);
+}
+function sheetCount(area2, wastage) {
+  if (!(area2 > 0)) return 0;
+  return Math.ceil(area2 * (1 + wastage) / SHEET_AREA - 1e-9);
+}
+function splitToStock(length) {
+  const parts = [];
+  let left = roundMm5(length);
+  if (!(left > 0)) return parts;
+  while (left > MAX_STOCK + 1e-9) {
+    parts.push(MAX_STOCK);
+    left = roundMm5(left - MAX_STOCK);
+  }
+  if (left > 1e-6) parts.push(left);
+  return parts;
+}
+function bestBuy(length, count) {
+  let best = null;
+  for (const stock of STOCK_LENGTHS) {
+    if (stock + 1e-9 < length) continue;
+    const per = Math.floor((stock + 1e-9) / length);
+    if (per < 1) continue;
+    const sticks = Math.ceil(count / per - 1e-9);
+    const metres2 = sticks * stock;
+    const cand = { length, count, stock, per, sticks, metres: metres2 };
+    const better = !best || metres2 < best.metres - 1e-9 || Math.abs(metres2 - best.metres) < 1e-9 && sticks < best.sticks || Math.abs(metres2 - best.metres) < 1e-9 && sticks === best.sticks && stock < best.stock;
+    if (better) best = cand;
+  }
+  return best;
+}
+function interiorFaces(walls) {
+  return closedFaces(walls).filter((face) => face.area > 1e-4);
+}
+function faceCounts(wall, interiors) {
+  const len = wallLen(wall);
+  if (!(len > 1e-6)) return { lining: 0, cladding: 0, length: 0 };
+  const dx = (wall.b[0] - wall.a[0]) / len;
+  const dz = (wall.b[1] - wall.a[1]) / len;
+  const mx = (wall.a[0] + wall.b[0]) / 2;
+  const mz = (wall.a[1] + wall.b[1]) / 2;
+  const nx = -dz;
+  const nz = dx;
+  let lining = 0;
+  let cladding = 0;
+  for (const sign2 of [1, -1]) {
+    const p = [mx + nx * 0.05 * sign2, mz + nz * 0.05 * sign2];
+    const inside = interiors.some((face) => pointInPoly(p, face.points));
+    if (inside) lining += 1;
+    else cladding += 1;
+  }
+  return { lining, cladding, length: len };
+}
+function openingSpan2(opening, length) {
+  const width = Math.min(Math.max(Number(opening.width) || 0, 0), length);
+  const height = Math.min(Math.max(Number(opening.height) || 0, 0), WALL_HEIGHT);
+  if (!(width > 0.01)) return null;
+  const centre = length * (Number(opening.t) || 0);
+  return {
+    width,
+    height,
+    a: Math.max(0, centre - width / 2),
+    b: Math.min(length, centre + width / 2),
+    door: opening.type === "door"
+  };
+}
+function platePieces2(length, doors) {
+  const gaps = doors.map((d) => ({ a: d.a, b: d.b })).filter((d) => d.b - d.a > 1e-6).sort((p, q) => p.a - q.a);
+  const merged = [];
+  for (const gap of gaps) {
+    const last = merged[merged.length - 1];
+    if (!last || gap.a > last.b + 1e-6) merged.push({ ...gap });
+    else last.b = Math.max(last.b, gap.b);
+  }
+  const pieces = [];
+  let cursor = 0;
+  for (const gap of merged) {
+    if (gap.a - cursor > 1e-4) pieces.push(roundMm5(gap.a - cursor));
+    cursor = gap.b;
+  }
+  if (length - cursor > 1e-4) pieces.push(roundMm5(length - cursor));
+  return pieces;
+}
+function memberCuts(kind, length, count, wastage) {
+  const grouped = /* @__PURE__ */ new Map();
+  if (!(count > 0) || !(length > 0)) return [];
+  for (let i = 0; i < count; i++) {
+    for (const part of splitToStock(length)) {
+      const key = part.toFixed(3);
+      grouped.set(key, (grouped.get(key) || 0) + 1);
+    }
+  }
+  const cuts = [];
+  for (const [key, n] of grouped) {
+    const order = orderCount(n, wastage);
+    if (!(order > 0)) continue;
+    const buy = bestBuy(Number(key), order);
+    if (buy) cuts.push({ kind, ...buy });
+  }
+  cuts.sort((a, b) => b.length - a.length);
+  return cuts;
+}
+function roofSection(plan, wastage) {
+  const model = roofModel(plan?.walls, plan?.roof);
+  if (!model) return { section: null, cuts: [] };
+  return {
+    section: {
+      shape: model.shape,
+      pitch: model.pitch,
+      high: model.high,
+      planes: model.planes,
+      catchment: model.catchment,
+      litres: model.litres,
+      rainfall: model.rainfall,
+      runoff: model.runoff,
+      gutters: model.gutters,
+      gutterLength: model.gutterLength,
+      downpipes: model.downpipes,
+      rafterLength: model.rafterLength,
+      rafters: model.rafterCount,
+      raftersOrder: orderCount(model.rafterCount, wastage),
+      battenLength: model.battenLength,
+      battens: model.battenCount,
+      battensOrder: orderCount(model.battenCount, wastage),
+      sheetLength: model.sheetLength,
+      sheets: model.sheetCount,
+      sheetsOrder: orderCount(model.sheetCount, wastage),
+      ridgeLength: model.ridgeLength,
+      flashingLength: model.flashingLength,
+      fillWalls: model.fillWalls,
+      fillWallArea: model.fillWallArea
+    },
+    cuts: [
+      ...memberCuts("rafter", model.rafterLength, model.rafterCount, wastage),
+      ...memberCuts("batten", model.battenLength, model.battenCount, wastage)
+    ]
+  };
+}
+function footingSchedule(plan) {
+  const foundation = plan?.site?.foundation;
+  if (foundation === "slab") return { foundation, count: 0, metres: 0, lines: [] };
+  const groups = /* @__PURE__ */ new Map();
+  let metres2 = 0;
+  let count = 0;
+  for (const stump of plan?.stumps || []) {
+    const raw = Number(stump?.height);
+    if (!(raw > 0)) continue;
+    const height = Math.round(raw * 100) / 100;
+    groups.set(height, (groups.get(height) || 0) + 1);
+    metres2 += height;
+    count += 1;
+  }
+  if (!count) return null;
+  const lines = [...groups.entries()].map(([height, n]) => ({ height, count: n })).sort((a, b) => a.height - b.height);
+  return { foundation: foundation || "stumps", count, metres: metres2, lines };
+}
+function footingName(foundation) {
+  if (foundation === "piers") return "Piers";
+  if (foundation === "skids") return "Skids";
+  if (foundation === "slab") return "Slab";
+  return "Stumps";
+}
+function wastageOf(plan, opts) {
+  if (opts && opts.wastage != null) return normalizeWastage(opts.wastage);
+  if (plan?.materials && plan.materials.wastage != null) return normalizeWastage(plan.materials.wastage);
+  return DEFAULT_WASTAGE;
+}
+function takeoff(plan, opts = {}) {
+  const walls = plan?.walls || [];
+  const openings = plan?.openings || [];
+  const wastage = wastageOf(plan, opts);
+  const interiors = walls.length ? interiorFaces(walls) : [];
+  let studs = 0;
+  let liningArea = 0;
+  let claddingArea = 0;
+  let plateMetres = 0;
+  const plateLengths = [];
+  const noggins = framingMembers(plan).noggins || [];
+  const nogginLengths = noggins.map((noggin) => noggin.length);
+  const nogginCount = noggins.length;
+  const nogginMetres = nogginLengths.reduce((sum, length) => sum + length, 0);
+  for (const wall of walls) {
+    const faces = faceCounts(wall, interiors);
+    if (!(faces.length > 1e-6)) continue;
+    const spans = [];
+    for (const opening of openings) {
+      if (!opening || opening.wallId !== wall.id) continue;
+      const span = openingSpan2(opening, faces.length);
+      if (span) spans.push(span);
+    }
+    const bays = Math.ceil(faces.length / STUD_SPACING - 1e-9);
+    studs += bays + 1 + spans.length * 2;
+    let hole = 0;
+    for (const span of spans) hole += span.width * span.height;
+    const faceArea = Math.max(0, faces.length * WALL_HEIGHT - hole);
+    liningArea += faces.lining * faceArea;
+    claddingArea += faces.cladding * faceArea;
+    const doors = spans.filter((span) => span.door);
+    const bottom = platePieces2(faces.length, doors);
+    const top = platePieces2(faces.length, []);
+    for (const piece2 of [...top, ...bottom]) {
+      plateMetres += piece2;
+      plateLengths.push(piece2);
+    }
+  }
+  const cuts = [];
+  const studsOrder = orderCount(studs, wastage);
+  if (studsOrder > 0) {
+    const buy = bestBuy(WALL_HEIGHT, studsOrder);
+    if (buy) cuts.push({ kind: "stud", ...buy });
+  }
+  const grouped = /* @__PURE__ */ new Map();
+  for (const piece2 of plateLengths) {
+    for (const part of splitToStock(piece2)) {
+      const key = part.toFixed(3);
+      grouped.set(key, (grouped.get(key) || 0) + 1);
+    }
+  }
+  const plateCuts = [];
+  for (const [key, count] of grouped) {
+    const order = orderCount(count, wastage);
+    if (!(order > 0)) continue;
+    const buy = bestBuy(Number(key), order);
+    if (buy) plateCuts.push({ kind: "plate", ...buy });
+  }
+  plateCuts.sort((a, b) => b.length - a.length);
+  cuts.push(...plateCuts);
+  const nogginGrouped = /* @__PURE__ */ new Map();
+  for (const piece2 of nogginLengths) {
+    for (const part of splitToStock(piece2)) {
+      const key = part.toFixed(3);
+      nogginGrouped.set(key, (nogginGrouped.get(key) || 0) + 1);
+    }
+  }
+  const nogginCuts = [];
+  for (const [key, count] of nogginGrouped) {
+    const order = orderCount(count, wastage);
+    if (!(order > 0)) continue;
+    const buy = bestBuy(Number(key), order);
+    if (buy) nogginCuts.push({ kind: "noggin", ...buy });
+  }
+  nogginCuts.sort((a, b) => b.length - a.length);
+  cuts.push(...nogginCuts);
+  const nogginsOrder = orderCount(nogginCount, wastage);
+  const floorArea = walls.length ? grossFloorArea(walls) : 0;
+  const roofed = roofSection(plan, wastage);
+  const fill2 = roofed.section?.fillWallArea || 0;
+  liningArea += fill2;
+  claddingArea += fill2;
+  cuts.push(...roofed.cuts);
+  return {
+    wastage,
+    studSpacing: STUD_SPACING,
+    studLength: WALL_HEIGHT,
+    sheet: { w: SHEET_W, h: SHEET_H },
+    studs,
+    studsOrder,
+    plateMetres,
+    noggins: nogginCount,
+    nogginsOrder,
+    nogginMetres,
+    liningArea,
+    liningSheets: sheetCount(liningArea, wastage),
+    claddingArea,
+    claddingOrder: claddingArea * (1 + wastage),
+    floorArea,
+    floorSheets: sheetCount(floorArea, wastage),
+    cuts,
+    roof: roofed.section,
+    electrical: electricalOrderLines(plan),
+    plumbing: plumbingOrderLines(plan),
+    footings: footingSchedule(plan),
+    basement: basementQuantities(plan)
+  };
+}
+function footingSheetLines(footings) {
+  if (!footings) return [];
+  if (footings.foundation === "slab") return ["Slab"];
+  const name = footingName(footings.foundation);
+  return [
+    `${name} ${footings.count}`,
+    ...footings.lines.map((line) => `${line.count} x ${formatNum(line.height)} m ${name.toLowerCase()}`),
+    `${name} height ${formatNum(footings.metres)} m`
+  ];
+}
+function cutLabel(cut) {
+  const names = { stud: "stud", plate: "plate", noggin: "noggin", rafter: "rafter", batten: "batten" };
+  const name = names[cut.kind] || cut.kind;
+  return `${cut.count} x ${formatNum(cut.length)} m ${name} from ${cut.sticks} x ${formatNum(cut.stock)} m`;
+}
+function materialsSheetLines(plan) {
+  const walls = plan?.walls || [];
+  const basementLines = basementOrderLines(basementQuantities(plan));
+  if (!walls.some((wall) => wallLen(wall) > 1e-6)) return basementLines;
+  const r = takeoff(plan);
+  const pct = r.wastage * 100;
+  const lines = [
+    "Materials",
+    `Wastage ${formatNum(pct, pct % 1 ? 1 : 0)}%`,
+    `Studs ${r.studsOrder} x ${formatNum(r.studLength)} m`,
+    `Noggins ${r.nogginsOrder} · ${formatNum(r.nogginMetres)} m`,
+    `Lining ${r.liningSheets} sheets`,
+    `Cladding ${formatNum(r.claddingOrder)} m2`,
+    `Floor ${formatNum(r.floorArea)} m2`,
+    `Floor sheets ${r.floorSheets}`,
+    ...footingSheetLines(r.footings),
+    "Cut list",
+    ...r.cuts.map(cutLabel),
+    ...roofOrderLines(r.roof),
+    ...basementOrderLines(r.basement)
+  ];
+  lines.push(...wrapWords(MATERIALS_NOTE, 40));
+  lines.push(...wrapWords(MATERIALS_LIMIT, 40));
+  lines.push(...electricalOrderLines(plan));
+  lines.push(...plumbingOrderLines(plan));
+  return lines;
+}
+
+// js/export-materials.js
 init_site();
 
 // js/warnings.js
 init_constants();
 init_framing();
 init_geom();
-init_materials();
 init_power();
 init_roof();
 var STOCK_MAX = Math.max(...STOCK_LENGTHS);
@@ -41014,7 +41078,7 @@ var CSV_COLUMNS = [
   "net",
   "wastage"
 ];
-var CUT_NAME = { stud: "Stud", plate: "Plate", rafter: "Rafter", batten: "Batten" };
+var CUT_NAME = { stud: "Stud", plate: "Plate", noggin: "Noggin", rafter: "Rafter", batten: "Batten" };
 var FOOT = {
   stumps: { code: "stump", one: "Stump" },
   piers: { code: "pier", one: "Pier" },
@@ -41156,6 +41220,11 @@ function materialsBill(plan) {
       wastage: true
     }),
     item("framing", "plate", "Plate", metres(result.plateMetres), "m"),
+    item("framing", "noggin", "Noggin", whole(result.nogginsOrder), "each", {
+      net: whole(result.noggins),
+      wastage: true
+    }),
+    item("framing", "noggin-length", "Noggin length", metres(result.nogginMetres), "m"),
     item("lining", "lining", "Wall lining", metres(result.liningArea), "m2"),
     item("lining", "lining-sheet", "Lining sheet", whole(result.liningSheets), "sheet", { wastage: true }),
     item("cladding", "cladding", "External cladding", metres(result.claddingOrder), "m2", {
@@ -43185,7 +43254,6 @@ init_elements();
 init_geom();
 init_electrical();
 init_plumbing();
-init_materials();
 init_power();
 init_roof();
 init_sun();
@@ -43761,7 +43829,6 @@ function toDxf(state) {
 init_constants();
 init_furniture();
 init_geom();
-init_materials();
 init_power();
 init_electrical();
 init_plumbing();
@@ -45522,7 +45589,6 @@ init_electrical();
 init_plumbing();
 init_furniture();
 init_geom();
-init_materials();
 init_power();
 init_roof();
 init_site();
@@ -47000,6 +47066,7 @@ function materialsResultHtml(result, warnings) {
   const cutBlock = cuts ? `<p>Cut list</p>${cuts}` : "";
   return `${warningsBlock(warnings)}<strong>Studs ${result.studsOrder} × ${formatNum(result.studLength)} m</strong>
     <p>Plates ${formatNum(result.plateMetres)} m</p>
+    <p>Noggins ${result.nogginsOrder} · ${formatNum(result.nogginMetres)} m</p>
     <p>Lining ${formatNum(result.liningArea)} m² · ${result.liningSheets} sheets</p>
     <p>Cladding ${formatNum(result.claddingOrder)} m²</p>
     <p>Floor ${formatNum(result.floorArea)} m² · ${result.floorSheets} sheets</p>
@@ -47453,7 +47520,6 @@ function roomAreaText(room2) {
 }
 
 // js/app.js
-init_materials();
 init_power();
 init_roof();
 init_site();
@@ -47464,7 +47530,6 @@ init_constants();
 init_electrical();
 init_plumbing();
 init_furniture();
-init_materials();
 init_power();
 init_roof();
 init_basement();

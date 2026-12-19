@@ -5,7 +5,9 @@
 // at each end, plus two jack studs for every door or window. Studs that fall
 // inside an opening are still counted: the plan has no stud layout to omit
 // them. Stud length is the wall height. Plate thickness is not on the plan,
-// so it is not deducted.
+// so it is not deducted. One noggin of the same section sits at mid-height
+// between each pair of those studs. A bay that meets a door or a window is
+// left open. Noggin length is the clear gap between the stud faces.
 //
 // Each wall has one top plate and one bottom plate. A door cuts the bottom
 // plate; a window does not. Pieces longer than the longest stock are joined.
@@ -29,21 +31,22 @@
 // with no wastage. A slab is noted and has no posts.
 
 import { basementOrderLines, basementQuantities } from "./basement.js";
-import { WALL_HEIGHT } from "./constants.js";
+import { STUD_SPACING, WALL_HEIGHT } from "./constants.js";
+import { framingMembers } from "./framing.js";
 import { electricalOrderLines } from "./electrical.js";
 import { plumbingOrderLines } from "./plumbing.js";
 import { closedFaces, grossFloorArea, pointInPoly, wallLen } from "./geom.js";
 import { POWER_NOTE, formatNum, wrapWords } from "./power.js";
 import { roofModel, roofOrderLines } from "./roof.js";
 
-export const STUD_SPACING = 0.6;
+export { STUD_SPACING };
 export const SHEET_W = 1.2;
 export const SHEET_H = 2.4;
 export const STOCK_LENGTHS = [2.4, 3.0, 3.6, 4.2, 4.8, 5.4, 6.0];
 export const DEFAULT_WASTAGE = 0.1;
 export const MATERIALS_NOTE = POWER_NOTE;
 export const MATERIALS_LIMIT =
-  "Studs are the full wall height. No lintels, noggings, or deck.";
+  "Studs are the full wall height. No lintels, or deck framing.";
 
 const SHEET_AREA = SHEET_W * SHEET_H;
 const MAX_STOCK = STOCK_LENGTHS[STOCK_LENGTHS.length - 1];
@@ -273,6 +276,10 @@ export function takeoff(plan, opts = {}) {
   let claddingArea = 0;
   let plateMetres = 0;
   const plateLengths = [];
+  const noggins = framingMembers(plan).noggins || [];
+  const nogginLengths = noggins.map((noggin) => noggin.length);
+  const nogginCount = noggins.length;
+  const nogginMetres = nogginLengths.reduce((sum, length) => sum + length, 0);
 
   for (const wall of walls) {
     const faces = faceCounts(wall, interiors);
@@ -321,6 +328,23 @@ export function takeoff(plan, opts = {}) {
   }
   plateCuts.sort((a, b) => b.length - a.length);
   cuts.push(...plateCuts);
+  const nogginGrouped = new Map();
+  for (const piece of nogginLengths) {
+    for (const part of splitToStock(piece)) {
+      const key = part.toFixed(3);
+      nogginGrouped.set(key, (nogginGrouped.get(key) || 0) + 1);
+    }
+  }
+  const nogginCuts = [];
+  for (const [key, count] of nogginGrouped) {
+    const order = orderCount(count, wastage);
+    if (!(order > 0)) continue;
+    const buy = bestBuy(Number(key), order);
+    if (buy) nogginCuts.push({ kind: "noggin", ...buy });
+  }
+  nogginCuts.sort((a, b) => b.length - a.length);
+  cuts.push(...nogginCuts);
+  const nogginsOrder = orderCount(nogginCount, wastage);
 
   const floorArea = walls.length ? grossFloorArea(walls) : 0;
   const roofed = roofSection(plan, wastage);
@@ -336,6 +360,9 @@ export function takeoff(plan, opts = {}) {
     studs,
     studsOrder,
     plateMetres,
+    noggins: nogginCount,
+    nogginsOrder,
+    nogginMetres,
     liningArea,
     liningSheets: sheetCount(liningArea, wastage),
     claddingArea,
@@ -363,7 +390,7 @@ function footingSheetLines(footings) {
 }
 
 export function cutLabel(cut) {
-  const names = { stud: "stud", plate: "plate", rafter: "rafter", batten: "batten" };
+  const names = { stud: "stud", plate: "plate", noggin: "noggin", rafter: "rafter", batten: "batten" };
   const name = names[cut.kind] || cut.kind;
   return `${cut.count} x ${formatNum(cut.length)} m ${name} from ${cut.sticks} x ${formatNum(cut.stock)} m`;
 }
@@ -378,6 +405,7 @@ export function materialsSheetLines(plan) {
     "Materials",
     `Wastage ${formatNum(pct, pct % 1 ? 1 : 0)}%`,
     `Studs ${r.studsOrder} x ${formatNum(r.studLength)} m`,
+    `Noggins ${r.nogginsOrder} · ${formatNum(r.nogginMetres)} m`,
     `Lining ${r.liningSheets} sheets`,
     `Cladding ${formatNum(r.claddingOrder)} m2`,
     `Floor ${formatNum(r.floorArea)} m2`,

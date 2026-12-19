@@ -402,6 +402,7 @@ export function materialsResultHtml(result, warnings) {
   const cutBlock = cuts ? `<p>Cut list</p>${cuts}` : "";
   return `${warningsBlock(warnings)}<strong>Studs ${result.studsOrder} × ${formatNum(result.studLength)} m</strong>
     <p>Plates ${formatNum(result.plateMetres)} m</p>
+    <p>Noggins ${result.nogginsOrder} · ${formatNum(result.nogginMetres)} m</p>
     <p>Lining ${formatNum(result.liningArea)} m² · ${result.liningSheets} sheets</p>
     <p>Cladding ${formatNum(result.claddingOrder)} m²</p>
     <p>Floor ${formatNum(result.floorArea)} m² · ${result.floorSheets} sheets</p>
