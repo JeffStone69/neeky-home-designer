@@ -10,6 +10,7 @@ import { insulationRuns } from "./insulation.js";
 import { EQUIP, equipmentCorners, normalizeEquip } from "./power.js";
 import { roofModel } from "./roof.js";
 import { planShadow, sunPosition } from "./sun.js";
+import { normalizeSection } from "./site.js";
 import { drawFurniture2d } from "./furniture.js";
 import {
   dimensionBox,
@@ -112,6 +113,35 @@ export function createPlan2D(canvas, getState, actions) {
       else ctx.lineTo(q.x, q.y);
     });
     ctx.closePath();
+  }
+
+  function drawSection(section, cam, ghost) {
+    const r = normalizeSection(section);
+    if (!r) return;
+    const corners = [
+      [r.x, r.z],
+      [r.x + r.w, r.z],
+      [r.x + r.w, r.z + r.d],
+      [r.x, r.z + r.d],
+    ];
+    polyScreen(corners, cam);
+    ctx.fillStyle = "rgba(92, 122, 98, 0.16)";
+    ctx.fill();
+    ctx.strokeStyle = ghost ? COLORS.accent : "#5c7a62";
+    ctx.lineWidth = ghost ? 1.6 : 1.3;
+    ctx.setLineDash(ghost ? [5, 4] : [4, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (!ghost) {
+      const mid = toScreen([r.x + r.w / 2, r.z + r.d / 2], cam);
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = "500 12px IBM Plex Sans, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const elev = `${r.elevation >= 0 ? "+" : ""}${r.elevation.toFixed(2)} m`;
+      ctx.fillText(r.name || "Pad", mid.x, mid.y - 7);
+      ctx.fillText(elev, mid.x, mid.y + 8);
+    }
   }
 
   function drawDeck(d, cam, ghost) {
@@ -704,6 +734,30 @@ export function createPlan2D(canvas, getState, actions) {
     if (s.showBasement !== false) drawBasement(cam);
     if (!s.framing) drawRoof(cam);
 
+    for (const section of s.site?.sections || []) {
+      const on = s.selection?.kind === "ground" && s.selection.id === section.id;
+      drawSection(section, cam, false);
+      if (on) {
+        const r = normalizeSection(section);
+        if (r) {
+          polyScreen(
+            [
+              [r.x, r.z],
+              [r.x + r.w, r.z],
+              [r.x + r.w, r.z + r.d],
+              [r.x, r.z + r.d],
+            ],
+            cam,
+          );
+          ctx.strokeStyle = COLORS.accent;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([]);
+          ctx.stroke();
+        }
+      }
+    }
+    if (s.draft?.type === "ground") drawSection(s.draft, cam, true);
+
     for (const d of s.decks || []) {
       const on = s.selection?.kind === "deck" && s.selection.id === d.id;
       drawDeck(d, cam, false);
@@ -1023,7 +1077,12 @@ export function createPlan2D(canvas, getState, actions) {
       gesture = { type: "menu" };
       return;
     }
-    const pan = e.button === 1 || s.space;
+    if (e.button === 1) {
+      e.preventDefault();
+      gesture = { type: "look", start: pt, last: pt, dragged: false };
+      return;
+    }
+    const pan = s.space;
     if (pan) {
       gesture = { type: "pan", last: pt };
       return;
@@ -1057,6 +1116,14 @@ export function createPlan2D(canvas, getState, actions) {
     }
     const s = getState();
     const world = toWorld(pt, s.camera2d);
+    if (gesture?.type === "look") {
+      const dx = pt.x - gesture.last.x;
+      const dy = pt.y - gesture.last.y;
+      if (!gesture.dragged && Math.hypot(pt.x - gesture.start.x, pt.y - gesture.start.y) > 4) gesture.dragged = true;
+      if (gesture.dragged) actions.mouseLook?.(dx, dy);
+      gesture.last = pt;
+      return;
+    }
     if (gesture?.type === "pan") {
       const cam = s.camera2d;
       actions.setCamera2d({
@@ -1114,7 +1181,7 @@ export function createPlan2D(canvas, getState, actions) {
       gesture = null;
       return;
     }
-    if (gesture?.type === "menu") {
+    if (gesture?.type === "menu" || gesture?.type === "look") {
       clearHold();
       gesture = null;
       return;

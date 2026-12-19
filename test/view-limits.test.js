@@ -37,8 +37,9 @@ test("a 3d press selects only when the pointer stays within 5 px", () => {
 });
 
 test("3d status hint names rotate, pan, and zoom", () => {
-  assert.equal(viewHint("model"), "Drag rotate · Right/Shift-drag pan · Scroll zoom");
+  assert.equal(viewHint("model"), "Drag rotate · Middle-drag look · Right/Shift-drag pan · Scroll zoom");
   assert.match(viewHint("plan"), /Right-click/);
+  assert.match(viewHint("plan"), /Middle-drag 3D look/);
 });
 
 test("popover and inspector chrome can close and be dragged", () => {

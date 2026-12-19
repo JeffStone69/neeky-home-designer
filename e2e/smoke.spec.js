@@ -509,7 +509,7 @@ test("3d top view zooms inside a room and orbits down to inspect height", async 
   await openPlan(page, "/");
   await page.click('[data-view="top"]');
   await page.waitForTimeout(400);
-  await expect(page.locator(".hint")).toHaveText("Drag rotate · Right/Shift-drag pan · Scroll zoom");
+  await expect(page.locator(".hint")).toHaveText("Drag rotate · Middle-drag look · Right/Shift-drag pan · Scroll zoom");
   const view = page.locator("#view-canvas");
   const box = await view.boundingBox();
   const cx = box.x + box.width / 2;

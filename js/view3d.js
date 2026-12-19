@@ -6,7 +6,7 @@ import { elementPoints } from "./elements.js";
 import { pointInPoly, sceneBounds } from "./geom.js";
 import { buildHouse, stumpDrop } from "./house3d.js";
 import { roofModel } from "./roof.js";
-import { groundHeight, hasSlope, slopeGridY } from "./site.js";
+import { groundHeight, hasRelief, hasSections, slopeGridY } from "./site.js";
 import { sunPosition } from "./sun.js";
 
 export const CLICK_PX = 5;
@@ -52,6 +52,7 @@ export function createView3D(canvas) {
   controls.enableRotate = limits.enableRotate;
   controls.enablePan = limits.enablePan;
   controls.screenSpacePanning = limits.screenSpacePanning;
+  controls.mouseButtons.MIDDLE = -1;
   controls.target.set(6, 0, 6);
 
   const hemi = new THREE.HemisphereLight(0xf2f5f8, 0xc9c0b0, 0.85);
@@ -116,7 +117,7 @@ export function createView3D(canvas) {
   function addGrid(plan) {
     const b = planBox(plan);
     if (!b) return;
-    const sloped = hasSlope(plan.site);
+    const sloped = hasRelief(plan);
     const pts = [];
     const pad = sloped ? 6 : 4;
     const x0 = Math.floor(b.minX - pad);
@@ -156,7 +157,9 @@ export function createView3D(canvas) {
   function dropCut() {
     if (!cutGround) return;
     scene.remove(cutGround);
-    cutGround.geometry.dispose();
+    cutGround.traverse?.((o) => {
+      if (o.geometry) o.geometry.dispose();
+    });
     cutGround = null;
   }
 
@@ -207,7 +210,7 @@ export function createView3D(canvas) {
     const z0 = Math.floor(b.minZ - pad);
     const z1 = Math.ceil(b.maxZ + pad);
     const holes = cuts.map(growCut);
-    const step = 1;
+    const step = hasSections(plan.site) ? 0.5 : 1;
     const positions = [];
     const y = (x, z) => groundHeight(x, z, plan);
     for (let x = x0; x < x1; x += step) {
@@ -242,7 +245,7 @@ export function createView3D(canvas) {
     }
     dropCut();
     const cuts = basementCuts(plan);
-    if (!hasSlope(plan.site)) {
+    if (!hasRelief(plan)) {
       if (!cuts.length) {
         ground.visible = true;
         ground.position.y = -stumpDrop(plan) - 0.02;
@@ -254,7 +257,7 @@ export function createView3D(canvas) {
       return;
     }
     ground.visible = false;
-    if (!cuts.length) {
+    if (!cuts.length && !hasSections(plan.site)) {
       const b = planBox(plan) || { minX: -8, maxX: 8, minZ: -8, maxZ: 8 };
       const pad = Math.max(8, (b.w + b.h) * 0.6);
       const x0 = b.minX - pad;
@@ -280,6 +283,51 @@ export function createView3D(canvas) {
     }
     cutGround = slopeGrid(plan, cuts);
     scene.add(cutGround);
+    addSectionSkirts(plan);
+  }
+
+  function addSectionSkirts(plan) {
+    const sections = plan.site?.sections || [];
+    if (!sections.length || !cutGround) return;
+    const positions = [];
+    const yAt = (x, z) => groundHeight(x, z, plan);
+    for (const section of sections) {
+      const edges = [
+        [section.x, section.z, section.x + section.w, section.z, 0, -0.08],
+        [section.x + section.w, section.z, section.x + section.w, section.z + section.d, 0.08, 0],
+        [section.x + section.w, section.z + section.d, section.x, section.z + section.d, 0, 0.08],
+        [section.x, section.z + section.d, section.x, section.z, -0.08, 0],
+      ];
+      for (const [x0, z0, x1, z1, ox, oz] of edges) {
+        const len = Math.hypot(x1 - x0, z1 - z0);
+        const n = Math.max(1, Math.ceil(len / 0.5));
+        for (let i = 0; i < n; i++) {
+          const t0 = i / n;
+          const t1 = (i + 1) / n;
+          const ax = x0 + (x1 - x0) * t0;
+          const az = z0 + (z1 - z0) * t0;
+          const bx = x0 + (x1 - x0) * t1;
+          const bz = z0 + (z1 - z0) * t1;
+          const inA = yAt(ax - ox * 0.2, az - oz * 0.2);
+          const inB = yAt(bx - ox * 0.2, bz - oz * 0.2);
+          const outA = yAt(ax + ox, az + oz);
+          const outB = yAt(bx + ox, bz + oz);
+          if (Math.max(Math.abs(inA - outA), Math.abs(inB - outB)) < 0.03) continue;
+          positions.push(
+            ax, inA, az, bx, inB, bz, bx, outB, bz,
+            ax, inA, az, bx, outB, bz, ax, outA, az,
+          );
+        }
+      }
+    }
+    if (!positions.length) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, groundMat);
+    mesh.name = "ground-skirt";
+    mesh.receiveShadow = true;
+    cutGround.add(mesh);
   }
 
   function planBox(plan) {
@@ -367,7 +415,7 @@ export function createView3D(canvas) {
         camX = cx + aside;
         camZ = pit.rect.minZ - along;
       }
-    } else if (hasSlope(plan?.site)) {
+    } else if (hasRelief(plan)) {
       camY = span * 0.48;
       lookY = 0.2;
       const fall = plan.site.fall;
@@ -412,6 +460,8 @@ export function createView3D(canvas) {
     canvas.dataset.polar = controls.getPolarAngle().toFixed(4);
     canvas.dataset.targetX = controls.target.x.toFixed(3);
     canvas.dataset.targetY = controls.target.y.toFixed(3);
+    canvas.dataset.yaw = controls.getAzimuthalAngle().toFixed(4);
+    canvas.dataset.pitch = (Math.PI / 2 - controls.getPolarAngle()).toFixed(4);
     renderer.render(scene, camera);
     raf = requestAnimationFrame(tick);
   }
@@ -437,10 +487,34 @@ export function createView3D(canvas) {
     return null;
   }
 
+  let look = null;
   let rightActive = false;
   let rightDrag = false;
   let rightAt = { x: 0, y: 0 };
+
+  function mouseLook(dx, dy) {
+    const dist = Math.max(limits.minDistance, camera.position.distanceTo(controls.target));
+    const euler = new THREE.Euler().setFromQuaternion(camera.quaternion, "YXZ");
+    euler.y -= dx * 0.005;
+    euler.x -= dy * 0.005;
+    const maxPitch = Math.PI / 2 - limits.minPolarAngle;
+    euler.x = Math.max(-maxPitch, Math.min(maxPitch, euler.x));
+    camera.quaternion.setFromEuler(euler);
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    controls.target.copy(camera.position).addScaledVector(forward, dist);
+    controls.update();
+  }
   canvas.addEventListener("pointerdown", (e) => {
+    if (e.button === 1) {
+      e.preventDefault();
+      look = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        /* synthetic events have no active pointer */
+      }
+      return;
+    }
     if (e.button !== 2) return;
     rightActive = true;
     rightDrag = false;
@@ -448,9 +522,21 @@ export function createView3D(canvas) {
   });
   let press = null;
   canvas.addEventListener("pointermove", (e) => {
+    if (look && e.pointerId === look.id) {
+      mouseLook(e.clientX - look.x, e.clientY - look.y);
+      look.x = e.clientX;
+      look.y = e.clientY;
+      return;
+    }
     if (rightActive && !rightDrag && pointerDragged(e.clientX - rightAt.x, e.clientY - rightAt.y)) rightDrag = true;
     if (!press || e.pointerId !== press.id || press.dragged) return;
     if (pointerDragged(e.clientX - press.x, e.clientY - press.y)) press.dragged = true;
+  });
+  canvas.addEventListener("pointerup", (e) => {
+    if (look && e.pointerId === look.id) look = null;
+  });
+  canvas.addEventListener("auxclick", (e) => {
+    if (e.button === 1) e.preventDefault();
   });
   canvas.addEventListener("contextmenu", (e) => {
     e.preventDefault();
@@ -494,6 +580,7 @@ export function createView3D(canvas) {
     fit,
     resize,
     topView,
+    mouseLook,
     setOnRoomClick(fn) {
       onRoomClick = fn;
     },
