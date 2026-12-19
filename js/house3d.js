@@ -1,7 +1,7 @@
 // Solids the 3D view draws. The glTF download exports this same group.
 import * as THREE from "./vendor/three.module.js";
 import { basementModel, stairCorners } from "./basement.js";
-import { COLORS, STUD_DEPTH, STUD_THICK, WALL_HEIGHT, WALL_THICK } from "./constants.js";
+import { STUD_DEPTH, STUD_THICK, WALL_HEIGHT, WALL_THICK } from "./constants.js";
 import { deckCorners, normalizeDeck } from "./elements.js";
 import { addFurniture3d } from "./furniture.js";
 import { bearerRuns, framingMembers } from "./framing.js";
@@ -17,38 +17,42 @@ import { FIXTURE_KINDS, PIPE, pipeType } from "./plumbing.js";
 import { EQUIP } from "./power.js";
 import { roofModel } from "./roof.js";
 import { groundHeight, stepFlight } from "./site.js";
-
-const wallMat = new THREE.MeshLambertMaterial({ color: COLORS.wall3d, side: THREE.DoubleSide });
-const wallReveal = new THREE.MeshLambertMaterial({
-  color: COLORS.wall3d,
-  side: THREE.DoubleSide,
-  transparent: true,
-  opacity: 0.42,
-  depthWrite: false,
-});
-const wallSel = new THREE.MeshLambertMaterial({ color: COLORS.accent, side: THREE.DoubleSide });
-const floorMat = new THREE.MeshLambertMaterial({ color: COLORS.floor });
-const floorSel = new THREE.MeshLambertMaterial({ color: 0xb7cfc0 });
-const frameMat = new THREE.MeshLambertMaterial({ color: COLORS.frame });
-const doorMat = new THREE.MeshLambertMaterial({ color: 0xcbb79a });
-const roofMat = new THREE.MeshLambertMaterial({ color: 0x8a938c, side: THREE.DoubleSide });
-const roofGlass = new THREE.MeshLambertMaterial({
-  color: 0xc5cdc8,
-  side: THREE.DoubleSide,
-  transparent: true,
-  opacity: 0.14,
-  depthWrite: false,
-});
-const serviceMats = new Map();
-
-function serviceMat(color) {
-  let mat = serviceMats.get(color);
-  if (!mat) {
-    mat = new THREE.MeshBasicMaterial({ color });
-    serviceMats.set(color, mat);
-  }
-  return mat;
-}
+import {
+  COVER_MAT,
+  arrayMat,
+  arraySelMat,
+  basementFloorMat,
+  bayMat,
+  bearerMat,
+  doorMat,
+  equipMats,
+  floorMat,
+  floorSel,
+  frameMat,
+  glassMat,
+  hwsMat,
+  insulationMat,
+  paintMat,
+  pipeWrapMat,
+  plasterMat,
+  postMat,
+  rafterMat,
+  rampMat,
+  retainMat,
+  roofGlass,
+  roofMat,
+  serviceMat,
+  sarkingMat,
+  stepMat,
+  studMat,
+  stumpMat,
+  timber,
+  wallMat,
+  wallReveal,
+  wallSel,
+  wetMat,
+  wrapMat,
+} from "./look3d.js";
 
 const FITTING_3D = {
   point: { color: 0xfbbf24, y: 0.4, box: [0.14, 0.14, 0.08] },
@@ -69,63 +73,6 @@ const FIXTURE_3D = {
   hwu: { color: 0xb5654a, y: 0.7, box: [0.48, 1.3, 0.48] },
   tank: { color: 0x3d6b8a, y: 0.75, cylinder: [0.65, 1.5] },
 };
-const timber = new THREE.MeshLambertMaterial({ color: 0xc4a574 });
-const studMat = new THREE.MeshLambertMaterial({ color: 0x6b5344 });
-const rafterMat = new THREE.MeshLambertMaterial({ color: 0x8a6844 });
-const stumpMat = new THREE.MeshLambertMaterial({ color: 0x6b5344 });
-const bearerMat = new THREE.MeshLambertMaterial({ color: 0x5c4636 });
-const stepMat = new THREE.MeshLambertMaterial({ color: 0xd9cbb6 });
-const basementFloorMat = new THREE.MeshLambertMaterial({ color: 0xc2b8a6 });
-const retainMat = new THREE.MeshLambertMaterial({ color: 0xd7d1c6, side: THREE.DoubleSide });
-const rampMat = new THREE.MeshLambertMaterial({ color: 0x8d8474, side: THREE.DoubleSide });
-const bayMat = new THREE.MeshLambertMaterial({ color: 0x7f9a8c });
-const insulationMat = new THREE.MeshLambertMaterial({
-  color: 0xd4a07a,
-  side: THREE.DoubleSide,
-});
-const wrapMat = new THREE.MeshLambertMaterial({
-  color: 0x3d6b8a,
-  side: THREE.DoubleSide,
-  transparent: true,
-  opacity: 0.55,
-  depthWrite: false,
-});
-const sarkingMat = new THREE.MeshLambertMaterial({
-  color: 0x8aa0b0,
-  side: THREE.DoubleSide,
-  transparent: true,
-  opacity: 0.4,
-  depthWrite: false,
-});
-const wetMat = new THREE.MeshLambertMaterial({
-  color: 0x7eb8c9,
-  transparent: true,
-  opacity: 0.45,
-  depthWrite: false,
-});
-const COVER_MAT = {
-  tiles: new THREE.MeshLambertMaterial({ color: 0xc5d0d4 }),
-  timber: new THREE.MeshLambertMaterial({ color: COLORS.floor }),
-  carpet: new THREE.MeshLambertMaterial({ color: 0xb7a48a }),
-};
-const paintMats = new Map();
-
-function paintMat(colour, reveal) {
-  const key = `${colour}:${reveal ? 1 : 0}`;
-  let mat = paintMats.get(key);
-  if (!mat) {
-    mat = new THREE.MeshLambertMaterial({
-      color: colour,
-      side: THREE.DoubleSide,
-      transparent: !!reveal,
-      opacity: reveal ? 0.42 : 1,
-      depthWrite: !reveal,
-    });
-    paintMats.set(key, mat);
-  }
-  return mat;
-}
-
 export function stumpDrop(plan) {
   const stumps = plan.stumps || [];
   return stumps.length ? Math.max(...stumps.map((s) => s.height || 0.45)) : 0;
@@ -135,20 +82,24 @@ export function buildHouse(plan, selectedRoomId = null) {
   const house = new THREE.Group();
   house.name = "house";
 
-  function addPoly(points, material, name) {
+  function addPoly(points, material, name, cast = true) {
     const positions = new Float32Array(points.length * 3);
+    const uvs = new Float32Array(points.length * 2);
     points.forEach((p, i) => {
       positions[i * 3] = p[0];
       positions[i * 3 + 1] = p[1];
       positions[i * 3 + 2] = p[2];
+      uvs[i * 2] = p[0];
+      uvs[i * 2 + 1] = p[2];
     });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
     geo.setIndex(points.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]);
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, material);
     mesh.name = name;
-    mesh.castShadow = true;
+    mesh.castShadow = cast;
     mesh.receiveShadow = true;
     house.add(mesh);
   }
@@ -199,16 +150,12 @@ export function buildHouse(plan, selectedRoomId = null) {
     if (op.type === "window") {
       const glass = new THREE.Mesh(
         new THREE.BoxGeometry(Math.max(0.1, op.width - 0.04), Math.max(0.1, op.height - 0.04), 0.02),
-        new THREE.MeshLambertMaterial({
-          color: 0x8eacb8,
-          transparent: true,
-          opacity: 0.32,
-          depthWrite: false,
-        }),
+        glassMat,
       );
       glass.name = "window";
       glass.position.set(px, midY, pz);
       glass.rotation.y = -ang;
+      glass.castShadow = false;
       tag(glass);
       house.add(glass);
       put(0.03, op.height - 0.04, 0.03, 0, midY, 0);
@@ -242,7 +189,7 @@ export function buildHouse(plan, selectedRoomId = null) {
   function addPaintFace(wall, shape, ang, sign, colour, reveal) {
     const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), paintMat(colour, reveal));
     mesh.name = "wall";
-    mesh.castShadow = true;
+    mesh.castShadow = false;
     mesh.receiveShadow = true;
     mesh.rotation.y = -ang;
     const nx = -Math.sin(ang);
@@ -268,7 +215,7 @@ export function buildHouse(plan, selectedRoomId = null) {
     geo.translate(0, 0, -WALL_THICK / 2);
     const mesh = new THREE.Mesh(geo, selected ? wallSel : reveal ? wallReveal : wallMat);
     mesh.name = "wall";
-    mesh.castShadow = true;
+    mesh.castShadow = !reveal;
     mesh.receiveShadow = true;
     mesh.rotation.y = -ang;
     mesh.position.set(wall.a[0], 0, wall.a[1]);
@@ -348,7 +295,7 @@ export function buildHouse(plan, selectedRoomId = null) {
       geo.translate(0, 0, -INSULATION_THICK / 2);
       const mesh = new THREE.Mesh(geo, insulationMat);
       mesh.name = "insulation";
-      mesh.castShadow = true;
+      mesh.castShadow = false;
       mesh.receiveShadow = true;
       mesh.rotation.y = -ang;
       mesh.position.set(wall.a[0], 0, wall.a[1]);
@@ -359,7 +306,7 @@ export function buildHouse(plan, selectedRoomId = null) {
     const fillBox = fillModel?.box;
     for (const face of fillCavityFaces(modelPlan)) {
       if (!fillBox) {
-        addPoly(face, insulationMat, "insulation");
+        addPoly(face, insulationMat, "insulation", false);
         continue;
       }
       const cx = (fillBox.minX + fillBox.maxX) / 2;
@@ -373,6 +320,7 @@ export function buildHouse(plan, selectedRoomId = null) {
         }),
         insulationMat,
         "insulation",
+        false,
       );
     }
     for (const quad of roofCavityQuads(modelPlan)) {
@@ -380,6 +328,7 @@ export function buildHouse(plan, selectedRoomId = null) {
         quad.map(([x, y, z]) => [x, y - 0.04, z]),
         insulationMat,
         "insulation",
+        false,
       );
     }
   }
@@ -410,6 +359,7 @@ export function buildHouse(plan, selectedRoomId = null) {
           quad.map(([x, z]) => [x, model.height(x, z) - 0.03, z]),
           sarkingMat,
           "barrier",
+          false,
         );
       }
     }
@@ -436,7 +386,7 @@ export function buildHouse(plan, selectedRoomId = null) {
     if (!model) return;
     const yOf = (x, z) => model.height(x, z);
     const surface = glass ? roofGlass : roofMat;
-    for (const quad of model.quads) addPoly(quad.map(([x, z]) => [x, yOf(x, z), z]), surface, "roof");
+    for (const quad of model.quads) addPoly(quad.map(([x, z]) => [x, yOf(x, z), z]), surface, "roof", !glass);
     if (!model.fillWalls) return;
     const { box } = model;
     const base = WALL_HEIGHT;
@@ -532,15 +482,12 @@ export function buildHouse(plan, selectedRoomId = null) {
     slab.userData.deckId = deck.id;
     house.add(slab);
     if (deck.kind === "veranda") {
-      const roof = new THREE.Mesh(
-        new THREE.BoxGeometry(r.w, 0.05, r.d),
-        new THREE.MeshLambertMaterial({ color: 0xefece4 }),
-      );
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(r.w, 0.05, r.d), plasterMat);
       roof.name = "deck";
       roof.position.set(r.x + r.w / 2, 2.35, r.z + r.d / 2);
       house.add(roof);
       for (const p of deckCorners(r)) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.35 + drop, 0.09), stumpMat);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.35 + drop, 0.09), postMat);
         post.name = "deck";
         post.position.set(p[0], 2.35 / 2 - drop / 2, p[1]);
         house.add(post);
@@ -674,10 +621,7 @@ export function buildHouse(plan, selectedRoomId = null) {
     g.name = "equipment";
     g.position.set((Number(eq.x) || 0) + w / 2, base, (Number(eq.z) || 0) + d / 2);
     g.rotation.y = -azimuth;
-    const panel = new THREE.Mesh(
-      new THREE.BoxGeometry(w, 0.05, d),
-      new THREE.MeshLambertMaterial({ color: selected ? 0x6ea894 : 0x1b3330 }),
-    );
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), selected ? arraySelMat : arrayMat);
     panel.rotation.x = tilt;
     panel.position.y = Math.sin(tilt) * (d / 2);
     panel.castShadow = true;
@@ -694,10 +638,9 @@ export function buildHouse(plan, selectedRoomId = null) {
     const d = Math.max(0.1, Math.abs(Number(eq.d) || spec.d));
     const h = spec.h;
     const onSoil = eq.kind === "generator";
-    const colors = { battery: 0x2f5d50, inverter: 0x2c2a28, charger: 0x3d6b4f, generator: 0x6b5344 };
     const mesh = new THREE.Mesh(
       new THREE.BoxGeometry(w, h, d),
-      new THREE.MeshLambertMaterial({ color: selected ? 0x8fb9a4 : colors[eq.kind] || 0x2f5d50 }),
+      selected ? equipMats.selected : equipMats[eq.kind] || equipMats.battery,
     );
     mesh.name = "equipment";
     mesh.position.set((Number(eq.x) || 0) + w / 2, (onSoil ? -drop : 0) + h / 2, (Number(eq.z) || 0) + d / 2);
@@ -730,10 +673,9 @@ export function buildHouse(plan, selectedRoomId = null) {
     const dz = b[1] - a[1];
     const len = Math.hypot(dx, dz);
     if (len < 0.04) return;
-    const mat = new THREE.MeshLambertMaterial({ color });
-    const mesh = ignorePick(new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, 12), mat));
+    const mesh = ignorePick(new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, 12), serviceMat(color)));
     mesh.name = name;
-    mesh.castShadow = true;
+    mesh.castShadow = false;
     const dir = new THREE.Vector3(dx / len, 0, dz / len);
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
     mesh.position.set((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2);
@@ -743,7 +685,7 @@ export function buildHouse(plan, selectedRoomId = null) {
       const wrap = ignorePick(
         new THREE.Mesh(
           new THREE.CylinderGeometry(radius * 1.35, radius * 1.35, len, 12),
-          new THREE.MeshLambertMaterial({ color: 0xcfc6b6, transparent: true, opacity: 0.55 }),
+          pipeWrapMat,
         ),
       );
       wrap.name = `${name}-insul`;
@@ -754,10 +696,10 @@ export function buildHouse(plan, selectedRoomId = null) {
   }
 
   function addHousing(x, z, w, h, d, color, name, y) {
-    const mesh = ignorePick(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color })));
+    const mesh = ignorePick(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), serviceMat(color)));
     mesh.name = name;
     mesh.position.set(x, y ?? h / 2, z);
-    mesh.castShadow = true;
+    mesh.castShadow = false;
     mesh.receiveShadow = true;
     house.add(mesh);
     return mesh;
@@ -816,10 +758,10 @@ export function buildHouse(plan, selectedRoomId = null) {
       for (const fixture of modelPlan.fixtures || []) {
         if (!FIXTURE_KINDS.includes(fixture.kind)) continue;
         if (fixture.kind === "hwu") {
-          const tank = ignorePick(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 1.35, 18), new THREE.MeshLambertMaterial({ color: 0xd9d2c5 })));
+          const tank = ignorePick(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 1.35, 18), hwsMat));
           tank.name = "hws";
           tank.position.set(Number(fixture.x), 0.7, Number(fixture.z));
-          tank.castShadow = true;
+          tank.castShadow = false;
           house.add(tank);
         } else {
           addMarker(Number(fixture.x), Number(fixture.z), FIXTURE_3D[fixture.kind], "fixture");
@@ -841,7 +783,7 @@ export function buildHouse(plan, selectedRoomId = null) {
         else if (node.kind === "manifold" || node.kind === "prv") addHousing(node.x, node.z, 0.28, 0.22, 0.16, 0x06b6d4, node.kind, 0.55);
         else if (node.kind === "diffuser" || node.kind === "return" || node.kind === "wifiap") {
           const tint = node.kind === "wifiap" ? 0x60a5fa : node.kind === "return" ? 0x34d399 : 0x10b981;
-          const disc = ignorePick(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.04, 16), new THREE.MeshLambertMaterial({ color: tint })));
+          const disc = ignorePick(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.04, 16), serviceMat(tint)));
           disc.position.set(node.x, 2.62, node.z);
           disc.name = node.kind;
           house.add(disc);
@@ -852,7 +794,7 @@ export function buildHouse(plan, selectedRoomId = null) {
       const condenser = (modelPlan.furniture || []).find((f) => f.type === "condenser" && !f.hidden);
       if (condenser && (lens === "all" || lens === "hvac")) {
         addHousing(condenser.x, condenser.z, 0.86, 0.62, 0.36, 0x059669, "condenser", 0.34);
-        const fan = ignorePick(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.04, 16), new THREE.MeshLambertMaterial({ color: 0x3a403c })));
+        const fan = ignorePick(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.04, 16), serviceMat(0x3a403c)));
         fan.rotation.x = Math.PI / 2;
         fan.position.set(condenser.x, 0.38, condenser.z + 0.19);
         house.add(fan);
