@@ -9,6 +9,7 @@ import {
 } from "./constants.js";
 import { FURN } from "./furniture.js";
 import { uid } from "./geom.js";
+import { cloneInsulation } from "./insulation.js";
 import { cloneMaterials, defaultMaterials } from "./materials.js";
 import { EQUIP_KINDS, MOUNTS, cleanEquipment, clonePower, defaultPower } from "./power.js";
 import { CABLE_TYPES, FITTING_KINDS, cableType } from "./electrical.js";
@@ -245,6 +246,16 @@ export function validatePlan(data) {
     errors.push("Materials settings must be an object.");
   } else if (data.materials && data.materials.wastage != null && !Number.isFinite(Number(data.materials.wastage))) {
     errors.push("Materials wastage is not a finite number.");
+  }
+  if (data.insulation != null && (typeof data.insulation !== "object" || Array.isArray(data.insulation))) {
+    errors.push("Insulation settings must be an object.");
+  } else if (data.insulation) {
+    if (data.insulation.type != null && typeof data.insulation.type !== "string") {
+      errors.push("Insulation type must be text.");
+    }
+    if (data.insulation.rValue != null && !Number.isFinite(Number(data.insulation.rValue))) {
+      errors.push("Insulation R-value is not a finite number.");
+    }
   }
   if (data.roof != null && (typeof data.roof !== "object" || Array.isArray(data.roof))) {
     errors.push("Roof settings must be an object.");
@@ -488,6 +499,7 @@ export function serializePlan(state) {
     })),
     power: clonePower(state.power),
     materials: cloneMaterials(state.materials),
+    insulation: cloneInsulation(state.insulation),
     roof: cloneRoof(state.roof),
     sun: cloneSun(state.sun),
     ...(state.site ? { site: cloneSite(state.site) } : {}),
@@ -649,6 +661,7 @@ export function deserializePlan(data) {
     stumps,
     power: clonePower(data.power),
     materials: cloneMaterials(data.materials),
+    insulation: cloneInsulation(data.insulation),
     roof: cloneRoof(data.roof),
     sun: cloneSun(data.sun),
     site: data.site ? cloneSite(data.site) : null,

@@ -13,6 +13,7 @@ import {
 } from "./geom.js";
 import { CABLE, cableType, fittingMark, fittingOutline } from "./electrical.js";
 import { PIPE, fixtureMark, fixtureOutline, pipeType } from "./plumbing.js";
+import { insulationRuns } from "./insulation.js";
 import { materialsSheetLines } from "./materials.js";
 import { equipmentCorners, powerSheetLines, wrapWords } from "./power.js";
 import { roofFitCount, roofModel } from "./roof.js";
@@ -144,6 +145,7 @@ export function planEntities(state) {
     poly("PLUMBING", fixtureOutline(fixture));
     text("PLUMBING", [fixture.x, fixture.z], fixtureMark(fixture.kind), 0.2);
   }
+  for (const run of insulationRuns(state)) line("INSULATION", run.a, run.b);
   for (const w of state.walls || []) line("WALLS", w.a, w.b);
   for (const op of state.openings || []) {
     const wall = state.walls.find((w) => w.id === op.wallId);
@@ -312,6 +314,11 @@ export function layoutSheet(state, opts = {}) {
       strokeClosed(pts, "#6b6459", 0.3);
     } else if (e.kind === "line" && e.layer === "STAIR") {
       stroke([map(e.a), map(e.b)], "#6b6459", 0.2);
+    }
+  }
+  for (const e of entities) {
+    if (e.kind === "line" && e.layer === "INSULATION") {
+      stroke([map(e.a), map(e.b)], "#d4a07a", Math.max(0.35, 0.08 * mmPerM));
     }
   }
   for (const e of entities) {

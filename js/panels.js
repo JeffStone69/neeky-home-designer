@@ -5,6 +5,7 @@ import { CABLE, CABLE_TYPES, ELECTRICAL_NOTE, FITTING, FITTING_KINDS, electrical
 import { FIXTURE, FIXTURE_KINDS, PIPE, PIPE_TYPES, PLUMBING_NOTE, plumbingOrderLines } from "./plumbing.js";
 import { FURN, FURN_CATS, furnDimText, furnLabel } from "./furniture.js";
 import { fmtArea, internalArea } from "./geom.js";
+import { INSULATION_NOTE } from "./insulation.js";
 import { MATERIALS_LIMIT, MATERIALS_NOTE, cutLabel, footingName } from "./materials.js";
 import {
   BELLI_QUOTE,
@@ -107,6 +108,7 @@ export function shellHtml() {
           <button type="button" class="tool" data-view="model">3D</button>
           <button type="button" class="tool" data-view="top">Top</button>
           <button type="button" class="tool" id="framing-btn" title="Framing view" aria-pressed="false">Frame</button>
+          <button type="button" class="tool" id="insulation-btn" title="Insulation layer" aria-pressed="false">Insul</button>
           <button type="button" class="tool" id="basement-view-btn" title="Basement overlay" aria-pressed="true">Below</button>
         </div>
         <div class="group">
@@ -406,6 +408,7 @@ export function materialsResultHtml(result, warnings) {
     <p>Lining ${formatNum(result.liningArea)} m² · ${result.liningSheets} sheets</p>
     <p>Cladding ${formatNum(result.claddingOrder)} m²</p>
     <p>Floor ${formatNum(result.floorArea)} m² · ${result.floorSheets} sheets</p>
+    ${insulationParagraphs(result.insulation)}
     ${footingParagraphs(result.footings)}
     ${basementParagraphs(result.basement)}
     ${cutBlock}
@@ -428,6 +431,17 @@ function quantityParagraphs(lines, qty) {
       return `<p${note ? ' class="solar-note"' : ""}>${escapeHtml(line)}</p>`;
     })
     .join("");
+}
+
+function insulationParagraphs(qty) {
+  if (!qty) return "";
+  const r = formatNum(qty.rValue, qty.rValue % 1 ? 1 : 0);
+  return `<p>Insulation ${escapeHtml(qty.type)} R${escapeHtml(r)}</p>
+    <p>Walls ${formatNum(qty.wallArea)} m²</p>
+    <p>Fill walls ${formatNum(qty.fillArea)} m² insulated</p>
+    <p>Roof ${formatNum(qty.roofArea)} m²</p>
+    <p>Insulation ${formatNum(qty.area)} m²</p>
+    <p class="solar-note">${escapeHtml(INSULATION_NOTE)}</p>`;
 }
 
 function electricalParagraphs(lines) {
@@ -786,13 +800,17 @@ export function basementFormHtml(basement, resultHtml) {
   </form>`;
 }
 
-export function materialsFormHtml(materials, resultHtml) {
+export function materialsFormHtml(materials, resultHtml, insulation) {
   const pct = (materials?.wastage ?? 0.1) * 100;
   const shown = formatNum(pct, pct % 1 ? 1 : 0);
+  const type = insulation?.type || "Glass wool";
+  const rValue = insulation?.rValue ?? 2.5;
   return `<form class="pop-form" id="materials-form" autocomplete="off">
     <p class="pop-title">Materials</p>
     <div class="solar-grid">
       <label class="span2">Wastage %<input name="wastagePct" inputmode="decimal" autocomplete="off" value="${escapeHtml(shown)}" /></label>
+      <label>Insulation<input name="insulType" maxlength="32" autocomplete="off" value="${escapeHtml(type)}" /></label>
+      <label>R-value<input name="rValue" inputmode="decimal" autocomplete="off" value="${escapeHtml(formatNum(rValue, rValue % 1 ? 1 : 0))}" /></label>
     </div>
     <div class="materials-export">
       <button type="button" data-export="json">Export JSON</button>
