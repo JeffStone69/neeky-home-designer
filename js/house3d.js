@@ -8,7 +8,10 @@ import { bearerRuns, framingMembers } from "./framing.js";
 import { fittingMountH } from "./au-standards.js";
 import { CABLE, FITTING_KINDS, cableType } from "./electrical.js";
 import { pointInPoly } from "./geom.js";
+import { wrapRuns, wetRooms } from "./barriers.js";
+import { roomCover } from "./finish.js";
 import { INSULATION_THICK, fillCavityFaces, roofCavityQuads } from "./insulation.js";
+import { faceSigns, wallFacePaint } from "./paint.js";
 import { FIXTURE_KINDS, PIPE, pipeType } from "./plumbing.js";
 import { EQUIP } from "./power.js";
 import { roofModel } from "./roof.js";
@@ -79,6 +82,48 @@ const insulationMat = new THREE.MeshLambertMaterial({
   color: 0xd4a07a,
   side: THREE.DoubleSide,
 });
+const wrapMat = new THREE.MeshLambertMaterial({
+  color: 0x3d6b8a,
+  side: THREE.DoubleSide,
+  transparent: true,
+  opacity: 0.55,
+  depthWrite: false,
+});
+const sarkingMat = new THREE.MeshLambertMaterial({
+  color: 0x8aa0b0,
+  side: THREE.DoubleSide,
+  transparent: true,
+  opacity: 0.4,
+  depthWrite: false,
+});
+const wetMat = new THREE.MeshLambertMaterial({
+  color: 0x7eb8c9,
+  transparent: true,
+  opacity: 0.45,
+  depthWrite: false,
+});
+const COVER_MAT = {
+  tiles: new THREE.MeshLambertMaterial({ color: 0xc5d0d4 }),
+  timber: new THREE.MeshLambertMaterial({ color: COLORS.floor }),
+  carpet: new THREE.MeshLambertMaterial({ color: 0xb7a48a }),
+};
+const paintMats = new Map();
+
+function paintMat(colour, reveal) {
+  const key = `${colour}:${reveal ? 1 : 0}`;
+  let mat = paintMats.get(key);
+  if (!mat) {
+    mat = new THREE.MeshLambertMaterial({
+      color: colour,
+      side: THREE.DoubleSide,
+      transparent: !!reveal,
+      opacity: reveal ? 0.42 : 1,
+      depthWrite: !reveal,
+    });
+    paintMats.set(key, mat);
+  }
+  return mat;
+}
 
 export function stumpDrop(plan) {
   const stumps = plan.stumps || [];
@@ -169,12 +214,7 @@ export function buildHouse(plan, selectedRoomId = null) {
     }
   }
 
-  function wallMesh(wall, openings, selected, reveal) {
-    const dx = wall.b[0] - wall.a[0];
-    const dz = wall.b[1] - wall.a[1];
-    const len = Math.hypot(dx, dz);
-    if (len < 0.05) return;
-    const ang = Math.atan2(dz, dx);
+  function wallShape(len, openings) {
     const shape = new THREE.Shape();
     shape.moveTo(0, 0);
     shape.lineTo(len, 0);
@@ -195,6 +235,30 @@ export function buildHouse(plan, selectedRoomId = null) {
       hole.closePath();
       shape.holes.push(hole);
     }
+    return shape;
+  }
+
+  function addPaintFace(wall, shape, ang, sign, colour, reveal) {
+    const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), paintMat(colour, reveal));
+    mesh.name = "wall";
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.rotation.y = -ang;
+    const nx = -Math.sin(ang);
+    const nz = Math.cos(ang);
+    const off = sign * (WALL_THICK / 2 + 0.002);
+    mesh.position.set(wall.a[0] + nx * off, 0, wall.a[1] + nz * off);
+    mesh.userData.wallId = wall.id;
+    house.add(mesh);
+  }
+
+  function wallMesh(wall, openings, selected, reveal, walls) {
+    const dx = wall.b[0] - wall.a[0];
+    const dz = wall.b[1] - wall.a[1];
+    const len = Math.hypot(dx, dz);
+    if (len < 0.05) return;
+    const ang = Math.atan2(dz, dx);
+    const shape = wallShape(len, openings);
     const geo = new THREE.ExtrudeGeometry(shape, {
       depth: WALL_THICK,
       bevelEnabled: false,
@@ -209,6 +273,14 @@ export function buildHouse(plan, selectedRoomId = null) {
     mesh.position.set(wall.a[0], 0, wall.a[1]);
     mesh.userData.wallId = wall.id;
     house.add(mesh);
+
+    if (!selected) {
+      const signs = faceSigns(wall, walls);
+      const inside = wallFacePaint(wall.inside);
+      const outside = wallFacePaint(wall.outside);
+      if (inside) addPaintFace(wall, shape, ang, signs.inside, inside.colour, reveal);
+      if (outside) addPaintFace(wall, shape, ang, signs.outside, outside.colour, reveal);
+    }
 
     for (const op of openings) decorateOpening(wall, op, ang, len);
   }
@@ -230,7 +302,7 @@ export function buildHouse(plan, selectedRoomId = null) {
     }
     const geo = new THREE.ShapeGeometry(shape);
     geo.rotateX(-Math.PI / 2);
-    const mesh = new THREE.Mesh(geo, selected ? floorSel : floorMat);
+    const mesh = new THREE.Mesh(geo, selected ? floorSel : COVER_MAT[roomCover(room)] || floorMat);
     mesh.name = "floor";
     mesh.position.y = 0.01;
     mesh.receiveShadow = true;
@@ -308,6 +380,53 @@ export function buildHouse(plan, selectedRoomId = null) {
         insulationMat,
         "insulation",
       );
+    }
+  }
+
+  function addBarriers(modelPlan) {
+    if (modelPlan.showBarriers !== true) return;
+    for (const wall of wrapRuns(modelPlan)) {
+      const dx = wall.b[0] - wall.a[0];
+      const dz = wall.b[1] - wall.a[1];
+      const len = Math.hypot(dx, dz);
+      if (len < 0.05) continue;
+      const ang = Math.atan2(dz, dx);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, WALL_HEIGHT, 0.012), wrapMat);
+      mesh.name = "barrier";
+      mesh.rotation.y = -ang;
+      const nx = -Math.sin(ang);
+      const nz = Math.cos(ang);
+      const signs = faceSigns(wall, modelPlan.walls);
+      const off = signs.outside * (WALL_THICK / 2 + 0.02);
+      mesh.position.set((wall.a[0] + wall.b[0]) / 2 + nx * off, WALL_HEIGHT / 2, (wall.a[1] + wall.b[1]) / 2 + nz * off);
+      mesh.raycast = () => {};
+      house.add(mesh);
+    }
+    const model = roofModel(modelPlan.walls, modelPlan.roof);
+    if (model) {
+      for (const quad of model.quads) {
+        addPoly(
+          quad.map(([x, z]) => [x, model.height(x, z) - 0.03, z]),
+          sarkingMat,
+          "barrier",
+        );
+      }
+    }
+    for (const room of wetRooms(modelPlan)) {
+      if (room.points.length < 3) continue;
+      const shape = new THREE.Shape();
+      room.points.forEach((p, i) => {
+        if (i === 0) shape.moveTo(p[0], p[1]);
+        else shape.lineTo(p[0], p[1]);
+      });
+      shape.closePath();
+      const geo = new THREE.ShapeGeometry(shape);
+      geo.rotateX(-Math.PI / 2);
+      const mesh = new THREE.Mesh(geo, wetMat);
+      mesh.name = "barrier";
+      mesh.position.y = 0.02;
+      mesh.raycast = () => {};
+      house.add(mesh);
     }
   }
 
@@ -815,7 +934,8 @@ export function buildHouse(plan, selectedRoomId = null) {
   const reveal =
     (plan.showElectrical === true && ((plan.fittings || []).length > 0 || (plan.cables || []).length > 0)) ||
     (plan.showPlumbing === true && ((plan.fixtures || []).length > 0 || (plan.pipes || []).length > 0)) ||
-    plan.showInsulation === true;
+    plan.showInsulation === true ||
+    plan.showBarriers === true;
   addBasement();
   if (stumps.length) addStumps(stumps);
   for (const deck of plan.decks || []) addDeck(deck, drop);
@@ -824,15 +944,17 @@ export function buildHouse(plan, selectedRoomId = null) {
   if (plan.framing) {
     addFrame(plan);
     addInsulation(plan);
+    addBarriers(plan);
     return house;
   }
   const selWall = plan.selection?.kind === "wall" ? plan.selection.id : null;
   const selRoom = plan.selection?.kind === "room" ? plan.selection.id : selectedRoomId;
   for (const w of plan.walls) {
     const ops = plan.openings.filter((o) => o.wallId === w.id);
-    wallMesh(w, ops, w.id === selWall, reveal);
+    wallMesh(w, ops, w.id === selWall, reveal, plan.walls);
   }
   addInsulation(plan);
+  addBarriers(plan);
   for (const r of plan.rooms) floorMesh(r, r.id === selRoom);
   const selEq = plan.selection?.kind === "equipment" ? plan.selection.id : null;
   addEquipment(plan.equipment, drop, selEq);

@@ -15,8 +15,13 @@
 import { APP, SCHEMA_VERSION } from "./constants.js";
 import { CABLE, CABLE_TYPES, ELECTRICAL_NOTE, FITTING, FITTING_KINDS, cableLength, cableLengths, fittingCounts } from "./electrical.js";
 import { FIXTURE, FIXTURE_KINDS, PIPE, PIPE_TYPES, PLUMBING_NOTE, pipeLength, pipeLengths, fixtureCounts } from "./plumbing.js";
+import { BARRIER_NOTE } from "./barriers.js";
+import { FINISH_NOTE } from "./finish.js";
+import { HVAC, HVAC_NOTE, HVAC_TYPES, hvacCounts } from "./hvac.js";
 import { INSULATION_NOTE } from "./insulation.js";
 import { MATERIALS_LIMIT, MATERIALS_NOTE, takeoff } from "./materials.js";
+import { PAINT_NOTE } from "./paint.js";
+import { TRIM_NOTE } from "./trim.js";
 import { cloneSite } from "./site.js";
 import { fitWarnings } from "./warnings.js";
 
@@ -158,6 +163,57 @@ function pushElectrical(items, plan) {
   }
 }
 
+function pushPaint(items, qty) {
+  if (!qty?.colours?.length) return;
+  for (const row of qty.colours) {
+    items.push(item("paint", row.colour, `Paint ${row.colour}`, metres(row.area), "m2"));
+  }
+  items.push(item("paint", "paint", "Paint", metres(qty.area), "m2"));
+}
+
+function pushBarriers(items, qty) {
+  if (!qty) return;
+  items.push(item("barriers", "wrap", "Wall wrap", metres(qty.wrap), "m2"));
+  items.push(item("barriers", "sarking", "Roof sarking", metres(qty.sarking), "m2"));
+  items.push(item("barriers", "wet", "Wet-area membrane", metres(qty.wet), "m2"));
+  items.push(item("barriers", "barriers", "Barriers", metres(qty.area), "m2"));
+}
+
+function pushFinish(items, qty) {
+  if (!qty) return;
+  items.push(item("ceiling", "ceiling", "Ceiling lining", metres(qty.ceiling.area), "m2"));
+  items.push(item("ceiling", "ceiling-sheet", "Ceiling sheet", whole(qty.ceiling.sheets), "sheet", { wastage: true }));
+  items.push(item("ceiling", "batten", "Ceiling batten", whole(qty.ceiling.battens), "each", { lengthM: metres(qty.ceiling.battenLength) }));
+  items.push(item("floor", "tiles", "Tiles", metres(qty.covering.tiles), "m2"));
+  items.push(item("floor", "timber", "Timber floor", metres(qty.covering.timber), "m2"));
+  items.push(item("floor", "carpet", "Carpet", metres(qty.covering.carpet), "m2"));
+  if (qty.subfloor.foundation === "slab") {
+    items.push(item("subfloor", "slab", "Subfloor slab", 0, "each"));
+  } else {
+    items.push(item("subfloor", "bearer", "Bearer", whole(qty.subfloor.bearers), "each"));
+    items.push(item("subfloor", "bearer-length", "Bearer length", metres(qty.subfloor.bearerMetres), "m"));
+    items.push(item("subfloor", "joist", "Joist", whole(qty.subfloor.joists), "each"));
+    items.push(item("subfloor", "joist-length", "Joist length", metres(qty.subfloor.joistMetres), "m"));
+  }
+}
+
+function pushTrim(items, qty) {
+  if (!qty) return;
+  items.push(item("framing", "lintel", "Lintel", whole(qty.lintels.count), "each"));
+  items.push(item("framing", "lintel-length", "Lintel length", metres(qty.lintels.metres), "m"));
+  items.push(item("framing", "brace", "Wall brace", whole(qty.bracing.count), "each"));
+  items.push(item("trim", "skirting", "Skirting", metres(qty.trim.skirting), "m"));
+  items.push(item("trim", "architrave", "Architrave", metres(qty.trim.architrave), "m"));
+  items.push(item("trim", "cornice", "Cornice", metres(qty.trim.cornice), "m"));
+}
+
+function pushHvac(items, plan) {
+  const counts = hvacCounts(plan?.furniture);
+  for (const type of HVAC_TYPES) {
+    items.push(item("hvac", type, HVAC[type].label, whole(counts[type]), "each"));
+  }
+}
+
 function pushInsulation(items, qty) {
   if (!qty) return;
   items.push(item("insulation", "wall", "Wall insulation", metres(qty.wallArea), "m2"));
@@ -236,6 +292,11 @@ export function materialsBill(plan) {
   pushElectrical(items, plan);
   pushPlumbing(items, plan);
   pushInsulation(items, result.insulation);
+  pushPaint(items, result.paint);
+  pushBarriers(items, result.barriers);
+  pushFinish(items, result.finish);
+  pushTrim(items, result.trim);
+  pushHvac(items, plan);
   const foundation = result.footings?.foundation || plan?.site?.foundation || null;
   return {
     app: APP,
@@ -249,6 +310,11 @@ export function materialsBill(plan) {
     electricalNote: ELECTRICAL_NOTE,
     plumbingNote: PLUMBING_NOTE,
     insulationNote: INSULATION_NOTE,
+    paintNote: PAINT_NOTE,
+    barrierNote: BARRIER_NOTE,
+    finishNote: FINISH_NOTE,
+    trimNote: TRIM_NOTE,
+    hvacNote: HVAC_NOTE,
     summary: {
       grossFloorAreaM2: metres(result.floorArea),
       wastage: places(result.wastage, 4),
@@ -317,6 +383,11 @@ export function billCsv(bill) {
   lines.push(textRow("note", "electrical", bill.electricalNote || "").map(csvEscape).join(","));
   lines.push(textRow("note", "plumbing", bill.plumbingNote || "").map(csvEscape).join(","));
   lines.push(textRow("note", "insulation", bill.insulationNote || "").map(csvEscape).join(","));
+  lines.push(textRow("note", "paint", bill.paintNote || "").map(csvEscape).join(","));
+  lines.push(textRow("note", "barriers", bill.barrierNote || "").map(csvEscape).join(","));
+  lines.push(textRow("note", "finish", bill.finishNote || "").map(csvEscape).join(","));
+  lines.push(textRow("note", "trim", bill.trimNote || "").map(csvEscape).join(","));
+  lines.push(textRow("note", "hvac", bill.hvacNote || "").map(csvEscape).join(","));
   for (const warning of bill.warnings || []) {
     lines.push(textRow("warning", warning.kind || "", warning.text || "").map(csvEscape).join(","));
   }

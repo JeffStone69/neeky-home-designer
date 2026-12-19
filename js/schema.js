@@ -11,6 +11,8 @@ import { FURN } from "./furniture.js";
 import { uid } from "./geom.js";
 import { cloneInsulation } from "./insulation.js";
 import { cloneMaterials, defaultMaterials } from "./materials.js";
+import { COVERINGS } from "./finish.js";
+import { normalizeColour, readWallPaint, writeWallPaint } from "./paint.js";
 import { EQUIP_KINDS, MOUNTS, cleanEquipment, clonePower, defaultPower } from "./power.js";
 import { CABLE_TYPES, FITTING_KINDS, cableType } from "./electrical.js";
 import { FIXTURE_KINDS, PIPE_TYPES, pipeType } from "./plumbing.js";
@@ -147,6 +149,21 @@ export function validatePlan(data) {
   (Array.isArray(walls) ? walls : []).forEach((w, i) => {
     if (!w || !finitePair(w.a) || !finitePair(w.b)) {
       errors.push(`Wall ${i + 1} has a coordinate that is not a finite number.`);
+      return;
+    }
+    for (const face of ["inside", "outside"]) {
+      const paint = w[face];
+      if (paint == null) continue;
+      if (typeof paint !== "object" || Array.isArray(paint)) {
+        errors.push(`Wall ${i + 1} ${face} paint must be an object.`);
+        continue;
+      }
+      if (paint.colour != null && paint.colour !== "" && !normalizeColour(paint.colour)) {
+        errors.push(`Wall ${i + 1} ${face} paint colour must be a hex colour.`);
+      }
+      if (paint.coats != null && !Number.isFinite(Number(paint.coats))) {
+        errors.push(`Wall ${i + 1} ${face} paint coats is not a finite number.`);
+      }
     }
   });
   const wallCount = Array.isArray(walls) ? walls.length : 0;
@@ -167,6 +184,9 @@ export function validatePlan(data) {
   });
   (Array.isArray(data.rooms) ? data.rooms : []).forEach((r, i) => {
     if (!r || !finitePair(r.labelAt)) errors.push(`Room label ${i + 1} has a coordinate that is not a finite number.`);
+    if (r?.cover != null && !COVERINGS.includes(r.cover)) {
+      errors.push(`Room label ${i + 1} covering must be tiles, timber, or carpet.`);
+    }
   });
   (Array.isArray(data.furniture) ? data.furniture : []).forEach((f, i) => {
     if (!f || typeof f !== "object") {
@@ -435,7 +455,11 @@ export function validatePlan(data) {
 }
 
 export function serializePlan(state) {
-  const walls = (state.walls || []).map((w) => ({ a: [w.a[0], w.a[1]], b: [w.b[0], w.b[1]] }));
+  const walls = (state.walls || []).map((w) => ({
+    a: [w.a[0], w.a[1]],
+    b: [w.b[0], w.b[1]],
+    ...writeWallPaint(w),
+  }));
   const openings = [];
   for (const o of state.openings || []) {
     const wallIndex = state.walls.findIndex((w) => w.id === o.wallId);
@@ -460,7 +484,11 @@ export function serializePlan(state) {
     pins: (state.pins || []).map((p) => [p[0], p[1]]),
     walls,
     openings,
-    rooms: (state.rooms || []).map((r) => ({ name: r.name, labelAt: [r.centroid[0], r.centroid[1]] })),
+    rooms: (state.rooms || []).map((r) => {
+      const row = { name: r.name, labelAt: [r.centroid[0], r.centroid[1]] };
+      if (COVERINGS.includes(r.cover)) row.cover = r.cover;
+      return row;
+    }),
     furniture: (state.furniture || []).map((f) => ({
       type: f.type,
       x: f.x,
@@ -556,6 +584,7 @@ export function deserializePlan(data) {
     id: uid("w"),
     a: finitePair(w.a),
     b: finitePair(w.b),
+    ...readWallPaint(w),
   }));
   const openings = (data.openings || []).map((o) => {
     const wall = walls[o.wallIndex];
@@ -569,10 +598,14 @@ export function deserializePlan(data) {
       sill: Number(o.sill || 0),
     };
   });
-  const labels = (data.rooms || []).map((r) => ({
-    name: String(r.name || "Room"),
-    at: finitePair(r.labelAt),
-  }));
+  const labels = (data.rooms || []).map((r) => {
+    const row = {
+      name: String(r.name || "Room"),
+      at: finitePair(r.labelAt),
+    };
+    if (COVERINGS.includes(r.cover)) row.cover = r.cover;
+    return row;
+  });
   const furniture = (data.furniture || []).map((f) => ({
     id: uid("f"),
     type: String(f.type || "plant"),

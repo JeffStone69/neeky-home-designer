@@ -378,6 +378,7 @@ export function assignLabels(rooms, labels) {
     }
     if (best != null && bestD < 4) {
       room.name = labels[best].name;
+      if (labels[best].cover) room.cover = labels[best].cover;
       used.add(best);
     }
   }
@@ -492,7 +493,11 @@ export function insetArea(room) {
 }
 
 export function labelsFromRooms(rooms) {
-  return rooms.map((r) => ({ name: r.name, at: [...r.centroid] }));
+  return rooms.map((r) => {
+    const row = { name: r.name, at: [...r.centroid] };
+    if (r.cover) row.cover = r.cover;
+    return row;
+  });
 }
 
 function graphOf(walls) {

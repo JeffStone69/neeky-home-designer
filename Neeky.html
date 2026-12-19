@@ -925,9 +925,10 @@
     row-gap: 6px;
   }
   .view-cluster {
-    flex: 1;
-    justify-content: flex-end;
+    flex: 1 0 100%;
+    justify-content: flex-start;
     min-width: 0;
+    overflow-x: auto;
   }
   .tools-cluster {
     flex: 1 0 100%;
@@ -1910,6 +1911,7 @@ function assignLabels(rooms, labels) {
     }
     if (best != null && bestD < 4) {
       room2.name = labels[best].name;
+      if (labels[best].cover) room2.cover = labels[best].cover;
       used.add(best);
     }
   }
@@ -2006,14 +2008,18 @@ function bounds(walls) {
 }
 function insetArea(room2) {
   const a = room2.area;
-  const peri = room2.points.reduce((s, p, i) => {
+  const peri2 = room2.points.reduce((s, p, i) => {
     const q = room2.points[(i + 1) % room2.points.length];
     return s + dist(p, q);
   }, 0);
-  return Math.max(0.1, a - peri * WALL_THICK / 2);
+  return Math.max(0.1, a - peri2 * WALL_THICK / 2);
 }
 function labelsFromRooms(rooms) {
-  return rooms.map((r) => ({ name: r.name, at: [...r.centroid] }));
+  return rooms.map((r) => {
+    const row = { name: r.name, at: [...r.centroid] };
+    if (r.cover) row.cover = r.cover;
+    return row;
+  });
 }
 function graphOf(walls) {
   const index = createVertexIndex();
@@ -3274,10 +3280,10 @@ function basementQuantities(plan) {
   const model = basementModel(plan);
   if (!model) return null;
   const floorM2 = model.rect.w * model.rect.d;
-  const peri = 2 * (model.rect.w + model.rect.d);
+  const peri2 = 2 * (model.rect.w + model.rect.d);
   const doorM2 = model.ramp.width * model.ramp.doorH;
   const wallH = meanWallHeight(model.rect, model.levels.floorY, plan);
-  const wallM2 = Math.max(0, peri * wallH - doorM2);
+  const wallM2 = Math.max(0, peri2 * wallH - doorM2);
   const rampM2 = model.ramp.width * model.ramp.length * Math.hypot(1, model.ramp.slope);
   const yardM2 = model.yard.reduce((sum, strip) => sum + strip.w * strip.d, 0);
   const stairM2 = model.stair.width * model.stair.run;
@@ -3347,6 +3353,43 @@ var init_basement = __esm({
   }
 });
 
+// js/hvac.js
+function hvacCounts(furniture) {
+  const counts = { split: 0, condenser: 0, ducted: 0, exhaust: 0 };
+  for (const piece2 of furniture || []) {
+    if (piece2?.hidden) continue;
+    if (counts[piece2?.type] != null) counts[piece2.type] += 1;
+  }
+  return counts;
+}
+function hvacActive(furniture) {
+  const counts = hvacCounts(furniture);
+  return HVAC_TYPES.some((type) => counts[type] > 0);
+}
+function hvacOrderLines(plan) {
+  if (!hvacActive(plan?.furniture)) return [];
+  const counts = hvacCounts(plan.furniture);
+  return [
+    "HVAC",
+    ...HVAC_TYPES.map((type) => `${HVAC[type].label} ${counts[type]}`),
+    ...wrapWords(HVAC_NOTE, 40)
+  ];
+}
+var HVAC_TYPES, HVAC, HVAC_NOTE;
+var init_hvac = __esm({
+  "js/hvac.js"() {
+    init_power();
+    HVAC_TYPES = ["split", "condenser", "ducted", "exhaust"];
+    HVAC = {
+      split: { label: "Split-system indoor" },
+      condenser: { label: "Split-system outdoor" },
+      ducted: { label: "Ducted indoor" },
+      exhaust: { label: "Exhaust fan" }
+    };
+    HVAC_NOTE = "Planning estimate only. HVAC and exhaust quantities must be confirmed by a licensed electrician or mechanical contractor.";
+  }
+});
+
 // js/electrical.js
 function cableType(cable) {
   return CABLE_TYPES.includes(cable?.type) ? cable.type : "power";
@@ -3382,16 +3425,22 @@ function electricalActive(fittings, cables) {
 function electricalOrderLines(plan) {
   const fittings = plan?.fittings || [];
   const cables = plan?.cables || [];
-  if (!electricalActive(fittings, cables)) return [];
+  const hvac = hvacActive(plan?.furniture);
+  if (!electricalActive(fittings, cables) && !hvac) return [];
   const counts = fittingCounts(fittings);
   const lengths = cableLengths(cables);
-  return [
-    "Electrical",
-    ...FITTING_KINDS.map((kind) => `${FITTING_LINE[kind]} ${counts[kind]}`),
-    `Cable ${formatNum(cableLength(cables))} m`,
-    ...CABLE_TYPES.map((type) => `${CABLE[type].label} ${formatNum(lengths[type])} m`),
-    ...wrapWords(ELECTRICAL_NOTE, 40)
-  ];
+  const lines = [];
+  if (electricalActive(fittings, cables)) {
+    lines.push(
+      "Electrical",
+      ...FITTING_KINDS.map((kind) => `${FITTING_LINE[kind]} ${counts[kind]}`),
+      `Cable ${formatNum(cableLength(cables))} m`,
+      ...CABLE_TYPES.map((type) => `${CABLE[type].label} ${formatNum(lengths[type])} m`),
+      ...wrapWords(ELECTRICAL_NOTE, 40)
+    );
+  }
+  lines.push(...hvacOrderLines(plan));
+  return lines;
 }
 function nearestCable(point, cables, tol) {
   let best = null;
@@ -3426,6 +3475,7 @@ var FITTING_KINDS, FITTING, CABLE_TYPES, CABLE, ELECTRICAL_NOTE, FITTING_LINE;
 var init_electrical = __esm({
   "js/electrical.js"() {
     init_geom();
+    init_hvac();
     init_power();
     FITTING_KINDS = ["point", "light", "switch", "board", "data", "smoke", "ev"];
     FITTING = {
@@ -5020,7 +5070,8 @@ var init_furniture = __esm({
       { id: "entry", label: "Entryway & Storage" },
       { id: "outdoor", label: "Outdoor & Patio" },
       { id: "garage", label: "Garage & Workshop" },
-      { id: "smart", label: "Smart Home Devices" }
+      { id: "smart", label: "Smart Home Devices" },
+      { id: "hvac", label: "HVAC & Ventilation" }
     ];
     FURN = {
       sofa: piece(2.2, 0.9, 0.74, "Sofa", "living", "sofa"),
@@ -5102,14 +5153,18 @@ var init_furniture = __esm({
       plug: piece(0.06, 0.04, 0.08, "Smart plug", "smart", "device", { elev: SMART_MOUNT_H.plug, min: 0.03, minH: 0.03 }),
       evcharge: piece(0.28, 0.16, 0.4, "EV charger", "smart", "wall", { elev: SMART_MOUNT_H.evcharge, min: 0.1, minH: 0.15 }),
       solarinv: piece(0.5, 0.18, 0.7, "Solar inverter", "smart", "wall", { elev: SMART_MOUNT_H.solarinv, min: 0.15, minH: 0.2 }),
-      homebatt: piece(0.7, 0.18, 1.1, "Home battery", "smart", "wall", { elev: SMART_MOUNT_H.homebatt, min: 0.15, minH: 0.3 })
+      homebatt: piece(0.7, 0.18, 1.1, "Home battery", "smart", "wall", { elev: SMART_MOUNT_H.homebatt, min: 0.15, minH: 0.3 }),
+      split: piece(0.9, 0.22, 0.3, "Split-system indoor", "hvac", "wall", { elev: 2.15, min: 0.4, minH: 0.2 }),
+      condenser: piece(0.85, 0.35, 0.6, "Split-system outdoor", "hvac", "appliance"),
+      ducted: piece(1, 0.6, 0.4, "Ducted indoor", "hvac", "appliance"),
+      exhaust: piece(0.3, 0.3, 0.12, "Exhaust fan", "hvac", "device", { elev: 2.55, round: true, min: 0.15, minH: 0.06 })
     };
     TANK_W = 1.8;
     TANK_D = 0.6;
   }
 });
 
-// js/roof.js
+// js/paint.js
 function finite2(v, fallback) {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
@@ -5118,6 +5173,171 @@ function clamp3(n, lo, hi) {
   return Math.min(hi, Math.max(lo, n));
 }
 function roundMm3(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function normalizeColour(value) {
+  if (typeof value !== "string") return null;
+  const raw = value.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(raw)) return raw;
+  if (/^#[0-9a-f]{3}$/.test(raw)) {
+    return `#${raw[1]}${raw[1]}${raw[2]}${raw[2]}${raw[3]}${raw[3]}`;
+  }
+  return null;
+}
+function wallFacePaint(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const colour = normalizeColour(raw.colour);
+  if (!colour) return null;
+  const coats = Math.round(clamp3(finite2(raw.coats, DEFAULT_COATS), 0, 5));
+  if (!(coats > 0)) return null;
+  return { colour, coats };
+}
+function cloneFacePaint(raw) {
+  const face = wallFacePaint(raw);
+  return face ? { colour: face.colour, coats: face.coats } : null;
+}
+function cloneWall(wall) {
+  const row = { ...wall, a: [...wall.a], b: [...wall.b] };
+  const inside = cloneFacePaint(wall?.inside);
+  const outside = cloneFacePaint(wall?.outside);
+  if (inside) row.inside = inside;
+  else delete row.inside;
+  if (outside) row.outside = outside;
+  else delete row.outside;
+  return row;
+}
+function readWallPaint(raw) {
+  const row = {};
+  const inside = cloneFacePaint(raw?.inside);
+  const outside = cloneFacePaint(raw?.outside);
+  if (inside) row.inside = inside;
+  if (outside) row.outside = outside;
+  return row;
+}
+function writeWallPaint(wall) {
+  return readWallPaint(wall);
+}
+function setWallFace(wall, face, colour, coats) {
+  if (!wall || !PAINT_FACES.includes(face)) return;
+  const next = wallFacePaint({ colour, coats: coats ?? wall[face]?.coats ?? DEFAULT_COATS });
+  if (next) wall[face] = next;
+  else delete wall[face];
+}
+function interiorsOf(walls) {
+  return closedFaces(walls || []).filter((face) => face.area > 1e-4);
+}
+function sideInside(wall, sign2, interiors) {
+  const len = wallLen(wall);
+  if (!(len > 1e-6)) return false;
+  const dx = (wall.b[0] - wall.a[0]) / len;
+  const dz = (wall.b[1] - wall.a[1]) / len;
+  const mx = (wall.a[0] + wall.b[0]) / 2;
+  const mz = (wall.a[1] + wall.b[1]) / 2;
+  const p = [mx + -dz * 0.05 * sign2, mz + dx * 0.05 * sign2];
+  return interiors.some((face) => pointInPoly(p, face.points));
+}
+function canonicalPlus(wall) {
+  const ax = wall.a[0];
+  const az = wall.a[1];
+  const bx = wall.b[0];
+  const bz = wall.b[1];
+  if (ax > bx + 1e-9 || Math.abs(ax - bx) < 1e-9 && az > bz) return -1;
+  return 1;
+}
+function faceSigns(wall, walls) {
+  const interiors = interiorsOf(walls);
+  const plusIn = sideInside(wall, 1, interiors);
+  const minusIn = sideInside(wall, -1, interiors);
+  if (plusIn !== minusIn) {
+    return {
+      inside: plusIn ? 1 : -1,
+      outside: plusIn ? -1 : 1,
+      internal: false
+    };
+  }
+  const plus = canonicalPlus(wall);
+  return {
+    inside: plus,
+    outside: -plus,
+    internal: plusIn && minusIn
+  };
+}
+function faceLabels(wall, walls) {
+  const signs = faceSigns(wall, walls);
+  if (signs.internal) return { inside: "Side A", outside: "Side B" };
+  return { inside: "Inside", outside: "Outside" };
+}
+function openingHole(opening, length) {
+  const width = Math.min(Math.max(Number(opening.width) || 0, 0), length);
+  const height = Math.min(Math.max(Number(opening.height) || 0, 0), WALL_HEIGHT);
+  if (!(width > 0.01) || !(height > 0.01)) return 0;
+  return width * height;
+}
+function faceArea(wall, openings) {
+  const length = wallLen(wall);
+  if (!(length > 1e-6)) return 0;
+  let hole = 0;
+  for (const opening of openings || []) {
+    if (!opening || opening.wallId !== wall.id) continue;
+    hole += openingHole(opening, length);
+  }
+  return roundMm3(Math.max(0, length * WALL_HEIGHT - hole));
+}
+function paintTakeoff(plan) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const wall of plan?.walls || []) {
+    const area3 = faceArea(wall, plan?.openings);
+    if (!(area3 > 0)) continue;
+    for (const face of PAINT_FACES) {
+      const paint = wallFacePaint(wall[face]);
+      if (!paint) continue;
+      const row = groups.get(paint.colour) || { colour: paint.colour, area: 0, coats: paint.coats, mixed: false };
+      row.area += area3;
+      if (row.coats !== paint.coats) row.mixed = true;
+      groups.set(paint.colour, row);
+    }
+  }
+  const colours = [...groups.values()].map((row) => ({
+    colour: row.colour,
+    area: roundMm3(row.area),
+    coats: row.mixed ? null : row.coats
+  })).sort((a, b) => a.colour.localeCompare(b.colour));
+  const area2 = roundMm3(colours.reduce((sum, row) => sum + row.area, 0));
+  return { colours, area: area2 };
+}
+function paintOrderLines(plan) {
+  const qty = paintTakeoff(plan);
+  if (!(qty.area > 0)) return [];
+  const lines = ["Paint"];
+  for (const row of qty.colours) {
+    const coats = row.coats != null ? ` · ${row.coats} coat${row.coats === 1 ? "" : "s"}` : "";
+    lines.push(`${row.colour} ${formatNum(row.area)} m2${coats}`);
+  }
+  lines.push(`Paint ${formatNum(qty.area)} m2`);
+  lines.push(...wrapWords(PAINT_NOTE, 40));
+  return lines;
+}
+var DEFAULT_COATS, PAINT_FACES, PAINT_NOTE;
+var init_paint = __esm({
+  "js/paint.js"() {
+    init_constants();
+    init_geom();
+    init_power();
+    DEFAULT_COATS = 2;
+    PAINT_FACES = ["inside", "outside"];
+    PAINT_NOTE = "Planning estimate only. Paint colour, coats, and area must be confirmed before purchase or apply.";
+  }
+});
+
+// js/roof.js
+function finite3(v, fallback) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+function clamp4(n, lo, hi) {
+  return Math.min(hi, Math.max(lo, n));
+}
+function roundMm4(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function defaultRoof() {
@@ -5136,11 +5356,11 @@ function normalizeRoof(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return d;
   return {
     shape: raw.shape === "gable" ? "gable" : "skillion",
-    pitch: clamp3(finite2(raw.pitch, d.pitch), 0, 60),
-    eave: clamp3(finite2(raw.eave, d.eave), 0, 2),
-    gable: clamp3(finite2(raw.gable, d.gable), 0, 2),
+    pitch: clamp4(finite3(raw.pitch, d.pitch), 0, 60),
+    eave: clamp4(finite3(raw.eave, d.eave), 0, 2),
+    gable: clamp4(finite3(raw.gable, d.gable), 0, 2),
     high: ROOF_HIGHS.includes(raw.high) ? raw.high : d.high,
-    rainfall: clamp3(finite2(raw.rainfall, d.rainfall), 0, 1e4),
+    rainfall: clamp4(finite3(raw.rainfall, d.rainfall), 0, 1e4),
     fillWalls: raw.fillWalls === false ? false : true
   };
 }
@@ -5179,15 +5399,15 @@ function roofModel(walls, roof) {
   const slopeAxis = spec.shape === "gable" ? box.w >= box.h ? "z" : "x" : spec.high === "east" || spec.high === "west" ? "x" : "z";
   const span = slopeAxis === "z" ? box.h : box.w;
   const cross = slopeAxis === "z" ? box.w : box.h;
-  const along3 = roundMm3(cross + 2 * spec.gable);
-  const run = roundMm3(span + 2 * spec.eave);
+  const along3 = roundMm4(cross + 2 * spec.gable);
+  const run = roundMm4(span + 2 * spec.eave);
   const pitchRad = spec.pitch * Math.PI / 180;
   const cos = Math.cos(pitchRad) || 1;
   const tan = Math.tan(pitchRad);
   const fillRaw = spec.fillWalls === false || !(tan > 0) ? 0 : spec.shape === "gable" ? 0.5 * span * span * tan : cross * span * tan + span * span * tan;
-  const fillWallArea = roundMm3(fillRaw);
-  const slope = roundMm3(run / cos);
-  const area2 = roundMm3(slope * along3);
+  const fillWallArea = roundMm4(fillRaw);
+  const slope = roundMm4(run / cos);
+  const area2 = roundMm4(slope * along3);
   const eavePad = slopeAxis === "z" ? spec.eave : spec.gable;
   const vergePad = slopeAxis === "z" ? spec.gable : spec.eave;
   const minX = box.minX - vergePad;
@@ -5204,9 +5424,9 @@ function roofModel(walls, roof) {
   let quads;
   let ridge = null;
   if (spec.shape === "gable") {
-    const halfRun = roundMm3(span / 2 + spec.eave);
-    const halfSlope = roundMm3(halfRun / cos);
-    const halfArea = roundMm3(halfSlope * along3);
+    const halfRun = roundMm4(span / 2 + spec.eave);
+    const halfSlope = roundMm4(halfRun / cos);
+    const halfArea = roundMm4(halfSlope * along3);
     if (slopeAxis === "z") {
       const midZ = (box.minZ + box.maxZ) / 2;
       planes = [
@@ -5263,10 +5483,10 @@ function roofModel(walls, roof) {
   const usedSlope = planes[0].slope;
   const rafterCount = gridCount(along3, RAFTER_SPACING) * planes.length;
   const battenCount = gridCount(usedSlope, BATTEN_SPACING) * planes.length;
-  const sheetCount2 = (along3 > 1e-6 ? Math.ceil(along3 / COVER_WIDTH - 1e-9) : 0) * planes.length;
+  const sheetCount3 = (along3 > 1e-6 ? Math.ceil(along3 / COVER_WIDTH - 1e-9) : 0) * planes.length;
   const gutters = planes.map((plane) => ({ face: plane.face, length: plane.along }));
   const gutterLength = gutters.reduce((sum, gutter) => sum + gutter.length, 0);
-  const catchment = roundMm3(along3 * run);
+  const catchment = roundMm4(along3 * run);
   const heightSpec = { shape: spec.shape, slopeAxis, high: spec.high, box, tan };
   return {
     shape: spec.shape,
@@ -5292,7 +5512,7 @@ function roofModel(walls, roof) {
     battenLength: along3,
     battenCount,
     sheetLength: usedSlope,
-    sheetCount: sheetCount2,
+    sheetCount: sheetCount3,
     ridgeLength: spec.shape === "gable" ? along3 : 0,
     flashingLength: along3,
     height(x, z) {
@@ -5368,14 +5588,14 @@ var init_roof = __esm({
 });
 
 // js/insulation.js
-function finite3(v, fallback) {
+function finite4(v, fallback) {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
-function clamp4(n, lo, hi) {
+function clamp5(n, lo, hi) {
   return Math.min(hi, Math.max(lo, n));
 }
-function roundMm4(n) {
+function roundMm5(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function defaultInsulation() {
@@ -5387,13 +5607,13 @@ function normalizeInsulation(raw) {
   const type = typeof raw.type === "string" ? raw.type.trim() : "";
   return {
     type: type ? type.slice(0, 32) : d.type,
-    rValue: clamp4(finite3(raw.rValue, d.rValue), 0, 10)
+    rValue: clamp5(finite4(raw.rValue, d.rValue), 0, 10)
   };
 }
 function cloneInsulation(raw) {
   return normalizeInsulation(raw);
 }
-function openingHole(opening, length) {
+function openingHole2(opening, length) {
   const width = Math.min(Math.max(Number(opening.width) || 0, 0), length);
   const height = Math.min(Math.max(Number(opening.height) || 0, 0), WALL_HEIGHT);
   if (!(width > 0.01) || !(height > 0.01)) return 0;
@@ -5409,11 +5629,11 @@ function wallCavityArea(plan) {
     let hole = 0;
     for (const opening of openings) {
       if (!opening || opening.wallId !== wall.id) continue;
-      hole += openingHole(opening, length);
+      hole += openingHole2(opening, length);
     }
     area2 += Math.max(0, length * WALL_HEIGHT - hole);
   }
-  return roundMm4(area2);
+  return roundMm5(area2);
 }
 function fillCavityArea(plan) {
   const model = roofModel(plan?.walls, plan?.roof);
@@ -5427,14 +5647,14 @@ function roofCavityArea(plan) {
   const span = model.slopeAxis === "z" ? model.box.h : model.box.w;
   const cross = model.slopeAxis === "z" ? model.box.w : model.box.h;
   if (!(span > 1e-6) || !(cross > 1e-6)) return 0;
-  return roundMm4(span / cos * cross);
+  return roundMm5(span / cos * cross);
 }
 function insulationTakeoff(plan, wastage = 0) {
   const spec = normalizeInsulation(plan?.insulation);
   const wallArea = wallCavityArea(plan);
   const fillArea = fillCavityArea(plan);
   const roofArea = roofCavityArea(plan);
-  const area2 = roundMm4(wallArea + fillArea + roofArea);
+  const area2 = roundMm5(wallArea + fillArea + roofArea);
   const waste = Number.isFinite(Number(wastage)) ? Math.min(1, Math.max(0, Number(wastage))) : 0;
   return {
     type: spec.type,
@@ -5443,7 +5663,7 @@ function insulationTakeoff(plan, wastage = 0) {
     fillArea,
     roofArea,
     area: area2,
-    orderArea: roundMm4(area2 * (1 + waste))
+    orderArea: roundMm5(area2 * (1 + waste))
   };
 }
 function mergeSpans(spans) {
@@ -5633,8 +5853,118 @@ var init_insulation = __esm({
   }
 });
 
+// js/barriers.js
+function roundMm6(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function roomsOf2(plan) {
+  if (plan?.rooms?.length) return plan.rooms;
+  return assignLabels(computeRooms(plan?.walls || []), plan?.labels || []);
+}
+function openingHole3(opening, length) {
+  const width = Math.min(Math.max(Number(opening.width) || 0, 0), length);
+  const height = Math.min(Math.max(Number(opening.height) || 0, 0), WALL_HEIGHT);
+  if (!(width > 0.01) || !(height > 0.01)) return 0;
+  return width * height;
+}
+function claddingFaces(wall, interiors) {
+  const len = wallLen(wall);
+  if (!(len > 1e-6)) return 0;
+  const dx = (wall.b[0] - wall.a[0]) / len;
+  const dz = (wall.b[1] - wall.a[1]) / len;
+  const mx = (wall.a[0] + wall.b[0]) / 2;
+  const mz = (wall.a[1] + wall.b[1]) / 2;
+  let cladding = 0;
+  for (const sign2 of [1, -1]) {
+    const p = [mx + -dz * 0.05 * sign2, mz + dx * 0.05 * sign2];
+    if (!interiors.some((face) => pointInPoly(p, face.points))) cladding += 1;
+  }
+  return cladding;
+}
+function isWetRoom(room2) {
+  return WET_NAME.test(String(room2?.name || ""));
+}
+function wrapArea(plan) {
+  const walls = plan?.walls || [];
+  const openings = plan?.openings || [];
+  const interiors = closedFaces(walls).filter((face) => face.area > 1e-4);
+  let area2 = 0;
+  for (const wall of walls) {
+    const length = wallLen(wall);
+    const faces = claddingFaces(wall, interiors);
+    if (!(length > 1e-6) || !(faces > 0)) continue;
+    let hole = 0;
+    for (const opening of openings) {
+      if (!opening || opening.wallId !== wall.id) continue;
+      hole += openingHole3(opening, length);
+    }
+    area2 += faces * Math.max(0, length * WALL_HEIGHT - hole);
+  }
+  area2 += fillCavityArea(plan);
+  return roundMm6(area2);
+}
+function wrapRuns(plan) {
+  const walls = plan?.walls || [];
+  const interiors = closedFaces(walls).filter((face) => face.area > 1e-4);
+  return walls.filter((wall) => claddingFaces(wall, interiors) > 0 && wallLen(wall) > 1e-6);
+}
+function wetRooms(plan) {
+  return roomsOf2(plan).filter(isWetRoom);
+}
+function wetArea(plan) {
+  let area2 = 0;
+  for (const room2 of wetRooms(plan)) {
+    const floor = internalArea(room2);
+    let peri2 = 0;
+    const pts = room2.points || [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      peri2 += Math.hypot(b[0] - a[0], b[1] - a[1]);
+    }
+    area2 += floor + peri2 * WET_UPSTAND;
+  }
+  return roundMm6(area2);
+}
+function barrierTakeoff(plan) {
+  const wrap = wrapArea(plan);
+  const sarking = roofCavityArea(plan);
+  const wet = wetArea(plan);
+  return {
+    wrap,
+    sarking,
+    wet,
+    area: roundMm6(wrap + sarking + wet)
+  };
+}
+function barrierOrderLines(plan) {
+  const qty = barrierTakeoff(plan);
+  if (!(qty.area > 0) && !(plan?.walls || []).length) return [];
+  if (!(plan?.walls || []).some((wall) => wallLen(wall) > 1e-6)) return [];
+  return [
+    "Barriers",
+    `Wall wrap ${formatNum(qty.wrap)} m2`,
+    `Roof sarking ${formatNum(qty.sarking)} m2`,
+    `Wet-area membrane ${formatNum(qty.wet)} m2`,
+    `Barriers ${formatNum(qty.area)} m2`,
+    ...wrapWords(BARRIER_NOTE, 40)
+  ];
+}
+var WET_UPSTAND, BARRIER_NOTE, WET_NAME;
+var init_barriers = __esm({
+  "js/barriers.js"() {
+    init_constants();
+    init_geom();
+    init_insulation();
+    init_power();
+    WET_UPSTAND = 1.8;
+    BARRIER_NOTE = "Planning estimate only. Wrap, sarking, and wet-area membrane must be confirmed before purchase or install.";
+    WET_NAME = /bath|laundry|ensuite|shower|\bwc\b|toilet/i;
+  }
+});
+
 // js/framing.js
-function roundMm5(n) {
+function roundMm7(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function stations(length, spacing) {
@@ -5643,7 +5973,7 @@ function stations(length, spacing) {
   const out = [];
   for (let i = 0; i < n; i++) {
     const d = i === n - 1 ? length : Math.min(length, i * spacing);
-    const v = roundMm5(d);
+    const v = roundMm7(d);
     if (!out.length || Math.abs(out[out.length - 1] - v) > 1e-4) out.push(v);
   }
   return out;
@@ -5669,10 +5999,10 @@ function platePieces(length, doors) {
   const pieces = [];
   let cursor = 0;
   for (const gap of merged) {
-    if (gap.a - cursor > 1e-4) pieces.push({ start: cursor, end: gap.a, length: roundMm5(gap.a - cursor) });
+    if (gap.a - cursor > 1e-4) pieces.push({ start: cursor, end: gap.a, length: roundMm7(gap.a - cursor) });
     cursor = gap.b;
   }
-  if (length - cursor > 1e-4) pieces.push({ start: cursor, end: length, length: roundMm5(length - cursor) });
+  if (length - cursor > 1e-4) pieces.push({ start: cursor, end: length, length: roundMm7(length - cursor) });
   return pieces;
 }
 function along2(wall, dist2, length) {
@@ -5681,12 +6011,12 @@ function along2(wall, dist2, length) {
 }
 function jackStation(edge, span, length, grid) {
   const hit = grid.some((d2) => Math.abs(d2 - edge) < 0.02);
-  if (!hit) return roundMm5(edge);
+  if (!hit) return roundMm7(edge);
   const centre = (span.a + span.b) / 2;
   const outside = edge <= centre ? -1 : 1;
   let d = edge + outside * JACK_NUDGE;
   if (d < 0.02 || d > length - 0.02) d = edge - outside * JACK_NUDGE;
-  return roundMm5(Math.min(length, Math.max(0, d)));
+  return roundMm7(Math.min(length, Math.max(0, d)));
 }
 function bearerRuns(stumps) {
   const rows = /* @__PURE__ */ new Map();
@@ -5797,7 +6127,7 @@ function pushTopPlate(plates, a, b, y0, y1, role) {
     role,
     a: [a[0], a[1]],
     b: [b[0], b[1]],
-    length: roundMm5(length),
+    length: roundMm7(length),
     rot: Math.atan2(dz, dx),
     y0,
     y1
@@ -5877,7 +6207,7 @@ function nogginsOnWall(wall, wallStuds, spans, length, rot) {
       wallId: wall.id,
       a: along2(wall, left + STUD_THICK / 2, length),
       b: along2(wall, right - STUD_THICK / 2, length),
-      length: roundMm5(gap),
+      length: roundMm7(gap),
       rot,
       y
     });
@@ -5977,6 +6307,143 @@ var init_framing = __esm({
     init_roof();
     init_geom();
     JACK_NUDGE = 0.045;
+  }
+});
+
+// js/finish.js
+function roundMm8(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function roomsOf3(plan) {
+  if (plan?.rooms?.length) return plan.rooms;
+  return assignLabels(computeRooms(plan?.walls || []), plan?.labels || []);
+}
+function defaultCover(room2) {
+  const name = String(room2?.name || "");
+  if (isWetRoom(room2) || /bath|laundry/i.test(name)) return "tiles";
+  if (/bed/i.test(name)) return "carpet";
+  return "timber";
+}
+function roomCover(room2) {
+  return COVERINGS.includes(room2?.cover) ? room2.cover : defaultCover(room2);
+}
+function sheetCount(area2, wastage) {
+  if (!(area2 > 0)) return 0;
+  return Math.ceil(area2 * (1 + wastage) / SHEET_AREA - 1e-9);
+}
+function ceilingTakeoff(plan, wastage = 0) {
+  const rooms = roomsOf3(plan);
+  let area2 = 0;
+  for (const room2 of rooms) area2 += internalArea(room2);
+  area2 = roundMm8(area2);
+  const box = dimensionBox(plan?.walls || [], "inside");
+  const span = box ? Math.min(box.w, box.h) : 0;
+  const run = box ? Math.max(box.w, box.h) : 0;
+  const battens = span > 0.1 && run > 0.1 ? Math.ceil(run / BATTEN_SPACING2 - 1e-9) + 1 : 0;
+  const battenMetres = roundMm8(battens * span);
+  const waste = Number.isFinite(Number(wastage)) ? Math.min(1, Math.max(0, Number(wastage))) : 0;
+  return {
+    area: area2,
+    sheets: sheetCount(area2, waste),
+    battens,
+    battenLength: roundMm8(span),
+    battenMetres
+  };
+}
+function coveringTakeoff(plan) {
+  const groups = { tiles: 0, timber: 0, carpet: 0 };
+  const rooms = [];
+  for (const room2 of roomsOf3(plan)) {
+    const cover2 = roomCover(room2);
+    const area2 = roundMm8(internalArea(room2));
+    groups[cover2] += area2;
+    rooms.push({ name: room2.name, cover: cover2, area: area2 });
+  }
+  for (const key of COVERINGS) groups[key] = roundMm8(groups[key]);
+  return { ...groups, rooms, area: roundMm8(groups.tiles + groups.timber + groups.carpet) };
+}
+function joistRuns(plan) {
+  if (plan?.site?.foundation === "slab") return [];
+  const box = dimensionBox(plan?.walls || [], "centreline");
+  if (!box || !(box.w > 0.2) || !(box.h > 0.2)) return [];
+  const alongX = box.w >= box.h;
+  const span = alongX ? box.h : box.w;
+  const run = alongX ? box.w : box.h;
+  const count = Math.ceil(run / JOIST_SPACING - 1e-9) + 1;
+  const runs = [];
+  for (let i = 0; i < count; i++) {
+    const d = i === count - 1 ? run : Math.min(run, i * JOIST_SPACING);
+    if (alongX) {
+      const x = box.minX + d;
+      runs.push({ a: [x, box.minZ], b: [x, box.maxZ], length: roundMm8(span) });
+    } else {
+      const z = box.minZ + d;
+      runs.push({ a: [box.minX, z], b: [box.maxX, z], length: roundMm8(span) });
+    }
+  }
+  return runs;
+}
+function subfloorTakeoff(plan) {
+  if (plan?.site?.foundation === "slab") {
+    return { foundation: "slab", bearers: 0, bearerMetres: 0, joists: 0, joistMetres: 0 };
+  }
+  const bearers = bearerRuns(plan?.stumps);
+  const bearerMetres = roundMm8(
+    bearers.reduce((sum, run) => sum + Math.hypot(run.b[0] - run.a[0], run.b[1] - run.a[1]), 0)
+  );
+  const joists = joistRuns(plan);
+  const joistMetres = roundMm8(joists.reduce((sum, run) => sum + run.length, 0));
+  return {
+    foundation: plan?.site?.foundation || "stumps",
+    bearers: bearers.length,
+    bearerMetres,
+    joists: joists.length,
+    joistMetres
+  };
+}
+function finishTakeoff(plan, wastage = 0) {
+  return {
+    ceiling: ceilingTakeoff(plan, wastage),
+    covering: coveringTakeoff(plan),
+    subfloor: subfloorTakeoff(plan)
+  };
+}
+function finishOrderLines(plan, wastage = 0) {
+  if (!(plan?.walls || []).length) return [];
+  const qty = finishTakeoff(plan, wastage);
+  const lines = [
+    "Ceiling",
+    `Ceiling ${formatNum(qty.ceiling.area)} m2 · ${qty.ceiling.sheets} sheets`,
+    `Ceiling battens ${qty.ceiling.battens} · ${formatNum(qty.ceiling.battenMetres)} m`,
+    "Floor covering",
+    `Tiles ${formatNum(qty.covering.tiles)} m2`,
+    `Timber ${formatNum(qty.covering.timber)} m2`,
+    `Carpet ${formatNum(qty.covering.carpet)} m2`
+  ];
+  if (qty.subfloor.foundation === "slab") {
+    lines.push("Subfloor slab");
+  } else {
+    lines.push(
+      `Bearers ${qty.subfloor.bearers} · ${formatNum(qty.subfloor.bearerMetres)} m`,
+      `Joists ${qty.subfloor.joists} · ${formatNum(qty.subfloor.joistMetres)} m`
+    );
+  }
+  lines.push(...wrapWords(FINISH_NOTE, 40));
+  return lines;
+}
+var COVERINGS, JOIST_SPACING, BATTEN_SPACING2, FINISH_NOTE, SHEET_AREA;
+var init_finish = __esm({
+  "js/finish.js"() {
+    init_constants();
+    init_geom();
+    init_framing();
+    init_barriers();
+    init_power();
+    COVERINGS = ["tiles", "timber", "carpet"];
+    JOIST_SPACING = 0.45;
+    BATTEN_SPACING2 = STUD_SPACING;
+    FINISH_NOTE = "Planning estimate only. Ceiling, floor covering, and subfloor quantities must be confirmed before purchase or install.";
+    SHEET_AREA = 1.2 * 2.4;
   }
 });
 
@@ -6407,7 +6874,7 @@ function generateUUID() {
   const uuid = _lut[d0 & 255] + _lut[d0 >> 8 & 255] + _lut[d0 >> 16 & 255] + _lut[d0 >> 24 & 255] + "-" + _lut[d1 & 255] + _lut[d1 >> 8 & 255] + "-" + _lut[d1 >> 16 & 15 | 64] + _lut[d1 >> 24 & 255] + "-" + _lut[d2 & 63 | 128] + _lut[d2 >> 8 & 255] + "-" + _lut[d2 >> 16 & 255] + _lut[d2 >> 24 & 255] + _lut[d3 & 255] + _lut[d3 >> 8 & 255] + _lut[d3 >> 16 & 255] + _lut[d3 >> 24 & 255];
   return uuid.toLowerCase();
 }
-function clamp5(value, min, max) {
+function clamp6(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 function euclideanModulo(n, m) {
@@ -6728,7 +7195,7 @@ function _generateTables() {
 }
 function toHalfFloat(val) {
   if (Math.abs(val) > 65504) console.warn("THREE.DataUtils.toHalfFloat(): Value out of range.");
-  val = clamp5(val, -65504, 65504);
+  val = clamp6(val, -65504, 65504);
   _tables.floatView[0] = val;
   const f = _tables.uint32View[0];
   const e = f >> 23 & 511;
@@ -14691,7 +15158,7 @@ var init_three_module = __esm({
       DEG2RAD,
       RAD2DEG,
       generateUUID,
-      clamp: clamp5,
+      clamp: clamp6,
       euclideanModulo,
       mapLinear,
       inverseLerp,
@@ -14915,7 +15382,7 @@ var init_three_module = __esm({
         const denominator = Math.sqrt(this.lengthSq() * v.lengthSq());
         if (denominator === 0) return Math.PI / 2;
         const theta = this.dot(v) / denominator;
-        return Math.acos(clamp5(theta, -1, 1));
+        return Math.acos(clamp6(theta, -1, 1));
       }
       distanceTo(v) {
         return Math.sqrt(this.distanceToSquared(v));
@@ -16450,7 +16917,7 @@ var init_three_module = __esm({
         return this.normalize();
       }
       angleTo(q) {
-        return 2 * Math.acos(Math.abs(clamp5(this.dot(q), -1, 1)));
+        return 2 * Math.acos(Math.abs(clamp6(this.dot(q), -1, 1)));
       }
       rotateTowards(q, step) {
         const angle2 = this.angleTo(q);
@@ -16919,7 +17386,7 @@ var init_three_module = __esm({
         const denominator = Math.sqrt(this.lengthSq() * v.lengthSq());
         if (denominator === 0) return Math.PI / 2;
         const theta = this.dot(v) / denominator;
-        return Math.acos(clamp5(theta, -1, 1));
+        return Math.acos(clamp6(theta, -1, 1));
       }
       distanceTo(v) {
         return Math.sqrt(this.distanceToSquared(v));
@@ -18512,7 +18979,7 @@ var init_three_module = __esm({
         const m31 = te[2], m32 = te[6], m33 = te[10];
         switch (order) {
           case "XYZ":
-            this._y = Math.asin(clamp5(m13, -1, 1));
+            this._y = Math.asin(clamp6(m13, -1, 1));
             if (Math.abs(m13) < 0.9999999) {
               this._x = Math.atan2(-m23, m33);
               this._z = Math.atan2(-m12, m11);
@@ -18522,7 +18989,7 @@ var init_three_module = __esm({
             }
             break;
           case "YXZ":
-            this._x = Math.asin(-clamp5(m23, -1, 1));
+            this._x = Math.asin(-clamp6(m23, -1, 1));
             if (Math.abs(m23) < 0.9999999) {
               this._y = Math.atan2(m13, m33);
               this._z = Math.atan2(m21, m22);
@@ -18532,7 +18999,7 @@ var init_three_module = __esm({
             }
             break;
           case "ZXY":
-            this._x = Math.asin(clamp5(m32, -1, 1));
+            this._x = Math.asin(clamp6(m32, -1, 1));
             if (Math.abs(m32) < 0.9999999) {
               this._y = Math.atan2(-m31, m33);
               this._z = Math.atan2(-m12, m22);
@@ -18542,7 +19009,7 @@ var init_three_module = __esm({
             }
             break;
           case "ZYX":
-            this._y = Math.asin(-clamp5(m31, -1, 1));
+            this._y = Math.asin(-clamp6(m31, -1, 1));
             if (Math.abs(m31) < 0.9999999) {
               this._x = Math.atan2(m32, m33);
               this._z = Math.atan2(m21, m11);
@@ -18552,7 +19019,7 @@ var init_three_module = __esm({
             }
             break;
           case "YZX":
-            this._z = Math.asin(clamp5(m21, -1, 1));
+            this._z = Math.asin(clamp6(m21, -1, 1));
             if (Math.abs(m21) < 0.9999999) {
               this._x = Math.atan2(-m23, m22);
               this._y = Math.atan2(-m31, m11);
@@ -18562,7 +19029,7 @@ var init_three_module = __esm({
             }
             break;
           case "XZY":
-            this._z = Math.asin(-clamp5(m12, -1, 1));
+            this._z = Math.asin(-clamp6(m12, -1, 1));
             if (Math.abs(m12) < 0.9999999) {
               this._x = Math.atan2(m32, m22);
               this._y = Math.atan2(m13, m11);
@@ -19598,8 +20065,8 @@ var init_three_module = __esm({
       }
       setHSL(h, s, l, colorSpace = ColorManagement.workingColorSpace) {
         h = euclideanModulo(h, 1);
-        s = clamp5(s, 0, 1);
-        l = clamp5(l, 0, 1);
+        s = clamp6(s, 0, 1);
+        l = clamp6(l, 0, 1);
         if (s === 0) {
           this.r = this.g = this.b = l;
         } else {
@@ -19721,7 +20188,7 @@ var init_three_module = __esm({
       }
       getHex(colorSpace = SRGBColorSpace) {
         ColorManagement.fromWorkingColorSpace(_color.copy(this), colorSpace);
-        return Math.round(clamp5(_color.r * 255, 0, 255)) * 65536 + Math.round(clamp5(_color.g * 255, 0, 255)) * 256 + Math.round(clamp5(_color.b * 255, 0, 255));
+        return Math.round(clamp6(_color.r * 255, 0, 255)) * 65536 + Math.round(clamp6(_color.g * 255, 0, 255)) * 256 + Math.round(clamp6(_color.b * 255, 0, 255));
       }
       getHexString(colorSpace = SRGBColorSpace) {
         return ("000000" + this.getHex(colorSpace).toString(16)).slice(-6);
@@ -28115,13 +28582,13 @@ void main() {
           vec.crossVectors(tangents[i - 1], tangents[i]);
           if (vec.length() > Number.EPSILON) {
             vec.normalize();
-            const theta = Math.acos(clamp5(tangents[i - 1].dot(tangents[i]), -1, 1));
+            const theta = Math.acos(clamp6(tangents[i - 1].dot(tangents[i]), -1, 1));
             normals[i].applyMatrix4(mat.makeRotationAxis(vec, theta));
           }
           binormals[i].crossVectors(tangents[i], normals[i]);
         }
         if (closed === true) {
-          let theta = Math.acos(clamp5(normals[0].dot(normals[segments]), -1, 1));
+          let theta = Math.acos(clamp6(normals[0].dot(normals[segments]), -1, 1));
           theta /= segments;
           if (tangents[0].dot(vec.crossVectors(normals[0], normals[segments])) > 0) {
             theta = -theta;
@@ -28930,7 +29397,7 @@ void main() {
           phiLength
         };
         segments = Math.floor(segments);
-        phiLength = clamp5(phiLength, 0, Math.PI * 2);
+        phiLength = clamp6(phiLength, 0, Math.PI * 2);
         const indices = [];
         const vertices = [];
         const uvs = [];
@@ -31024,7 +31491,7 @@ void main() {
         this.ior = 1.5;
         Object.defineProperty(this, "reflectivity", {
           get: function() {
-            return clamp5(2.5 * (this.ior - 1) / (this.ior + 1), 0, 1);
+            return clamp6(2.5 * (this.ior - 1) / (this.ior + 1), 0, 1);
           },
           set: function(reflectivity) {
             this.ior = (1 + 0.4 * reflectivity) / (1 - 0.4 * reflectivity);
@@ -36382,7 +36849,7 @@ void main() {
           this.phi = 0;
         } else {
           this.theta = Math.atan2(x, z);
-          this.phi = Math.acos(clamp5(y / this.radius, -1, 1));
+          this.phi = Math.acos(clamp6(y / this.radius, -1, 1));
         }
         return this;
       }
@@ -36601,7 +37068,7 @@ void main() {
         const startEnd_startP = _startEnd.dot(_startP);
         let t = startEnd_startP / startEnd2;
         if (clampToLine) {
-          t = clamp5(t, 0, 1);
+          t = clamp6(t, 0, 1);
         }
         return t;
       }
@@ -37579,6 +38046,21 @@ function serviceMat(color) {
   }
   return mat;
 }
+function paintMat(colour, reveal) {
+  const key = `${colour}:${reveal ? 1 : 0}`;
+  let mat = paintMats.get(key);
+  if (!mat) {
+    mat = new MeshLambertMaterial({
+      color: colour,
+      side: DoubleSide,
+      transparent: !!reveal,
+      opacity: reveal ? 0.42 : 1,
+      depthWrite: !reveal
+    });
+    paintMats.set(key, mat);
+  }
+  return mat;
+}
 function stumpDrop(plan) {
   const stumps = plan.stumps || [];
   return stumps.length ? Math.max(...stumps.map((s) => s.height || 0.45)) : 0;
@@ -37660,12 +38142,7 @@ function buildHouse(plan, selectedRoomId = null) {
       put(0.03, op.height - 0.04, 0.03, 0, midY, 0);
     }
   }
-  function wallMesh(wall, openings, selected, reveal2) {
-    const dx = wall.b[0] - wall.a[0];
-    const dz = wall.b[1] - wall.a[1];
-    const len = Math.hypot(dx, dz);
-    if (len < 0.05) return;
-    const ang = Math.atan2(dz, dx);
+  function wallShape(len, openings) {
     const shape = new Shape();
     shape.moveTo(0, 0);
     shape.lineTo(len, 0);
@@ -37686,6 +38163,28 @@ function buildHouse(plan, selectedRoomId = null) {
       hole.closePath();
       shape.holes.push(hole);
     }
+    return shape;
+  }
+  function addPaintFace(wall, shape, ang, sign2, colour, reveal2) {
+    const mesh = new Mesh(new ShapeGeometry(shape), paintMat(colour, reveal2));
+    mesh.name = "wall";
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.rotation.y = -ang;
+    const nx = -Math.sin(ang);
+    const nz = Math.cos(ang);
+    const off = sign2 * (WALL_THICK / 2 + 2e-3);
+    mesh.position.set(wall.a[0] + nx * off, 0, wall.a[1] + nz * off);
+    mesh.userData.wallId = wall.id;
+    house.add(mesh);
+  }
+  function wallMesh(wall, openings, selected, reveal2, walls) {
+    const dx = wall.b[0] - wall.a[0];
+    const dz = wall.b[1] - wall.a[1];
+    const len = Math.hypot(dx, dz);
+    if (len < 0.05) return;
+    const ang = Math.atan2(dz, dx);
+    const shape = wallShape(len, openings);
     const geo = new ExtrudeGeometry(shape, {
       depth: WALL_THICK,
       bevelEnabled: false,
@@ -37700,6 +38199,13 @@ function buildHouse(plan, selectedRoomId = null) {
     mesh.position.set(wall.a[0], 0, wall.a[1]);
     mesh.userData.wallId = wall.id;
     house.add(mesh);
+    if (!selected) {
+      const signs = faceSigns(wall, walls);
+      const inside = wallFacePaint(wall.inside);
+      const outside = wallFacePaint(wall.outside);
+      if (inside) addPaintFace(wall, shape, ang, signs.inside, inside.colour, reveal2);
+      if (outside) addPaintFace(wall, shape, ang, signs.outside, outside.colour, reveal2);
+    }
     for (const op of openings) decorateOpening(wall, op, ang, len);
   }
   function floorMesh(room2, selected) {
@@ -37719,7 +38225,7 @@ function buildHouse(plan, selectedRoomId = null) {
     }
     const geo = new ShapeGeometry(shape);
     geo.rotateX(-Math.PI / 2);
-    const mesh = new Mesh(geo, selected ? floorSel : floorMat);
+    const mesh = new Mesh(geo, selected ? floorSel : COVER_MAT[roomCover(room2)] || floorMat);
     mesh.name = "floor";
     mesh.position.y = 0.01;
     mesh.receiveShadow = true;
@@ -37797,6 +38303,54 @@ function buildHouse(plan, selectedRoomId = null) {
         insulationMat,
         "insulation"
       );
+    }
+  }
+  function addBarriers(modelPlan) {
+    if (modelPlan.showBarriers !== true) return;
+    for (const wall of wrapRuns(modelPlan)) {
+      const dx = wall.b[0] - wall.a[0];
+      const dz = wall.b[1] - wall.a[1];
+      const len = Math.hypot(dx, dz);
+      if (len < 0.05) continue;
+      const ang = Math.atan2(dz, dx);
+      const mesh = new Mesh(new BoxGeometry(len, WALL_HEIGHT, 0.012), wrapMat);
+      mesh.name = "barrier";
+      mesh.rotation.y = -ang;
+      const nx = -Math.sin(ang);
+      const nz = Math.cos(ang);
+      const signs = faceSigns(wall, modelPlan.walls);
+      const off = signs.outside * (WALL_THICK / 2 + 0.02);
+      mesh.position.set((wall.a[0] + wall.b[0]) / 2 + nx * off, WALL_HEIGHT / 2, (wall.a[1] + wall.b[1]) / 2 + nz * off);
+      mesh.raycast = () => {
+      };
+      house.add(mesh);
+    }
+    const model = roofModel(modelPlan.walls, modelPlan.roof);
+    if (model) {
+      for (const quad of model.quads) {
+        addPoly(
+          quad.map(([x, z]) => [x, model.height(x, z) - 0.03, z]),
+          sarkingMat,
+          "barrier"
+        );
+      }
+    }
+    for (const room2 of wetRooms(modelPlan)) {
+      if (room2.points.length < 3) continue;
+      const shape = new Shape();
+      room2.points.forEach((p, i) => {
+        if (i === 0) shape.moveTo(p[0], p[1]);
+        else shape.lineTo(p[0], p[1]);
+      });
+      shape.closePath();
+      const geo = new ShapeGeometry(shape);
+      geo.rotateX(-Math.PI / 2);
+      const mesh = new Mesh(geo, wetMat);
+      mesh.name = "barrier";
+      mesh.position.y = 0.02;
+      mesh.raycast = () => {
+      };
+      house.add(mesh);
     }
   }
   function addRoof(modelPlan, glass) {
@@ -38277,7 +38831,7 @@ function buildHouse(plan, selectedRoomId = null) {
   }
   const stumps = plan.stumps || [];
   const drop = stumpDrop(plan);
-  const reveal = plan.showElectrical === true && ((plan.fittings || []).length > 0 || (plan.cables || []).length > 0) || plan.showPlumbing === true && ((plan.fixtures || []).length > 0 || (plan.pipes || []).length > 0) || plan.showInsulation === true;
+  const reveal = plan.showElectrical === true && ((plan.fittings || []).length > 0 || (plan.cables || []).length > 0) || plan.showPlumbing === true && ((plan.fixtures || []).length > 0 || (plan.pipes || []).length > 0) || plan.showInsulation === true || plan.showBarriers === true;
   addBasement();
   if (stumps.length) addStumps(stumps);
   for (const deck of plan.decks || []) addDeck(deck, drop);
@@ -38286,15 +38840,17 @@ function buildHouse(plan, selectedRoomId = null) {
   if (plan.framing) {
     addFrame(plan);
     addInsulation(plan);
+    addBarriers(plan);
     return house;
   }
   const selWall = plan.selection?.kind === "wall" ? plan.selection.id : null;
   const selRoom = plan.selection?.kind === "room" ? plan.selection.id : selectedRoomId;
   for (const w of plan.walls) {
     const ops = plan.openings.filter((o) => o.wallId === w.id);
-    wallMesh(w, ops, w.id === selWall, reveal);
+    wallMesh(w, ops, w.id === selWall, reveal, plan.walls);
   }
   addInsulation(plan);
+  addBarriers(plan);
   for (const r of plan.rooms) floorMesh(r, r.id === selRoom);
   const selEq = plan.selection?.kind === "equipment" ? plan.selection.id : null;
   addEquipment(plan.equipment, drop, selEq);
@@ -38307,7 +38863,7 @@ function buildHouse(plan, selectedRoomId = null) {
   addServices(plan);
   return house;
 }
-var wallMat, wallReveal, wallSel, floorMat, floorSel, frameMat, doorMat, roofMat, roofGlass, serviceMats, FITTING_3D, FIXTURE_3D, timber, studMat, rafterMat, stumpMat, bearerMat, stepMat, basementFloorMat, retainMat, rampMat, bayMat, insulationMat;
+var wallMat, wallReveal, wallSel, floorMat, floorSel, frameMat, doorMat, roofMat, roofGlass, serviceMats, FITTING_3D, FIXTURE_3D, timber, studMat, rafterMat, stumpMat, bearerMat, stepMat, basementFloorMat, retainMat, rampMat, bayMat, insulationMat, wrapMat, sarkingMat, wetMat, COVER_MAT, paintMats;
 var init_house3d = __esm({
   "js/house3d.js"() {
     init_three_module();
@@ -38319,7 +38875,10 @@ var init_house3d = __esm({
     init_au_standards();
     init_electrical();
     init_geom();
+    init_barriers();
+    init_finish();
     init_insulation();
+    init_paint();
     init_plumbing();
     init_power();
     init_roof();
@@ -38378,15 +38937,41 @@ var init_house3d = __esm({
       color: 13934714,
       side: DoubleSide
     });
+    wrapMat = new MeshLambertMaterial({
+      color: 4025226,
+      side: DoubleSide,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false
+    });
+    sarkingMat = new MeshLambertMaterial({
+      color: 9085104,
+      side: DoubleSide,
+      transparent: true,
+      opacity: 0.4,
+      depthWrite: false
+    });
+    wetMat = new MeshLambertMaterial({
+      color: 8304841,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false
+    });
+    COVER_MAT = {
+      tiles: new MeshLambertMaterial({ color: 12964052 }),
+      timber: new MeshLambertMaterial({ color: COLORS.floor }),
+      carpet: new MeshLambertMaterial({ color: 12035210 })
+    };
+    paintMats = /* @__PURE__ */ new Map();
   }
 });
 
 // js/sun.js
-function finite4(v, fallback) {
+function finite5(v, fallback) {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
-function clamp6(n, lo, hi) {
+function clamp7(n, lo, hi) {
   return Math.min(hi, Math.max(lo, n));
 }
 function wrap360(deg) {
@@ -38426,9 +39011,9 @@ function normalizeSun(raw) {
   return {
     date: sunDateOk(raw.date) ? String(raw.date).trim() : d.date,
     time: canonicalTime(raw.time) || d.time,
-    lat: clamp6(finite4(raw.lat, d.lat), -90, 90),
-    lon: clamp6(finite4(raw.lon, d.lon), -180, 180),
-    tz: clamp6(finite4(raw.tz, d.tz), -12, 14)
+    lat: clamp7(finite5(raw.lat, d.lat), -90, 90),
+    lon: clamp7(finite5(raw.lon, d.lon), -180, 180),
+    tz: clamp7(finite5(raw.tz, d.tz), -12, 14)
   };
 }
 function cloneSun(raw) {
@@ -39929,6 +40514,7 @@ init_elements();
 init_power();
 init_furniture();
 init_geom();
+init_paint();
 
 // js/pick.js
 init_electrical();
@@ -40410,8 +40996,8 @@ function createCommands(state, api) {
     t = clamp(t, 0.08, 0.92);
     const p = [wall.a[0] + (wall.b[0] - wall.a[0]) * t, wall.a[1] + (wall.b[1] - wall.a[1]) * t];
     const L = wallLen(wall);
-    const w1 = { id: wall.id, a: [...wall.a], b: [...p] };
-    const w2 = { id: uid("w"), a: [...p], b: [...wall.b] };
+    const w1 = { ...cloneWall(wall), id: wall.id, a: [...wall.a], b: [...p] };
+    const w2 = { ...cloneWall(wall), id: uid("w"), a: [...p], b: [...wall.b] };
     for (const op of state.openings) {
       if (op.wallId !== wall.id) continue;
       const along3 = op.t * L;
@@ -40965,12 +41551,132 @@ init_geom();
 init_constants();
 init_electrical();
 init_plumbing();
+init_barriers();
+init_finish();
+init_hvac();
 init_insulation();
 
 // js/materials.js
 init_basement();
 init_constants();
+init_barriers();
+init_finish();
+init_hvac();
 init_insulation();
+init_paint();
+
+// js/trim.js
+init_constants();
+init_geom();
+init_power();
+var LINTEL_BEARING = 0.1;
+var BRACE_LENGTH = 0.9;
+var BRACE_WALL = 1.8;
+var TRIM_NOTE = "Planning estimate only. Lintels, bracing, and trim must be confirmed before purchase or install.";
+function roundMm9(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function roomsOf4(plan) {
+  if (plan?.rooms?.length) return plan.rooms;
+  return assignLabels(computeRooms(plan?.walls || []), plan?.labels || []);
+}
+function liningFaces(wall, interiors) {
+  const len = wallLen(wall);
+  if (!(len > 1e-6)) return 0;
+  const dx = (wall.b[0] - wall.a[0]) / len;
+  const dz = (wall.b[1] - wall.a[1]) / len;
+  const mx = (wall.a[0] + wall.b[0]) / 2;
+  const mz = (wall.a[1] + wall.b[1]) / 2;
+  let lining = 0;
+  for (const sign2 of [1, -1]) {
+    const p = [mx + -dz * 0.05 * sign2, mz + dx * 0.05 * sign2];
+    if (interiors.some((face) => pointInPoly(p, face.points))) lining += 1;
+  }
+  return lining;
+}
+function peri(points) {
+  let n = 0;
+  for (let i = 0; i < (points || []).length; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    n += Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  return n;
+}
+function lintelTakeoff(plan) {
+  const walls = plan?.walls || [];
+  const items = [];
+  for (const opening of plan?.openings || []) {
+    const wall = walls.find((w) => w.id === opening.wallId);
+    if (!wall) continue;
+    const width = Math.min(Math.max(Number(opening.width) || 0, 0), wallLen(wall));
+    if (!(width > 0.01)) continue;
+    items.push({
+      type: opening.type === "window" ? "window" : "door",
+      length: roundMm9(width + LINTEL_BEARING * 2)
+    });
+  }
+  const metres2 = roundMm9(items.reduce((sum, item2) => sum + item2.length, 0));
+  return { count: items.length, metres: metres2, items };
+}
+function braceTakeoff(plan) {
+  const walls = (plan?.walls || []).filter((wall) => wallLen(wall) + 1e-9 >= BRACE_WALL);
+  return { count: walls.length, metres: roundMm9(walls.length * BRACE_LENGTH) };
+}
+function trimTakeoff(plan) {
+  const walls = plan?.walls || [];
+  const openings = plan?.openings || [];
+  const interiors = closedFaces(walls).filter((face) => face.area > 1e-4);
+  let skirting = 0;
+  for (const wall of walls) {
+    const length = wallLen(wall);
+    const faces = liningFaces(wall, interiors);
+    if (!(length > 1e-6) || !(faces > 0)) continue;
+    let doors = 0;
+    for (const opening of openings) {
+      if (!opening || opening.wallId !== wall.id || opening.type === "window") continue;
+      doors += Math.min(Math.max(Number(opening.width) || 0, 0), length);
+    }
+    skirting += faces * Math.max(0, length - doors);
+  }
+  let architrave = 0;
+  for (const opening of openings) {
+    const width = Math.max(Number(opening.width) || 0, 0);
+    const height = Math.min(Math.max(Number(opening.height) || 0, 0), WALL_HEIGHT);
+    if (!(width > 0.01) || !(height > 0.01)) continue;
+    const run = opening.type === "window" ? 2 * (width + height) : 2 * height + width;
+    architrave += 2 * run;
+  }
+  let cornice = 0;
+  for (const room2 of roomsOf4(plan)) cornice += peri(room2.points);
+  return {
+    skirting: roundMm9(skirting),
+    architrave: roundMm9(architrave),
+    cornice: roundMm9(cornice)
+  };
+}
+function frameTrimTakeoff(plan) {
+  return {
+    lintels: lintelTakeoff(plan),
+    bracing: braceTakeoff(plan),
+    trim: trimTakeoff(plan)
+  };
+}
+function trimOrderLines(plan) {
+  if (!(plan?.walls || []).length) return [];
+  const qty = frameTrimTakeoff(plan);
+  return [
+    "Lintels",
+    `Lintels ${qty.lintels.count} · ${formatNum(qty.lintels.metres)} m`,
+    `Bracing ${qty.bracing.count} · ${formatNum(qty.bracing.metres)} m`,
+    `Skirting ${formatNum(qty.trim.skirting)} m`,
+    `Architraves ${formatNum(qty.trim.architrave)} m`,
+    `Cornices ${formatNum(qty.trim.cornice)} m`,
+    ...wrapWords(TRIM_NOTE, 40)
+  ];
+}
+
+// js/materials.js
 init_framing();
 init_electrical();
 init_plumbing();
@@ -40982,8 +41688,8 @@ var SHEET_H = 2.4;
 var STOCK_LENGTHS = [2.4, 3, 3.6, 4.2, 4.8, 5.4, 6];
 var DEFAULT_WASTAGE = 0.1;
 var MATERIALS_NOTE = POWER_NOTE;
-var MATERIALS_LIMIT = "Studs are the full wall height. No lintels, or deck framing.";
-var SHEET_AREA = SHEET_W * SHEET_H;
+var MATERIALS_LIMIT = "Studs are the full wall height, and deck framing is not counted.";
+var SHEET_AREA2 = SHEET_W * SHEET_H;
 var MAX_STOCK = STOCK_LENGTHS[STOCK_LENGTHS.length - 1];
 function defaultMaterials() {
   return { wastage: DEFAULT_WASTAGE };
@@ -41001,24 +41707,24 @@ function normalizeWastage(value) {
   if (!Number.isFinite(n)) return DEFAULT_WASTAGE;
   return Math.min(1, Math.max(0, n));
 }
-function roundMm6(n) {
+function roundMm10(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function orderCount(count, wastage) {
   if (!(count > 0)) return 0;
   return Math.ceil(count * (1 + wastage) - 1e-9);
 }
-function sheetCount(area2, wastage) {
+function sheetCount2(area2, wastage) {
   if (!(area2 > 0)) return 0;
-  return Math.ceil(area2 * (1 + wastage) / SHEET_AREA - 1e-9);
+  return Math.ceil(area2 * (1 + wastage) / SHEET_AREA2 - 1e-9);
 }
 function splitToStock(length) {
   const parts = [];
-  let left = roundMm6(length);
+  let left = roundMm10(length);
   if (!(left > 0)) return parts;
   while (left > MAX_STOCK + 1e-9) {
     parts.push(MAX_STOCK);
-    left = roundMm6(left - MAX_STOCK);
+    left = roundMm10(left - MAX_STOCK);
   }
   if (left > 1e-6) parts.push(left);
   return parts;
@@ -41083,10 +41789,10 @@ function platePieces2(length, doors) {
   const pieces = [];
   let cursor = 0;
   for (const gap of merged) {
-    if (gap.a - cursor > 1e-4) pieces.push(roundMm6(gap.a - cursor));
+    if (gap.a - cursor > 1e-4) pieces.push(roundMm10(gap.a - cursor));
     cursor = gap.b;
   }
-  if (length - cursor > 1e-4) pieces.push(roundMm6(length - cursor));
+  if (length - cursor > 1e-4) pieces.push(roundMm10(length - cursor));
   return pieces;
 }
 function memberCuts(kind, length, count, wastage) {
@@ -41200,9 +41906,9 @@ function takeoff(plan, opts = {}) {
     studs += bays + 1 + spans.length * 2;
     let hole = 0;
     for (const span of spans) hole += span.width * span.height;
-    const faceArea = Math.max(0, faces.length * WALL_HEIGHT - hole);
-    liningArea += faces.lining * faceArea;
-    claddingArea += faces.cladding * faceArea;
+    const faceArea2 = Math.max(0, faces.length * WALL_HEIGHT - hole);
+    liningArea += faces.lining * faceArea2;
+    claddingArea += faces.cladding * faceArea2;
     const doors = spans.filter((span) => span.door);
     const bottom = platePieces2(faces.length, doors);
     const top = platePieces2(faces.length, []);
@@ -41268,16 +41974,21 @@ function takeoff(plan, opts = {}) {
     nogginsOrder,
     nogginMetres,
     liningArea,
-    liningSheets: sheetCount(liningArea, wastage),
+    liningSheets: sheetCount2(liningArea, wastage),
     claddingArea,
     claddingOrder: claddingArea * (1 + wastage),
     floorArea,
-    floorSheets: sheetCount(floorArea, wastage),
+    floorSheets: sheetCount2(floorArea, wastage),
     cuts,
     roof: roofed.section,
     electrical: electricalOrderLines(plan),
     plumbing: plumbingOrderLines(plan),
     insulation: insulationTakeoff(plan, wastage),
+    paint: paintTakeoff(plan),
+    barriers: barrierTakeoff(plan),
+    finish: finishTakeoff(plan, wastage),
+    trim: frameTrimTakeoff(plan),
+    hvac: hvacOrderLines(plan),
     footings: footingSchedule(plan),
     basement: basementQuantities(plan)
   };
@@ -41323,10 +42034,16 @@ function materialsSheetLines(plan) {
   lines.push(...electricalOrderLines(plan));
   lines.push(...plumbingOrderLines(plan));
   lines.push(...insulationOrderLines(plan, r.wastage));
+  lines.push(...paintOrderLines(plan));
+  lines.push(...barrierOrderLines(plan));
+  lines.push(...finishOrderLines(plan, r.wastage));
+  lines.push(...trimOrderLines(plan));
+  lines.push(...hvacOrderLines(plan));
   return lines;
 }
 
 // js/export-materials.js
+init_paint();
 init_site();
 
 // js/warnings.js
@@ -41347,12 +42064,12 @@ var PLURAL = {
   bearer: "bearers",
   stump: "stumps"
 };
-function roundMm7(n) {
+function roundMm11(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function add2(groups, kind, length, count = 1) {
   if (!(count > 0) || !(length > STOCK_MAX + 1e-9)) return;
-  const sized = roundMm7(length);
+  const sized = roundMm11(length);
   const key = `${kind}|${sized.toFixed(3)}`;
   const group = groups.get(key) || { kind, length: sized, count: 0 };
   group.count += count;
@@ -41538,6 +42255,52 @@ function pushElectrical(items, plan) {
     items.push(item("electrical", `cable-${type}`, CABLE[type].label, metres(lengths[type]), "m"));
   }
 }
+function pushPaint(items, qty) {
+  if (!qty?.colours?.length) return;
+  for (const row of qty.colours) {
+    items.push(item("paint", row.colour, `Paint ${row.colour}`, metres(row.area), "m2"));
+  }
+  items.push(item("paint", "paint", "Paint", metres(qty.area), "m2"));
+}
+function pushBarriers(items, qty) {
+  if (!qty) return;
+  items.push(item("barriers", "wrap", "Wall wrap", metres(qty.wrap), "m2"));
+  items.push(item("barriers", "sarking", "Roof sarking", metres(qty.sarking), "m2"));
+  items.push(item("barriers", "wet", "Wet-area membrane", metres(qty.wet), "m2"));
+  items.push(item("barriers", "barriers", "Barriers", metres(qty.area), "m2"));
+}
+function pushFinish(items, qty) {
+  if (!qty) return;
+  items.push(item("ceiling", "ceiling", "Ceiling lining", metres(qty.ceiling.area), "m2"));
+  items.push(item("ceiling", "ceiling-sheet", "Ceiling sheet", whole(qty.ceiling.sheets), "sheet", { wastage: true }));
+  items.push(item("ceiling", "batten", "Ceiling batten", whole(qty.ceiling.battens), "each", { lengthM: metres(qty.ceiling.battenLength) }));
+  items.push(item("floor", "tiles", "Tiles", metres(qty.covering.tiles), "m2"));
+  items.push(item("floor", "timber", "Timber floor", metres(qty.covering.timber), "m2"));
+  items.push(item("floor", "carpet", "Carpet", metres(qty.covering.carpet), "m2"));
+  if (qty.subfloor.foundation === "slab") {
+    items.push(item("subfloor", "slab", "Subfloor slab", 0, "each"));
+  } else {
+    items.push(item("subfloor", "bearer", "Bearer", whole(qty.subfloor.bearers), "each"));
+    items.push(item("subfloor", "bearer-length", "Bearer length", metres(qty.subfloor.bearerMetres), "m"));
+    items.push(item("subfloor", "joist", "Joist", whole(qty.subfloor.joists), "each"));
+    items.push(item("subfloor", "joist-length", "Joist length", metres(qty.subfloor.joistMetres), "m"));
+  }
+}
+function pushTrim(items, qty) {
+  if (!qty) return;
+  items.push(item("framing", "lintel", "Lintel", whole(qty.lintels.count), "each"));
+  items.push(item("framing", "lintel-length", "Lintel length", metres(qty.lintels.metres), "m"));
+  items.push(item("framing", "brace", "Wall brace", whole(qty.bracing.count), "each"));
+  items.push(item("trim", "skirting", "Skirting", metres(qty.trim.skirting), "m"));
+  items.push(item("trim", "architrave", "Architrave", metres(qty.trim.architrave), "m"));
+  items.push(item("trim", "cornice", "Cornice", metres(qty.trim.cornice), "m"));
+}
+function pushHvac(items, plan) {
+  const counts = hvacCounts(plan?.furniture);
+  for (const type of HVAC_TYPES) {
+    items.push(item("hvac", type, HVAC[type].label, whole(counts[type]), "each"));
+  }
+}
 function pushInsulation(items, qty) {
   if (!qty) return;
   items.push(item("insulation", "wall", "Wall insulation", metres(qty.wallArea), "m2"));
@@ -41613,6 +42376,11 @@ function materialsBill(plan) {
   pushElectrical(items, plan);
   pushPlumbing(items, plan);
   pushInsulation(items, result.insulation);
+  pushPaint(items, result.paint);
+  pushBarriers(items, result.barriers);
+  pushFinish(items, result.finish);
+  pushTrim(items, result.trim);
+  pushHvac(items, plan);
   const foundation = result.footings?.foundation || plan?.site?.foundation || null;
   return {
     app: APP,
@@ -41626,6 +42394,11 @@ function materialsBill(plan) {
     electricalNote: ELECTRICAL_NOTE,
     plumbingNote: PLUMBING_NOTE,
     insulationNote: INSULATION_NOTE,
+    paintNote: PAINT_NOTE,
+    barrierNote: BARRIER_NOTE,
+    finishNote: FINISH_NOTE,
+    trimNote: TRIM_NOTE,
+    hvacNote: HVAC_NOTE,
     summary: {
       grossFloorAreaM2: metres(result.floorArea),
       wastage: places(result.wastage, 4),
@@ -41687,6 +42460,11 @@ function billCsv(bill) {
   lines.push(textRow("note", "electrical", bill.electricalNote || "").map(csvEscape).join(","));
   lines.push(textRow("note", "plumbing", bill.plumbingNote || "").map(csvEscape).join(","));
   lines.push(textRow("note", "insulation", bill.insulationNote || "").map(csvEscape).join(","));
+  lines.push(textRow("note", "paint", bill.paintNote || "").map(csvEscape).join(","));
+  lines.push(textRow("note", "barriers", bill.barrierNote || "").map(csvEscape).join(","));
+  lines.push(textRow("note", "finish", bill.finishNote || "").map(csvEscape).join(","));
+  lines.push(textRow("note", "trim", bill.trimNote || "").map(csvEscape).join(","));
+  lines.push(textRow("note", "hvac", bill.hvacNote || "").map(csvEscape).join(","));
   for (const warning of bill.warnings || []) {
     lines.push(textRow("warning", warning.kind || "", warning.text || "").map(csvEscape).join(","));
   }
@@ -44202,6 +44980,8 @@ init_constants();
 init_furniture();
 init_geom();
 init_insulation();
+init_finish();
+init_paint();
 init_power();
 init_electrical();
 init_plumbing();
@@ -44317,6 +45097,21 @@ function validatePlan(data) {
   (Array.isArray(walls) ? walls : []).forEach((w, i) => {
     if (!w || !finitePair(w.a) || !finitePair(w.b)) {
       errors.push(`Wall ${i + 1} has a coordinate that is not a finite number.`);
+      return;
+    }
+    for (const face of ["inside", "outside"]) {
+      const paint = w[face];
+      if (paint == null) continue;
+      if (typeof paint !== "object" || Array.isArray(paint)) {
+        errors.push(`Wall ${i + 1} ${face} paint must be an object.`);
+        continue;
+      }
+      if (paint.colour != null && paint.colour !== "" && !normalizeColour(paint.colour)) {
+        errors.push(`Wall ${i + 1} ${face} paint colour must be a hex colour.`);
+      }
+      if (paint.coats != null && !Number.isFinite(Number(paint.coats))) {
+        errors.push(`Wall ${i + 1} ${face} paint coats is not a finite number.`);
+      }
     }
   });
   const wallCount = Array.isArray(walls) ? walls.length : 0;
@@ -44337,6 +45132,9 @@ function validatePlan(data) {
   });
   (Array.isArray(data.rooms) ? data.rooms : []).forEach((r, i) => {
     if (!r || !finitePair(r.labelAt)) errors.push(`Room label ${i + 1} has a coordinate that is not a finite number.`);
+    if (r?.cover != null && !COVERINGS.includes(r.cover)) {
+      errors.push(`Room label ${i + 1} covering must be tiles, timber, or carpet.`);
+    }
   });
   (Array.isArray(data.furniture) ? data.furniture : []).forEach((f, i) => {
     if (!f || typeof f !== "object") {
@@ -44604,7 +45402,11 @@ function validatePlan(data) {
   return errors;
 }
 function serializePlan(state) {
-  const walls = (state.walls || []).map((w) => ({ a: [w.a[0], w.a[1]], b: [w.b[0], w.b[1]] }));
+  const walls = (state.walls || []).map((w) => ({
+    a: [w.a[0], w.a[1]],
+    b: [w.b[0], w.b[1]],
+    ...writeWallPaint(w)
+  }));
   const openings = [];
   for (const o of state.openings || []) {
     const wallIndex = state.walls.findIndex((w) => w.id === o.wallId);
@@ -44629,7 +45431,11 @@ function serializePlan(state) {
     pins: (state.pins || []).map((p) => [p[0], p[1]]),
     walls,
     openings,
-    rooms: (state.rooms || []).map((r) => ({ name: r.name, labelAt: [r.centroid[0], r.centroid[1]] })),
+    rooms: (state.rooms || []).map((r) => {
+      const row = { name: r.name, labelAt: [r.centroid[0], r.centroid[1]] };
+      if (COVERINGS.includes(r.cover)) row.cover = r.cover;
+      return row;
+    }),
     furniture: (state.furniture || []).map((f) => ({
       type: f.type,
       x: f.x,
@@ -44723,7 +45529,8 @@ function deserializePlan(data) {
   const walls = (data.walls || []).map((w) => ({
     id: uid("w"),
     a: finitePair(w.a),
-    b: finitePair(w.b)
+    b: finitePair(w.b),
+    ...readWallPaint(w)
   }));
   const openings = (data.openings || []).map((o) => {
     const wall = walls[o.wallIndex];
@@ -44737,10 +45544,14 @@ function deserializePlan(data) {
       sill: Number(o.sill || 0)
     };
   });
-  const labels = (data.rooms || []).map((r) => ({
-    name: String(r.name || "Room"),
-    at: finitePair(r.labelAt)
-  }));
+  const labels = (data.rooms || []).map((r) => {
+    const row = {
+      name: String(r.name || "Room"),
+      at: finitePair(r.labelAt)
+    };
+    if (COVERINGS.includes(r.cover)) row.cover = r.cover;
+    return row;
+  });
   const furniture = (data.furniture || []).map((f) => ({
     id: uid("f"),
     type: String(f.type || "plant"),
@@ -44890,6 +45701,7 @@ init_electrical();
 init_plumbing();
 init_elements();
 init_framing();
+init_barriers();
 init_insulation();
 init_power();
 init_roof();
@@ -45631,6 +46443,24 @@ function createPlan2D(canvas, getState, actions) {
       ctx.lineWidth = Math.max(2, 0.1 * cam.zoom);
       for (const run of insulationRuns(s)) strokeSeg(run.a, run.b, cam);
     }
+    if (s.showBarriers) {
+      ctx.lineCap = "butt";
+      ctx.strokeStyle = "#3d6b8a";
+      ctx.lineWidth = Math.max(2, 0.08 * cam.zoom);
+      for (const wall of wrapRuns(s)) strokeSeg(wall.a, wall.b, cam);
+      ctx.fillStyle = "rgba(61,107,138,0.18)";
+      for (const room2 of wetRooms(s)) {
+        if (!room2.points?.length) continue;
+        ctx.beginPath();
+        room2.points.forEach((p, i) => {
+          const q = toScreen(p, cam);
+          if (i === 0) ctx.moveTo(q.x, q.y);
+          else ctx.lineTo(q.x, q.y);
+        });
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
     if (s.framing) drawFraming(cam);
     for (const stump of s.stumps || []) {
       drawStump(stump, cam, s.selection?.kind === "stump" && s.selection.id === stump.id);
@@ -45981,7 +46811,10 @@ init_electrical();
 init_plumbing();
 init_furniture();
 init_geom();
+init_barriers();
+init_finish();
 init_insulation();
+init_paint();
 init_power();
 init_roof();
 init_site();
@@ -47203,6 +48036,7 @@ function shellHtml() {
           <button type="button" class="tool" data-view="top">Top</button>
           <button type="button" class="tool" id="framing-btn" title="Framing view" aria-pressed="false">Frame</button>
           <button type="button" class="tool" id="insulation-btn" title="Insulation layer" aria-pressed="false">Insul</button>
+          <button type="button" class="tool" id="barrier-btn" title="Weather and moisture barriers" aria-pressed="false">Wrap</button>
           <button type="button" class="tool" id="basement-view-btn" title="Basement overlay" aria-pressed="true">Below</button>
         </div>
         <div class="group">
@@ -47465,6 +48299,10 @@ function materialsResultHtml(result, warnings) {
     <p>Cladding ${formatNum(result.claddingOrder)} m²</p>
     <p>Floor ${formatNum(result.floorArea)} m² · ${result.floorSheets} sheets</p>
     ${insulationParagraphs(result.insulation)}
+    ${paintParagraphs(result.paint)}
+    ${barrierParagraphs(result.barriers)}
+    ${finishParagraphs(result.finish)}
+    ${trimParagraphs(result.trim)}
     ${footingParagraphs(result.footings)}
     ${basementParagraphs(result.basement)}
     ${cutBlock}
@@ -47474,13 +48312,50 @@ function materialsResultHtml(result, warnings) {
     ${electricalParagraphs(result.electrical)}
     ${plumbingParagraphs(result.plumbing)}`;
 }
-var ELECTRICAL_QTY = /^(Electrical|Power points|Lights|Switches|Switchboard|Data points|Smoke alarms|EV points|Cable|Power cable|Lighting cable|Data cable|Submain)\b/;
+var ELECTRICAL_QTY = /^(Electrical|Power points|Lights|Switches|Switchboard|Data points|Smoke alarms|EV points|Cable|Power cable|Lighting cable|Data cable|Submain|HVAC|Split-system indoor|Split-system outdoor|Ducted indoor|Exhaust fan)\b/;
 var PLUMBING_QTY = /^(Plumbing|Kitchen sinks|Basins|Showers|WCs|Laundry tubs|Hot-water units|Tanks|Cold supply|Hot supply|Waste|Stormwater)\b/;
 function quantityParagraphs(lines, qty) {
   return (lines || []).map((line) => {
     const note = !qty.test(line);
     return `<p${note ? ' class="solar-note"' : ""}>${escapeHtml(line)}</p>`;
   }).join("");
+}
+function barrierParagraphs(qty) {
+  if (!qty) return "";
+  return `<p>Wall wrap ${formatNum(qty.wrap)} m²</p>
+    <p>Roof sarking ${formatNum(qty.sarking)} m²</p>
+    <p>Wet-area membrane ${formatNum(qty.wet)} m²</p>
+    <p>Barriers ${formatNum(qty.area)} m²</p>
+    <p class="solar-note">${escapeHtml(BARRIER_NOTE)}</p>`;
+}
+function finishParagraphs(qty) {
+  if (!qty) return "";
+  const sub = qty.subfloor?.foundation === "slab" ? "<p>Subfloor slab</p>" : `<p>Bearers ${qty.subfloor.bearers} · ${formatNum(qty.subfloor.bearerMetres)} m</p>
+    <p>Joists ${qty.subfloor.joists} · ${formatNum(qty.subfloor.joistMetres)} m</p>`;
+  return `<p>Ceiling ${formatNum(qty.ceiling.area)} m² · ${qty.ceiling.sheets} sheets</p>
+    <p>Ceiling battens ${qty.ceiling.battens} · ${formatNum(qty.ceiling.battenMetres)} m</p>
+    <p>Tiles ${formatNum(qty.covering.tiles)} m²</p>
+    <p>Timber ${formatNum(qty.covering.timber)} m²</p>
+    <p>Carpet ${formatNum(qty.covering.carpet)} m²</p>
+    ${sub}
+    <p class="solar-note">${escapeHtml(FINISH_NOTE)}</p>`;
+}
+function trimParagraphs(qty) {
+  if (!qty) return "";
+  return `<p>Lintels ${qty.lintels.count} · ${formatNum(qty.lintels.metres)} m</p>
+    <p>Bracing ${qty.bracing.count} · ${formatNum(qty.bracing.metres)} m</p>
+    <p>Skirting ${formatNum(qty.trim.skirting)} m</p>
+    <p>Architraves ${formatNum(qty.trim.architrave)} m</p>
+    <p>Cornices ${formatNum(qty.trim.cornice)} m</p>
+    <p class="solar-note">${escapeHtml(TRIM_NOTE)}</p>`;
+}
+function paintParagraphs(qty) {
+  if (!qty?.colours?.length) return "";
+  const rows = qty.colours.map((row) => {
+    const coats = row.coats != null ? ` · ${row.coats} coat${row.coats === 1 ? "" : "s"}` : "";
+    return `<p>${escapeHtml(row.colour)} ${formatNum(row.area)} m²${escapeHtml(coats)}</p>`;
+  }).join("");
+  return `<p>Paint</p>${rows}<p>Paint ${formatNum(qty.area)} m²</p><p class="solar-note">${escapeHtml(PAINT_NOTE)}</p>`;
 }
 function insulationParagraphs(qty) {
   if (!qty) return "";
@@ -47825,6 +48700,14 @@ function inspField(name, label, value, span) {
 function nameField(value) {
   return `<label class="insp-field span2">Name<input data-field="name" maxlength="32" autocomplete="off" value="${escapeHtml(value)}" /></label>`;
 }
+function colourField(name, label, value) {
+  return `<label class="insp-field">${label}<input data-field="${name}" maxlength="7" autocomplete="off" spellcheck="false" placeholder="none" value="${escapeHtml(value)}" /></label>`;
+}
+function coverField(value) {
+  const current = COVERINGS.includes(value) ? value : "timber";
+  const opt = (id, label) => `<option value="${id}"${current === id ? " selected" : ""}>${label}</option>`;
+  return `<label class="insp-field span2">Floor<select data-field="cover">${opt("tiles", "Tiles")}${opt("timber", "Timber")}${opt("carpet", "Carpet")}</select></label>`;
+}
 function menuHtml(state, obj, splitT) {
   const sel = state.selection;
   if (!sel || !obj) return "";
@@ -47930,6 +48813,8 @@ function roomAreaText(room2) {
 
 // js/app.js
 init_insulation();
+init_finish();
+init_paint();
 init_power();
 init_roof();
 init_site();
@@ -47941,6 +48826,7 @@ init_electrical();
 init_plumbing();
 init_furniture();
 init_insulation();
+init_paint();
 init_power();
 init_roof();
 init_basement();
@@ -47976,6 +48862,7 @@ function createState() {
     view: "split",
     framing: false,
     showInsulation: false,
+    showBarriers: false,
     showElectrical: true,
     showPlumbing: true,
     cableType: "power",
@@ -47999,7 +48886,7 @@ function createState() {
 }
 function snapshot(state) {
   return {
-    walls: state.walls.map((w) => ({ ...w, a: [...w.a], b: [...w.b] })),
+    walls: state.walls.map(cloneWall),
     openings: state.openings.map((o) => ({ ...o })),
     labels: state.labels.map((l) => ({ ...l, at: [...l.at] })),
     furniture: state.furniture.map(cloneFurn),
@@ -48795,6 +49682,7 @@ function mount(root) {
     extra += sunNow.altitude > 0 ? ` · sun ${Math.round(sunNow.altitude)}°` : " · sun down";
     if (state.framing) extra += " · framing";
     if (state.showInsulation) extra += " · insulation";
+    if (state.showBarriers) extra += " · barriers";
     if (state.note) extra += ` · ${state.note}`;
     const summary = `${state.title ? `${state.title} · ` : ""}${state.rooms.length} rooms · net ${fmtArea(net)} · GFA ${fmtArea(gfa)}${extra}`;
     const toolName = {
@@ -48888,6 +49776,11 @@ function mount(root) {
     if (insulationBtn) {
       insulationBtn.classList.toggle("active", !!state.showInsulation);
       insulationBtn.setAttribute("aria-pressed", state.showInsulation ? "true" : "false");
+    }
+    const barrierBtn = $("#barrier-btn");
+    if (barrierBtn) {
+      barrierBtn.classList.toggle("active", !!state.showBarriers);
+      barrierBtn.setAttribute("aria-pressed", state.showBarriers ? "true" : "false");
     }
     const belowBtn = $("#basement-view-btn");
     if (belowBtn) {
@@ -49693,6 +50586,10 @@ function mount(root) {
       return obj.name || (obj.type === "tank" ? "Blue-tongue" : FURN[obj.type]?.label || "");
     }
     if (field === "len") return fmtNum(wallLen(obj));
+    if (field === "inColour") return wallFacePaint(obj.inside)?.colour || "";
+    if (field === "outColour") return wallFacePaint(obj.outside)?.colour || "";
+    if (field === "inCoats") return wallFacePaint(obj.inside) ? String(wallFacePaint(obj.inside).coats) : "";
+    if (field === "outCoats") return wallFacePaint(obj.outside) ? String(wallFacePaint(obj.outside).coats) : "";
     if (field === "width") return fmtNum(obj.width);
     if (field === "height") return fmtNum(obj.height);
     if (field === "sill") return fmtNum(obj.sill || 0);
@@ -49730,6 +50627,33 @@ function mount(root) {
     }
     if (kind === "equipment" && field === "mount") {
       if (MOUNTS.includes(raw)) obj.mount = raw;
+      return;
+    }
+    if (kind === "room" && field === "cover") {
+      if (COVERINGS.includes(raw)) {
+        obj.cover = raw;
+        state.labels = labelsFromRooms(state.rooms);
+      }
+      return;
+    }
+    if (kind === "wall" && (field === "inColour" || field === "outColour" || field === "inCoats" || field === "outCoats")) {
+      const face = field.startsWith("in") ? "inside" : "outside";
+      const current = wallFacePaint(obj[face]);
+      if (field === "inColour" || field === "outColour") {
+        const text = String(raw).trim();
+        if (!text) {
+          setWallFace(obj, face, "", 0);
+          return;
+        }
+        const colour = normalizeColour(text);
+        if (!colour) return;
+        setWallFace(obj, face, colour, current?.coats ?? DEFAULT_COATS);
+        return;
+      }
+      const coats = Math.round(Number(raw));
+      if (!Number.isFinite(coats)) return;
+      if (!current) return;
+      setWallFace(obj, face, current.colour, coats);
       return;
     }
     const n = typeof raw === "number" ? raw : parseLen(raw);
@@ -49784,13 +50708,24 @@ function mount(root) {
     const sel = state.selection;
     const obj = selectedObj(state);
     if (!sel || !obj) return "";
-    if (sel.kind === "wall") return inspField("len", "Length m", fieldValue(obj, "len"), true);
+    if (sel.kind === "wall") {
+      const labels = faceLabels(obj, state.walls);
+      return [
+        inspField("len", "Length m", fieldValue(obj, "len"), true),
+        colourField("inColour", `${labels.inside} colour`, fieldValue(obj, "inColour")),
+        inspField("inCoats", `${labels.inside} coats`, fieldValue(obj, "inCoats")),
+        colourField("outColour", `${labels.outside} colour`, fieldValue(obj, "outColour")),
+        inspField("outCoats", `${labels.outside} coats`, fieldValue(obj, "outCoats"))
+      ].join("");
+    }
     if (sel.kind === "opening") {
       const bits = [inspField("width", "Width m", fieldValue(obj, "width")), inspField("height", "Height m", fieldValue(obj, "height"))];
       if (obj.type === "window") bits.push(inspField("sill", "Sill m", fieldValue(obj, "sill"), true));
       return bits.join("");
     }
-    if (sel.kind === "room") return `${nameField(obj.name || "")}<p class="insp-read">${escapeHtml(roomAreaText(obj))}</p>`;
+    if (sel.kind === "room") {
+      return `${nameField(obj.name || "")}${coverField(roomCover(obj))}<p class="insp-read">${escapeHtml(roomAreaText(obj))}</p>`;
+    }
     if (sel.kind === "deck") {
       return [nameField(obj.name || ""), inspField("w", "Width m", fieldValue(obj, "w")), inspField("d", "Depth m", fieldValue(obj, "d"))].join("");
     }
@@ -50038,6 +50973,10 @@ function mount(root) {
     }
     if (e.target.closest("#insulation-btn")) {
       state.showInsulation = !state.showInsulation;
+      render();
+    }
+    if (e.target.closest("#barrier-btn")) {
+      state.showBarriers = !state.showBarriers;
       render();
     }
     if (e.target.closest("#basement-view-btn")) {

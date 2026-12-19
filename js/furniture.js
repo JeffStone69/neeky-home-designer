@@ -13,6 +13,7 @@ export const FURN_CATS = [
   { id: "outdoor", label: "Outdoor & Patio" },
   { id: "garage", label: "Garage & Workshop" },
   { id: "smart", label: "Smart Home Devices" },
+  { id: "hvac", label: "HVAC & Ventilation" },
 ];
 
 function piece(w, d, h, label, category, form, extra = {}) {
@@ -100,6 +101,10 @@ export const FURN = {
   evcharge: piece(0.28, 0.16, 0.4, "EV charger", "smart", "wall", { elev: SMART_MOUNT_H.evcharge, min: 0.1, minH: 0.15 }),
   solarinv: piece(0.5, 0.18, 0.7, "Solar inverter", "smart", "wall", { elev: SMART_MOUNT_H.solarinv, min: 0.15, minH: 0.2 }),
   homebatt: piece(0.7, 0.18, 1.1, "Home battery", "smart", "wall", { elev: SMART_MOUNT_H.homebatt, min: 0.15, minH: 0.3 }),
+  split: piece(0.9, 0.22, 0.3, "Split-system indoor", "hvac", "wall", { elev: 2.15, min: 0.4, minH: 0.2 }),
+  condenser: piece(0.85, 0.35, 0.6, "Split-system outdoor", "hvac", "appliance"),
+  ducted: piece(1.0, 0.6, 0.4, "Ducted indoor", "hvac", "appliance"),
+  exhaust: piece(0.3, 0.3, 0.12, "Exhaust fan", "hvac", "device", { elev: 2.55, round: true, min: 0.15, minH: 0.06 }),
 };
 
 export function furnCatLabel(id) {

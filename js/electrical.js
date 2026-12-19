@@ -8,6 +8,7 @@
 // the materials wastage.
 
 import { dist, projectOnSeg } from "./geom.js";
+import { hvacActive, hvacOrderLines } from "./hvac.js";
 import { formatNum, wrapWords } from "./power.js";
 
 export const FITTING_KINDS = ["point", "light", "switch", "board", "data", "smoke", "ev"];
@@ -87,16 +88,22 @@ export function electricalActive(fittings, cables) {
 export function electricalOrderLines(plan) {
   const fittings = plan?.fittings || [];
   const cables = plan?.cables || [];
-  if (!electricalActive(fittings, cables)) return [];
+  const hvac = hvacActive(plan?.furniture);
+  if (!electricalActive(fittings, cables) && !hvac) return [];
   const counts = fittingCounts(fittings);
   const lengths = cableLengths(cables);
-  return [
-    "Electrical",
-    ...FITTING_KINDS.map((kind) => `${FITTING_LINE[kind]} ${counts[kind]}`),
-    `Cable ${formatNum(cableLength(cables))} m`,
-    ...CABLE_TYPES.map((type) => `${CABLE[type].label} ${formatNum(lengths[type])} m`),
-    ...wrapWords(ELECTRICAL_NOTE, 40),
-  ];
+  const lines = [];
+  if (electricalActive(fittings, cables)) {
+    lines.push(
+      "Electrical",
+      ...FITTING_KINDS.map((kind) => `${FITTING_LINE[kind]} ${counts[kind]}`),
+      `Cable ${formatNum(cableLength(cables))} m`,
+      ...CABLE_TYPES.map((type) => `${CABLE[type].label} ${formatNum(lengths[type])} m`),
+      ...wrapWords(ELECTRICAL_NOTE, 40),
+    );
+  }
+  lines.push(...hvacOrderLines(plan));
+  return lines;
 }
 
 export function nearestCable(point, cables, tol) {
