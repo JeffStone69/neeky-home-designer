@@ -1,5 +1,6 @@
 import { basementModel, basementQuantities } from "./basement.js";
 import { APP_VERSION_LABEL } from "./constants.js";
+import { AU_DISCLAIMER, SMART_LAYERS, auChecks } from "./au-standards.js";
 import { CABLE, CABLE_TYPES, ELECTRICAL_NOTE, FITTING, FITTING_KINDS, electricalOrderLines } from "./electrical.js";
 import { FIXTURE, FIXTURE_KINDS, PIPE, PIPE_TYPES, PLUMBING_NOTE, plumbingOrderLines } from "./plumbing.js";
 import { FURN, FURN_CATS, furnDimText, furnLabel } from "./furniture.js";
@@ -436,10 +437,20 @@ function plumbingParagraphs(lines) {
   return quantityParagraphs(lines, PLUMBING_QTY);
 }
 
+function auChecksHtml(plan) {
+  const checks = auChecks(plan);
+  const rows = checks
+    .map((item) => `<p class="${item.severity === "error" ? "fit-warn" : "au-warn"}">${escapeHtml(item.text)}</p>`)
+    .join("");
+  const layers = SMART_LAYERS.map((layer) => `${layer.id} ${layer.contents}`).join(" · ");
+  return `${rows}<p class="solar-note">${escapeHtml(layers)}</p><p class="solar-note">${escapeHtml(AU_DISCLAIMER)}</p>`;
+}
+
 export function electricalResultHtml(plan) {
   const lines = electricalOrderLines(plan);
-  if (lines.length) return electricalParagraphs(lines);
-  return `<p>Power points 0</p>
+  const qty = lines.length
+    ? electricalParagraphs(lines)
+    : `<p>Power points 0</p>
     <p>Lights 0</p>
     <p>Switches 0</p>
     <p>Switchboard 0</p>
@@ -452,6 +463,7 @@ export function electricalResultHtml(plan) {
     <p>Data cable 0.00 m</p>
     <p>Submain 0.00 m</p>
     <p class="solar-note">${escapeHtml(ELECTRICAL_NOTE)}</p>`;
+  return `${qty}${auChecksHtml(plan)}`;
 }
 
 function placeChip(id, label, on) {

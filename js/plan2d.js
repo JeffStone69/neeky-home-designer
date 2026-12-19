@@ -1,5 +1,6 @@
 import { basementModel, basementPoints, rectCorners, stairCorners } from "./basement.js";
 import { COLORS, MAJOR, MINOR } from "./constants.js";
+import { auOverlays } from "./au-standards.js";
 import { CABLE, cableType } from "./electrical.js";
 import { FIXTURE, PIPE, pipeType } from "./plumbing.js";
 import { deckCorners, elementPoints, normalizeDeck, stepCorners } from "./elements.js";
@@ -239,6 +240,50 @@ export function createPlan2D(canvas, getState, actions) {
 
   function drawCable(cable, cam, selected) {
     drawRun(cable, cam, selected, CABLE[cableType(cable)]);
+  }
+
+  function drawAuOverlays(s, cam) {
+    ctx.save();
+    ctx.lineWidth = 1.2;
+    for (const item of auOverlays(s)) {
+      if (item.kind === "board") {
+        ctx.beginPath();
+        item.corners.forEach((p, i) => {
+          const q = toScreen(p, cam);
+          if (i) ctx.lineTo(q.x, q.y);
+          else ctx.moveTo(q.x, q.y);
+        });
+        ctx.closePath();
+        ctx.fillStyle = "rgba(47,93,80,0.10)";
+        ctx.strokeStyle = "rgba(47,93,80,0.7)";
+        ctx.fill();
+        ctx.stroke();
+      } else if (item.kind === "wet") {
+        const c = toScreen([item.x, item.z], cam);
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, item.r * cam.zoom, 0, Math.PI * 2);
+        ctx.strokeStyle = item.zone === 1 ? "rgba(29,106,154,0.55)" : "rgba(29,106,154,0.32)";
+        ctx.setLineDash(item.zone === 1 ? [] : [5, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (item.kind === "wet-box") {
+        const a = toScreen([item.minX, item.maxZ], cam);
+        const b = toScreen([item.maxX, item.minZ], cam);
+        ctx.strokeStyle = "rgba(29,106,154,0.4)";
+        ctx.setLineDash([5, 4]);
+        ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+        ctx.setLineDash([]);
+      } else if (item.kind === "battery") {
+        const c = toScreen([item.x, item.z], cam);
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, item.r * cam.zoom, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(107,63,160,0.55)";
+        ctx.setLineDash([4, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    ctx.restore();
   }
 
   function drawFitting(f, cam, selected) {
@@ -813,6 +858,7 @@ export function createPlan2D(canvas, getState, actions) {
       }
     }
     if (s.showElectrical !== false) {
+      drawAuOverlays(s, cam);
       for (const cable of s.cables || []) {
         drawCable(cable, cam, s.selection?.kind === "cable" && s.selection.id === cable.id);
       }

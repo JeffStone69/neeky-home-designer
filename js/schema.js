@@ -277,6 +277,9 @@ export function validatePlan(data) {
       if (!Number.isFinite(Number(f.x)) || !Number.isFinite(Number(f.z))) {
         errors.push(`Fitting ${i + 1} has a coordinate that is not a finite number.`);
       }
+      if (f.mountH != null && !Number.isFinite(Number(f.mountH))) {
+        errors.push(`Fitting ${i + 1} has a mounting height that is not a finite number.`);
+      }
     });
     (Array.isArray(data.electrical.cables) ? data.electrical.cables : []).forEach((c, i) => {
       if (!c || !finitePair(c.a) || !finitePair(c.b)) {
@@ -490,11 +493,15 @@ export function serializePlan(state) {
     ...(state.site ? { site: cloneSite(state.site) } : {}),
     ...(state.basement ? { basement: cloneBasement(state.basement) } : {}),
     electrical: {
-      fittings: (state.fittings || []).map((f) => ({
-        kind: FITTING_KINDS.includes(f.kind) ? f.kind : "point",
-        x: f.x,
-        z: f.z,
-      })),
+      fittings: (state.fittings || []).map((f) => {
+        const row = {
+          kind: FITTING_KINDS.includes(f.kind) ? f.kind : "point",
+          x: f.x,
+          z: f.z,
+        };
+        if (Number.isFinite(Number(f.mountH))) row.mountH = Number(f.mountH);
+        return row;
+      }),
       cables: (state.cables || []).map((c) => {
         const row = { a: [c.a[0], c.a[1]], b: [c.b[0], c.b[1]] };
         const type = cableType(c);
@@ -600,12 +607,16 @@ export function deserializePlan(data) {
     return item ? { ...item, id: uid("eq") } : null;
   }).filter(Boolean);
   const electrical = data.electrical && typeof data.electrical === "object" ? data.electrical : {};
-  const fittings = (electrical.fittings || []).map((f) => ({
-    id: uid("fit"),
-    kind: FITTING_KINDS.includes(f.kind) ? f.kind : "point",
-    x: Number(f.x),
-    z: Number(f.z),
-  }));
+  const fittings = (electrical.fittings || []).map((f) => {
+    const row = {
+      id: uid("fit"),
+      kind: FITTING_KINDS.includes(f.kind) ? f.kind : "point",
+      x: Number(f.x),
+      z: Number(f.z),
+    };
+    if (f.mountH != null && Number.isFinite(Number(f.mountH))) row.mountH = Number(f.mountH);
+    return row;
+  });
   const cables = (electrical.cables || []).map((c) => ({
     id: uid("cable"),
     a: finitePair(c.a),

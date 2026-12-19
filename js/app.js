@@ -1,5 +1,6 @@
 import { basementForPlan, cloneBasement, fitBasement, placeStair } from "./basement.js";
 import { SNAP, SNAP_FINE, STORAGE_BACKUP_KEY, STORAGE_KEY } from "./constants.js";
+import { fittingMountH } from "./au-standards.js";
 import { FITTING, cableType } from "./electrical.js";
 import { FIXTURE, pipeType } from "./plumbing.js";
 import { createCommands } from "./commands.js";
@@ -44,6 +45,7 @@ import {
   popoverChrome,
   shellHtml,
   electricalFormHtml,
+  electricalResultHtml,
   plumbingFormHtml,
   basementFormHtml,
   basementResultHtml,
@@ -738,6 +740,8 @@ export function mount(root) {
     updateStatus();
     syncTools();
     syncInspector();
+    const electrical = pop.hidden ? null : pop.querySelector("#electrical-result");
+    if (electrical) electrical.innerHTML = electricalResultHtml(state);
   }
 
   function updateStatus() {
@@ -1405,8 +1409,7 @@ export function mount(root) {
   }
 
   function electricalPopover(anchor) {
-    const plan = { fittings: state.fittings, cables: state.cables };
-    showPop(anchor, electricalFormHtml(plan, state.tool, state.cableType, state.showElectrical !== false), 440);
+    showPop(anchor, electricalFormHtml(state, state.tool, state.cableType, state.showElectrical !== false), 440);
     pop.classList.add("electrical-open");
     const form = pop.querySelector("#electrical-form");
     form.addEventListener("submit", (e) => e.preventDefault());
@@ -1690,7 +1693,7 @@ export function mount(root) {
     if (sel.kind === "deck") return `deck:${obj.id}:${obj.kind}`;
     if (sel.kind === "steps") return `steps:${obj.id}`;
     if (sel.kind === "stump") return `stump:${obj.id}`;
-    if (sel.kind === "fitting") return `fit:${obj.id}:${obj.kind}`;
+    if (sel.kind === "fitting") return `fit:${obj.id}:${obj.kind}:${fittingMountH(obj)}`;
     if (sel.kind === "cable") return `cable:${obj.id}:${obj.type}:${dist(obj.a, obj.b).toFixed(2)}`;
     if (sel.kind === "fixture") return `fix:${obj.id}:${obj.kind}`;
     if (sel.kind === "pipe") return `pipe:${obj.id}:${obj.type}:${dist(obj.a, obj.b).toFixed(2)}`;
@@ -1715,6 +1718,7 @@ export function mount(root) {
     if (field === "count") return String(obj.count || 0);
     if (field === "going") return fmtNum(obj.going);
     if (field === "size") return fmtNum(obj.size);
+    if (field === "mountH") return fmtNum(fittingMountH(obj));
     if (field === "tilt" || field === "azimuth") return String(Math.round(Number(obj[field]) || 0));
     if (field === "mount") return obj.mount || "ground";
     return "";
@@ -1779,6 +1783,10 @@ export function mount(root) {
       obj.size = clamp(n, 0.08, 0.45);
       return;
     }
+    if (kind === "fitting" && field === "mountH") {
+      obj.mountH = clamp(n, 0, 2.7);
+      return;
+    }
     if (kind === "equipment") {
       if (field === "w" || field === "d") obj[field] = clamp(n, obj.kind === "array" ? 0.6 : 0.15, obj.kind === "array" ? 40 : 4);
       else if (field === "tilt") obj.tilt = clamp(n, 0, 90);
@@ -1807,7 +1815,9 @@ export function mount(root) {
       return [inspField("width", "Width m", fieldValue(obj, "width")), inspField("count", "Risers", fieldValue(obj, "count")), inspField("going", "Going m", fieldValue(obj, "going"), true)].join("");
     }
     if (sel.kind === "stump") return inspField("size", "Size m", fieldValue(obj, "size"), true);
-    if (sel.kind === "fitting") return `<p class="insp-read">${escapeHtml(FITTING[obj.kind]?.label || "Fitting")}</p>`;
+    if (sel.kind === "fitting") {
+      return `<p class="insp-read">${escapeHtml(FITTING[obj.kind]?.label || "Fitting")}</p>${inspField("mountH", "Height m AFFL", fieldValue(obj, "mountH"), true)}`;
+    }
     if (sel.kind === "cable") return `<p class="insp-read">${escapeHtml(fmt(dist(obj.a, obj.b)))}</p>`;
     if (sel.kind === "fixture") return `<p class="insp-read">${escapeHtml(FIXTURE[obj.kind]?.label || "Fixture")}</p>`;
     if (sel.kind === "pipe") return `<p class="insp-read">${escapeHtml(fmt(dist(obj.a, obj.b)))}</p>`;

@@ -1254,6 +1254,15 @@
   color: #8f3d32;
 }
 
+.au-warn {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #8a5a12;
+}
+
 .insp-read {
   grid-column: 1 / -1;
   margin: 0;
@@ -3554,6 +3563,547 @@ var init_plumbing = __esm({
   }
 });
 
+// js/au-standards.js
+function defaultMountH(kind) {
+  return FITTING_MOUNT_H[kind] ?? 0.3;
+}
+function fittingMountH(fitting) {
+  const n = Number(fitting?.mountH);
+  if (Number.isFinite(n)) return n;
+  return defaultMountH(fitting?.kind);
+}
+function roomsOf(plan) {
+  if (Array.isArray(plan?.rooms) && plan.rooms.length && plan.rooms[0]?.points) return plan.rooms;
+  const walls = plan?.walls || [];
+  if (!walls.length) return [];
+  return assignLabels(computeRooms(walls), plan.labels || plan.rooms || []);
+}
+function roomAt(rooms, x, z) {
+  return rooms.find((room2) => pointInPoly([x, z], room2.points)) || null;
+}
+function add(list, severity, code, clause, text) {
+  list.push({ severity, code, clause, text: `${text} (${clause})` });
+}
+function furnitureBox(piece2) {
+  const w = Number(piece2.w) || 0.4;
+  const d = Number(piece2.d) || 0.4;
+  const rot = Number(piece2.rot) || 0;
+  const c = Math.cos(rot);
+  const s = Math.sin(rot);
+  const hw = w / 2;
+  const hd = d / 2;
+  const corners = [
+    [-hw, -hd],
+    [hw, -hd],
+    [hw, hd],
+    [-hw, hd]
+  ].map(([x, z]) => [piece2.x + x * c - z * s, piece2.z + x * s + z * c]);
+  let minX = Infinity;
+  let minZ = Infinity;
+  let maxX = -Infinity;
+  let maxZ = -Infinity;
+  for (const p of corners) {
+    minX = Math.min(minX, p[0]);
+    minZ = Math.min(minZ, p[1]);
+    maxX = Math.max(maxX, p[0]);
+    maxZ = Math.max(maxZ, p[1]);
+  }
+  return { minX, minZ, maxX, maxZ, cx: piece2.x, cz: piece2.z, hw: (maxX - minX) / 2, hd: (maxZ - minZ) / 2 };
+}
+function distToBox(x, z, box) {
+  const dx = Math.max(box.minX - x, 0, x - box.maxX);
+  const dz = Math.max(box.minZ - z, 0, z - box.maxZ);
+  return Math.hypot(dx, dz);
+}
+function wetContainers(plan) {
+  const out = [];
+  for (const fixture of plan?.fixtures || []) {
+    const x = Number(fixture.x);
+    const z = Number(fixture.z);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+    if (fixture.kind === "shower") out.push({ kind: "shower", x, z, rim: 0.45 });
+    else if (fixture.kind === "basin" || fixture.kind === "sink") out.push({ kind: "sink", x, z, rim: 0.22 });
+    else if (fixture.kind === "laundry") out.push({ kind: "laundry", x, z, rim: 0.22 });
+  }
+  for (const piece2 of plan?.furniture || []) {
+    if (!piece2 || piece2.hidden) continue;
+    const x = Number(piece2.x);
+    const z = Number(piece2.z);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+    if (piece2.type === "shower") out.push({ kind: "shower", x, z, rim: Math.max(piece2.w, piece2.d, 0.9) / 2 });
+    else if (piece2.type === "tub") out.push({ kind: "bath", x, z, box: furnitureBox(piece2) });
+    else if (piece2.type === "basin" || piece2.type === "sink") {
+      out.push({ kind: "sink", x, z, rim: Math.max(piece2.w, piece2.d, 0.4) / 2 });
+    } else if (piece2.type === "laundry") out.push({ kind: "laundry", x, z, rim: Math.max(piece2.w, piece2.d, 0.4) / 2 });
+  }
+  return out;
+}
+function wetZoneAt(plan, x, z) {
+  let best = null;
+  const rank = { 0: 0, 1: 1, 2: 2, 3: 3 };
+  for (const item2 of wetContainers(plan)) {
+    let zone = null;
+    if (item2.kind === "shower") {
+      const d = Math.hypot(x - item2.x, z - item2.z);
+      if (d <= item2.rim) zone = 0;
+      else if (d <= SHOWER_ZONE1_R) zone = 1;
+      else if (d <= SHOWER_ZONE2_R) zone = 2;
+      else if (d <= SHOWER_ZONE3_R) zone = 3;
+    } else if (item2.kind === "bath") {
+      const d = distToBox(x, z, item2.box);
+      const inside = x >= item2.box.minX && x <= item2.box.maxX && z >= item2.box.minZ && z <= item2.box.maxZ;
+      if (inside) zone = 1;
+      else if (d <= BATH_ZONE2_OUT) zone = 2;
+      else if (d <= BATH_ZONE3_OUT) zone = 3;
+    } else if (item2.kind === "sink") {
+      const d = Math.hypot(x - item2.x, z - item2.z);
+      if (d <= item2.rim + SINK_ZONE2_RIM) zone = 2;
+    } else if (item2.kind === "laundry") {
+      const d = Math.hypot(x - item2.x, z - item2.z);
+      if (d <= item2.rim + LAUNDRY_ZONE2_RIM) zone = 2;
+    }
+    if (zone != null && (best == null || rank[zone] < rank[best.zone])) best = { zone, kind: item2.kind };
+  }
+  return best;
+}
+function openingPoint(plan, opening) {
+  const wall = (plan.walls || []).find((w) => w.id === opening.wallId) || (plan.walls || [])[opening.wallIndex];
+  if (!wall) return null;
+  const t = Number(opening.t);
+  if (!Number.isFinite(t)) return null;
+  return [wall.a[0] + (wall.b[0] - wall.a[0]) * t, wall.a[1] + (wall.b[1] - wall.a[1]) * t];
+}
+function batteriesOf(plan) {
+  const out = [];
+  for (const item2 of plan?.equipment || []) {
+    if (item2?.kind !== "battery") continue;
+    out.push({
+      x: Number(item2.x) + (Number(item2.w) || 0.6) / 2,
+      z: Number(item2.z) + (Number(item2.d) || 0.4) / 2,
+      w: Number(item2.w) || 0.6,
+      d: Number(item2.d) || 0.4
+    });
+  }
+  for (const piece2 of plan?.furniture || []) {
+    if (piece2?.type !== "homebatt" || piece2.hidden) continue;
+    out.push({ x: Number(piece2.x), z: Number(piece2.z), w: Number(piece2.w) || 0.7, d: Number(piece2.d) || 0.18 });
+  }
+  return out.filter((b) => Number.isFinite(b.x) && Number.isFinite(b.z));
+}
+function appliancesOf(plan) {
+  const out = [];
+  for (const fixture of plan?.fixtures || []) {
+    if (fixture.kind === "hwu") out.push({ x: fixture.x, z: fixture.z, name: "hot-water unit" });
+  }
+  for (const piece2 of plan?.furniture || []) {
+    if (piece2.hidden) continue;
+    if (piece2.type === "hwu") out.push({ x: piece2.x, z: piece2.z, name: "hot-water unit" });
+  }
+  return out;
+}
+function cookingOf(plan) {
+  return (plan?.furniture || []).filter((piece2) => COOKING.has(piece2?.type) && !piece2.hidden);
+}
+function sinksOf(plan) {
+  const out = [];
+  for (const fixture of plan?.fixtures || []) {
+    if (fixture.kind === "sink" || fixture.kind === "basin" || fixture.kind === "laundry") {
+      out.push({ x: fixture.x, z: fixture.z });
+    }
+  }
+  for (const piece2 of plan?.furniture || []) {
+    if (piece2.hidden) continue;
+    if (piece2.type === "sink" || piece2.type === "basin" || piece2.type === "laundry" || piece2.type === "tub") {
+      out.push({ x: piece2.x, z: piece2.z });
+    }
+  }
+  return out;
+}
+function boardFront(plan, board) {
+  const hit = nearestWall([board.x, board.z], plan.walls || [], 0.45);
+  let nx = 1;
+  let nz = 0;
+  let tx = 0;
+  let tz = 1;
+  if (hit) {
+    const dx = hit.wall.b[0] - hit.wall.a[0];
+    const dz = hit.wall.b[1] - hit.wall.a[1];
+    const len = Math.hypot(dx, dz) || 1;
+    tx = dx / len;
+    tz = dz / len;
+    nx = -tz;
+    nz = tx;
+    const vx = board.x - hit.point[0];
+    const vz = board.z - hit.point[1];
+    if (vx * nx + vz * nz < 0) {
+      nx = -nx;
+      nz = -nz;
+    }
+  }
+  const hw = 0.2;
+  const depth = BOARD_CLEAR_M;
+  const corners = [
+    [board.x - tx * hw, board.z - tz * hw],
+    [board.x + tx * hw, board.z + tz * hw],
+    [board.x + tx * hw + nx * depth, board.z + tz * hw + nz * depth],
+    [board.x - tx * hw + nx * depth, board.z - tz * hw + nz * depth]
+  ];
+  return { corners, nx, nz, tx, tz, depth };
+}
+function pointInFront(board, front, x, z) {
+  const vx = x - board.x;
+  const vz = z - board.z;
+  const along2 = vx * front.nx + vz * front.nz;
+  const across = vx * front.tx + vz * front.tz;
+  return along2 > 0.02 && along2 < front.depth && Math.abs(across) < 0.28;
+}
+function segsIntersect(a, b, c, d) {
+  const cross = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const d1 = cross(a, b, c);
+  const d2 = cross(a, b, d);
+  const d3 = cross(c, d, a);
+  const d4 = cross(c, d, b);
+  return d1 * d2 < 0 && d3 * d4 < 0;
+}
+function minSegDist(a, b, c, d) {
+  if (segsIntersect(a, b, c, d)) return 0;
+  return Math.min(projectOnSeg(a, c, d).dist, projectOnSeg(b, c, d).dist, projectOnSeg(c, a, b).dist, projectOnSeg(d, a, b).dist);
+}
+function nearlyParallel(a, b, c, d) {
+  const d1x = b[0] - a[0];
+  const d1z = b[1] - a[1];
+  const d2x = d[0] - c[0];
+  const d2z = d[1] - c[1];
+  const l1 = Math.hypot(d1x, d1z);
+  const l2 = Math.hypot(d2x, d2z);
+  if (l1 < 1e-6 || l2 < 1e-6) return false;
+  const cross = Math.abs(d1x / l1 * (d2z / l2) - d1z / l1 * (d2x / l2));
+  return cross < 0.26;
+}
+function overlapLen(a, b, c, d) {
+  const dx = b[0] - a[0];
+  const dz = b[1] - a[1];
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len;
+  const uz = dz / len;
+  const proj = (p) => (p[0] - a[0]) * ux + (p[1] - a[1]) * uz;
+  const a0 = 0;
+  const a1 = len;
+  const b0 = Math.min(proj(c), proj(d));
+  const b1 = Math.max(proj(c), proj(d));
+  return Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
+}
+function parallelClose(runA, runB, limit) {
+  if (!runA?.a || !runA?.b || !runB?.a || !runB?.b) return false;
+  if (!nearlyParallel(runA.a, runA.b, runB.a, runB.b)) return false;
+  if (overlapLen(runA.a, runA.b, runB.a, runB.b) < 0.05) return false;
+  return minSegDist(runA.a, runA.b, runB.a, runB.b) < limit - 1e-9;
+}
+function wallCorners(walls) {
+  const pts = [];
+  for (const wall of walls || []) {
+    pts.push(wall.a, wall.b);
+  }
+  return pts;
+}
+function auChecks(plan) {
+  const checks = [];
+  const rooms = roomsOf(plan);
+  const fittings = plan?.fittings || [];
+  const cables = plan?.cables || [];
+  const electricalOn = fittings.length > 0 || cables.length > 0;
+  for (const fitting of fittings) {
+    const x = Number(fitting.x);
+    const z = Number(fitting.z);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+    const h = fittingMountH(fitting);
+    const room2 = roomAt(rooms, x, z);
+    const wet = wetZoneAt(plan, x, z);
+    if (fitting.kind === "board") {
+      if (h > MAIN_SWITCH_MAX_H + 1e-9) {
+        add(checks, "error", "board-height", "AS/NZS 3000 cl. 2.3.3.4", `Switchboard operating height is ${h.toFixed(2)} m AFFL, above 2.00 m`);
+      }
+      if (wet && wet.zone <= 3 && (wet.kind === "shower" || wet.kind === "bath")) {
+        add(checks, "error", "board-wet", "AS/NZS 3000 cl. 2.10.2.5", "Switchboard sits in a bath or shower zone");
+      }
+      if (room2 && WET_ROOM.test(room2.name || "") && wet && wet.zone <= 3) {
+        add(checks, "error", "board-wet-room", "AS/NZS 3000 cl. 2.10.2.5", `Switchboard sits in ${room2.name}`);
+      }
+      for (const sink of sinksOf(plan)) {
+        if (Math.hypot(x - sink.x, z - sink.z) < 0.35) {
+          add(checks, "error", "board-sink", "AS/NZS 3000 cl. 2.10.2.5", "Switchboard sits above a sink, basin, tub, or laundry trough");
+          break;
+        }
+      }
+      for (const cooker of cookingOf(plan)) {
+        if (Math.hypot(x - cooker.x, z - cooker.z) < 0.4) {
+          add(checks, "error", "board-cook", "AS/NZS 3000 cl. 2.10.2.5", "Switchboard sits above a cooking appliance");
+          break;
+        }
+      }
+      const front = boardFront(plan, fitting);
+      let blocked = false;
+      for (const piece2 of plan.furniture || []) {
+        if (piece2.hidden) continue;
+        if (pointInFront(fitting, front, piece2.x, piece2.z)) blocked = true;
+      }
+      for (const item2 of plan.equipment || []) {
+        const cx = Number(item2.x) + (Number(item2.w) || 0) / 2;
+        const cz = Number(item2.z) + (Number(item2.d) || 0) / 2;
+        if (pointInFront(fitting, front, cx, cz)) blocked = true;
+      }
+      if (blocked) {
+        add(checks, "error", "board-clear", "AS/NZS 3000 cl. 2.10.2.2", "Switchboard front clearance is under 0.60 m");
+      }
+      if (room2 && HALL.test(room2.name || "")) {
+        add(checks, "warning", "board-egress", "AS/NZS 3000 cl. 2.10.2.5", `Switchboard is in ${room2.name}; a corridor cupboard needs doors sealed against smoke`);
+      }
+    }
+    if (WET_KINDS.has(fitting.kind)) {
+      if (wet && (wet.kind === "shower" || wet.kind === "bath") && wet.zone <= 1) {
+        add(
+          checks,
+          "error",
+          "wet-zone01",
+          "AS/NZS 3000 cl. 6.2.4",
+          `${fitting.kind === "switch" ? "Switch" : "Power point"} sits in wet-area Zone ${wet.zone}`
+        );
+      } else if (wet && wet.zone === 2 && fitting.kind === "point") {
+        add(checks, "error", "wet-zone2-gpo", "AS/NZS 3000 cl. 6.2.4.2", "Power point sits in wet-area Zone 2");
+      } else if (wet && wet.zone === 2 && fitting.kind === "switch" && h < WET_FLOOR_MIN_H - 1e-9) {
+        add(checks, "error", "wet-zone2-switch", "AS/NZS 3000 cl. 6.2.4.3", "Switch in Zone 2 is under 0.30 m AFFL");
+      } else if (wet && wet.zone === 2 && fitting.kind === "switch") {
+        add(checks, "warning", "wet-zone2-ip", "AS/NZS 3000 cl. 6.2.4.1", "Switch in Zone 2 needs IPX4");
+      }
+      if (wet && wet.zone === 3 && h < WET_FLOOR_MIN_H - 1e-9) {
+        add(checks, "error", "wet-zone3-h", "AS/NZS 3000 cl. 6.2.4", `${fitting.kind === "switch" ? "Switch" : "Power point"} in Zone 3 is under 0.30 m AFFL`);
+      }
+      if (room2 && WET_ROOM.test(room2.name || "") && h < WET_FLOOR_MIN_H - 1e-9) {
+        add(checks, "error", "wet-floor-h", "AS/NZS 3000 cl. 6.2.4.2", `${fitting.kind === "switch" ? "Switch" : "Power point"} in ${room2.name} is under 0.30 m AFFL`);
+      }
+      for (const cooker of cookingOf(plan)) {
+        const box = furnitureBox(cooker);
+        if (distToBox(x, z, box) < COOKTOP_ZONE && h >= 0.85) {
+          add(checks, "error", "cook-zone", "AS/NZS 3000 cl. 4.7.3", `${fitting.kind === "switch" ? "Switch" : "Power point"} is within 150 mm of a cooking surface`);
+        }
+      }
+    }
+    if (fitting.kind === "smoke") {
+      for (const corner of wallCorners(plan.walls)) {
+        if (dist([x, z], corner) < SMOKE_CORNER - 1e-9) {
+          add(checks, "error", "smoke-corner", "AS 3786 / QLD", "Smoke alarm is within 300 mm of a wall corner");
+          break;
+        }
+      }
+      for (const light of fittings) {
+        if (light.kind !== "light") continue;
+        if (Math.hypot(x - light.x, z - light.z) < SMOKE_LIGHT - 1e-9) {
+          add(checks, "error", "smoke-light", "AS 3786 / QLD", "Smoke alarm is within 300 mm of a light fitting");
+          break;
+        }
+      }
+    }
+  }
+  if (electricalOn && rooms.length) {
+    const smokes = fittings.filter((f) => f.kind === "smoke");
+    const bedrooms = rooms.filter((room2) => BEDROOM.test(room2.name || ""));
+    const halls = rooms.filter((room2) => HALL.test(room2.name || ""));
+    for (const room2 of bedrooms) {
+      if (!smokes.some((s) => pointInPoly([s.x, s.z], room2.points))) {
+        add(checks, "error", "smoke-bedroom", "AS 3786 / QLD", `No smoke alarm in ${room2.name}`);
+      }
+    }
+    if (halls.length) {
+      for (const room2 of halls) {
+        if (!smokes.some((s) => pointInPoly([s.x, s.z], room2.points))) {
+          add(checks, "error", "smoke-hall", "AS 3786 / QLD", `No smoke alarm in ${room2.name}`);
+        }
+      }
+    } else if (bedrooms.length && !smokes.some((s) => {
+      const room2 = roomAt(rooms, s.x, s.z);
+      return room2 && !BEDROOM.test(room2.name || "");
+    })) {
+      add(checks, "error", "smoke-path", "AS 3786 / QLD", "No smoke alarm between the bedrooms and the rest of the storey");
+    }
+    if (!bedrooms.length && rooms.length && !smokes.length) {
+      add(checks, "error", "smoke-storey", "AS 3786 / QLD", "This storey has no smoke alarm on the exit path");
+    }
+  }
+  const dataCables = cables.filter((c) => cableType(c) === "data");
+  const lvCables = cables.filter((c) => LV_CABLES.has(cableType(c)));
+  for (const data of dataCables) {
+    for (const lv of lvCables) {
+      if (parallelClose(data, lv, DATA_LV_SEP)) {
+        add(checks, "error", "data-lv", "AS/CA S009 Table G1", "Data cable runs within 50 mm of an LV cable with no barrier shown");
+      }
+    }
+    for (const pipe of plan?.pipes || []) {
+      if (pipeType(pipe) !== "hot") continue;
+      if (parallelClose(data, pipe, DATA_HAZARD_SEP)) {
+        add(checks, "error", "data-hot", "AS/CA S009 cl. 9.2.2", "Data cable runs within 150 mm of a hot-water service");
+      } else if (parallelClose(data, pipe, DATA_LV_SEP)) {
+        add(checks, "warning", "data-plumb", "AS/CA S009 cl. 9.2.1", "Data cable runs within 50 mm of a plumbing service");
+      }
+    }
+    for (const pipe of plan?.pipes || []) {
+      if (pipeType(pipe) === "hot") continue;
+      if (parallelClose(data, pipe, DATA_LV_SEP)) {
+        add(checks, "warning", "data-plumb", "AS/CA S009 cl. 9.2.1", "Data cable runs within 50 mm of a plumbing service");
+      }
+    }
+  }
+  const dataPoints = fittings.filter((f) => f.kind === "data");
+  const gpos = fittings.filter((f) => f.kind === "point");
+  if (dataPoints.length) {
+    const served = dataPoints.some((d) => gpos.some((g) => Math.hypot(d.x - g.x, d.z - g.z) <= NBN_GPO_MAX + 1e-9));
+    if (!served) {
+      add(checks, "warning", "nbn-gpo", "nbn NTD location guide", "No power point is within 1.00 m of a data point used as the NTD");
+    }
+  }
+  for (const battery of batteriesOf(plan)) {
+    const room2 = roomAt(rooms, battery.x, battery.z);
+    if (room2 && HABITABLE.test(room2.name || "")) {
+      add(checks, "error", "batt-room", "AS/NZS 5139 cl. 4.2.2.2", `Home battery sits in ${room2.name}, a habitable room`);
+    }
+    for (const opening of plan.openings || []) {
+      const p = openingPoint(plan, opening);
+      if (!p) continue;
+      if (Math.hypot(battery.x - p[0], battery.z - p[1]) < BATTERY_CLEAR - 1e-9) {
+        const kind = opening.type === "window" ? "window" : "exit";
+        add(
+          checks,
+          "error",
+          kind === "window" ? "batt-window" : "batt-exit",
+          "AS/NZS 5139 cl. 4.2.2.2",
+          `Home battery is within 600 mm of a ${kind}`
+        );
+      }
+    }
+    for (const app of appliancesOf(plan)) {
+      if (Math.hypot(battery.x - app.x, battery.z - app.z) < BATTERY_CLEAR - 1e-9) {
+        add(checks, "error", "batt-appliance", "AS/NZS 5139 cl. 4.2.2.2", `Home battery is within 600 mm of a ${app.name}`);
+      }
+    }
+    if (room2 && !HABITABLE.test(room2.name || "")) {
+      add(
+        checks,
+        "warning",
+        "batt-barrier",
+        "AS/NZS 5139 cl. 4.2.4.2",
+        "Keep a non-combustible barrier 600 mm each side and 900 mm above the battery where a habitable room is behind, beside, or above"
+      );
+    }
+  }
+  const seen = /* @__PURE__ */ new Set();
+  return checks.filter((item2) => {
+    const key = `${item2.severity}|${item2.code}|${item2.text}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+function auOverlays(plan) {
+  const overlays = [];
+  for (const fitting of plan?.fittings || []) {
+    if (fitting.kind !== "board") continue;
+    overlays.push({ kind: "board", corners: boardFront(plan, fitting).corners });
+  }
+  for (const item2 of wetContainers(plan)) {
+    if (item2.kind === "shower") {
+      overlays.push({ kind: "wet", zone: 1, x: item2.x, z: item2.z, r: SHOWER_ZONE1_R });
+      overlays.push({ kind: "wet", zone: 2, x: item2.x, z: item2.z, r: SHOWER_ZONE2_R });
+    } else if (item2.kind === "bath") {
+      overlays.push({
+        kind: "wet-box",
+        zone: 2,
+        minX: item2.box.minX - BATH_ZONE2_OUT,
+        minZ: item2.box.minZ - BATH_ZONE2_OUT,
+        maxX: item2.box.maxX + BATH_ZONE2_OUT,
+        maxZ: item2.box.maxZ + BATH_ZONE2_OUT
+      });
+    } else if (item2.kind === "sink") {
+      overlays.push({ kind: "wet", zone: 2, x: item2.x, z: item2.z, r: item2.rim + SINK_ZONE2_RIM });
+    } else if (item2.kind === "laundry") {
+      overlays.push({ kind: "wet", zone: 2, x: item2.x, z: item2.z, r: item2.rim + LAUNDRY_ZONE2_RIM });
+    }
+  }
+  for (const battery of batteriesOf(plan)) {
+    overlays.push({ kind: "battery", x: battery.x, z: battery.z, r: BATTERY_CLEAR });
+  }
+  return overlays;
+}
+var AU_DISCLAIMER, BOARD_CLEAR_M, MAIN_SWITCH_MAX_H, WET_FLOOR_MIN_H, SINK_ZONE2_RIM, LAUNDRY_ZONE2_RIM, SHOWER_ZONE1_R, SHOWER_ZONE2_R, SHOWER_ZONE3_R, BATH_ZONE2_OUT, BATH_ZONE3_OUT, DATA_LV_SEP, DATA_HAZARD_SEP, NBN_GPO_MAX, SMOKE_CORNER, SMOKE_LIGHT, BATTERY_CLEAR, COOKTOP_ZONE, FITTING_MOUNT_H, SMART_MOUNT_H, SMART_LAYERS, LV_CABLES, WET_KINDS, HABITABLE, BEDROOM, HALL, WET_ROOM, COOKING;
+var init_au_standards = __esm({
+  "js/au-standards.js"() {
+    init_constants();
+    init_electrical();
+    init_geom();
+    init_plumbing();
+    AU_DISCLAIMER = "Australian standards design aid — verify with a licensed electrician/certifier.";
+    BOARD_CLEAR_M = 0.6;
+    MAIN_SWITCH_MAX_H = 2;
+    WET_FLOOR_MIN_H = 0.3;
+    SINK_ZONE2_RIM = 0.15;
+    LAUNDRY_ZONE2_RIM = 0.5;
+    SHOWER_ZONE1_R = 1.2;
+    SHOWER_ZONE2_R = 1.8;
+    SHOWER_ZONE3_R = 4.2;
+    BATH_ZONE2_OUT = 0.6;
+    BATH_ZONE3_OUT = 3;
+    DATA_LV_SEP = 0.05;
+    DATA_HAZARD_SEP = 0.15;
+    NBN_GPO_MAX = 1;
+    SMOKE_CORNER = 0.3;
+    SMOKE_LIGHT = 0.3;
+    BATTERY_CLEAR = 0.6;
+    COOKTOP_ZONE = 0.15;
+    FITTING_MOUNT_H = {
+      point: 0.3,
+      light: 2.48,
+      switch: 1.1,
+      board: 1.4,
+      data: 0.3,
+      smoke: WALL_HEIGHT,
+      ev: 1.2
+    };
+    SMART_MOUNT_H = {
+      hub: 0,
+      router: 0,
+      speaker: 0,
+      thermostat: 1.45,
+      smarttv: 1.05,
+      doorbell: 1.2,
+      camin: 2.25,
+      camout: 2.7,
+      lock: 1,
+      dimmer: 1.1,
+      blinds: 2.15,
+      vacuum: 0,
+      detector: WALL_HEIGHT,
+      plug: 0.3,
+      evcharge: 1.2,
+      solarinv: 1.1,
+      homebatt: 0.2
+    };
+    SMART_LAYERS = [
+      { id: "E-POWR", contents: "230 V LV GPOs and dedicated appliance outlets" },
+      { id: "E-LITE", contents: "Lighting points, switches, dimmers" },
+      { id: "E-DATA", contents: "ELV Cat6/data, PoE, NBN NTD/hub" },
+      { id: "E-SEC", contents: "Security: cameras, doorbell, smart lock" },
+      { id: "E-HVAC", contents: "Thermostats and climate sensors" },
+      { id: "E-SOLR", contents: "PV, inverter, battery, EV charger" },
+      { id: "E-FIRE", contents: "Smoke alarms" }
+    ];
+    LV_CABLES = /* @__PURE__ */ new Set(["power", "lighting", "submain"]);
+    WET_KINDS = /* @__PURE__ */ new Set(["point", "switch"]);
+    HABITABLE = /^(living|lounge|kitchen|dining|study|family|meals|bedroom|bed\b|rumpus|office)/i;
+    BEDROOM = /bedroom|\bbed\b/i;
+    HALL = /hall|corridor|passage/i;
+    WET_ROOM = /bath|ensuite|laundry|wc|toilet|shower/i;
+    COOKING = /* @__PURE__ */ new Set(["oven", "bbq"]);
+  }
+});
+
 // js/furniture.js
 function piece(w, d, h, label, category, form, extra = {}) {
   return { w, d, h, label, category, form, ...extra };
@@ -4454,6 +5004,7 @@ function addForm3d(THREE, group, spec, selected) {
 var FURN_CATS, FURN, TANK_W, TANK_D;
 var init_furniture = __esm({
   "js/furniture.js"() {
+    init_au_standards();
     init_constants();
     init_geom();
     FURN_CATS = [
@@ -4535,20 +5086,20 @@ var init_furniture = __esm({
       hub: piece(0.12, 0.12, 0.04, "Smart hub", "smart", "device", { min: 0.05, minH: 0.02 }),
       router: piece(0.22, 0.16, 0.18, "Mesh router", "smart", "device", { min: 0.08, minH: 0.04 }),
       speaker: piece(0.12, 0.12, 0.2, "Smart speaker", "smart", "device", { round: true, min: 0.06, minH: 0.04 }),
-      thermostat: piece(0.1, 0.03, 0.1, "Thermostat", "smart", "wall", { elev: 1.4, min: 0.03, minH: 0.04 }),
-      smarttv: piece(1.2, 0.06, 0.7, "Smart TV", "smart", "screen", { elev: 1.05, min: 0.3, minH: 0.3 }),
-      doorbell: piece(0.06, 0.03, 0.13, "Doorbell", "smart", "wall", { elev: 1.4, min: 0.03, minH: 0.06 }),
-      camin: piece(0.08, 0.08, 0.1, "Indoor camera", "smart", "camera", { elev: 2.15, min: 0.04, minH: 0.04 }),
-      camout: piece(0.1, 0.12, 0.1, "Outdoor camera", "smart", "camera", { elev: 2.2, min: 0.04, minH: 0.04 }),
-      lock: piece(0.07, 0.04, 0.16, "Smart lock", "smart", "wall", { elev: 1, min: 0.03, minH: 0.08 }),
-      dimmer: piece(0.08, 0.02, 0.12, "Smart dimmer", "smart", "wall", { elev: 1.15, min: 0.02, minH: 0.06 }),
-      blinds: piece(1.4, 0.08, 0.12, "Smart blinds", "smart", "wall", { elev: 2.15, min: 0.3, minH: 0.06 }),
+      thermostat: piece(0.1, 0.03, 0.1, "Thermostat", "smart", "wall", { elev: SMART_MOUNT_H.thermostat, min: 0.03, minH: 0.04 }),
+      smarttv: piece(1.2, 0.06, 0.7, "Smart TV", "smart", "screen", { elev: SMART_MOUNT_H.smarttv, min: 0.3, minH: 0.3 }),
+      doorbell: piece(0.06, 0.03, 0.13, "Doorbell", "smart", "wall", { elev: SMART_MOUNT_H.doorbell, min: 0.03, minH: 0.06 }),
+      camin: piece(0.08, 0.08, 0.1, "Indoor camera", "smart", "camera", { elev: SMART_MOUNT_H.camin, min: 0.04, minH: 0.04 }),
+      camout: piece(0.1, 0.12, 0.1, "Outdoor camera", "smart", "camera", { elev: SMART_MOUNT_H.camout, min: 0.04, minH: 0.04 }),
+      lock: piece(0.07, 0.04, 0.16, "Smart lock", "smart", "wall", { elev: SMART_MOUNT_H.lock, min: 0.03, minH: 0.08 }),
+      dimmer: piece(0.08, 0.02, 0.12, "Smart dimmer", "smart", "wall", { elev: SMART_MOUNT_H.dimmer, min: 0.02, minH: 0.06 }),
+      blinds: piece(1.4, 0.08, 0.12, "Smart blinds", "smart", "wall", { elev: SMART_MOUNT_H.blinds, min: 0.3, minH: 0.06 }),
       vacuum: piece(0.35, 0.35, 0.1, "Robot vacuum", "smart", "vacuum", { round: true, min: 0.2, minH: 0.05 }),
-      detector: piece(0.12, 0.12, 0.04, "Smoke / CO", "smart", "device", { elev: 2.55, round: true, min: 0.06, minH: 0.02 }),
-      plug: piece(0.06, 0.04, 0.08, "Smart plug", "smart", "device", { elev: 0.3, min: 0.03, minH: 0.03 }),
-      evcharge: piece(0.28, 0.16, 0.4, "EV charger", "smart", "wall", { elev: 0.9, min: 0.1, minH: 0.15 }),
-      solarinv: piece(0.5, 0.18, 0.7, "Solar inverter", "smart", "wall", { elev: 1.1, min: 0.15, minH: 0.2 }),
-      homebatt: piece(0.7, 0.18, 1.1, "Home battery", "smart", "wall", { elev: 0.2, min: 0.15, minH: 0.3 })
+      detector: piece(0.12, 0.12, 0.04, "Smoke / CO", "smart", "device", { elev: SMART_MOUNT_H.detector, round: true, min: 0.06, minH: 0.02 }),
+      plug: piece(0.06, 0.04, 0.08, "Smart plug", "smart", "device", { elev: SMART_MOUNT_H.plug, min: 0.03, minH: 0.03 }),
+      evcharge: piece(0.28, 0.16, 0.4, "EV charger", "smart", "wall", { elev: SMART_MOUNT_H.evcharge, min: 0.1, minH: 0.15 }),
+      solarinv: piece(0.5, 0.18, 0.7, "Solar inverter", "smart", "wall", { elev: SMART_MOUNT_H.solarinv, min: 0.15, minH: 0.2 }),
+      homebatt: piece(0.7, 0.18, 1.1, "Home battery", "smart", "wall", { elev: SMART_MOUNT_H.homebatt, min: 0.15, minH: 0.3 })
     };
     TANK_W = 1.8;
     TANK_D = 0.6;
@@ -37521,7 +38072,7 @@ function buildHouse(plan, selectedRoomId = null) {
       }
       for (const fitting of modelPlan.fittings || []) {
         if (!FITTING_KINDS.includes(fitting.kind)) continue;
-        addMarker(Number(fitting.x), Number(fitting.z), FITTING_3D[fitting.kind], "fitting");
+        addMarker(Number(fitting.x), Number(fitting.z), { ...FITTING_3D[fitting.kind], y: fittingMountH(fitting) }, "fitting");
       }
     }
     if (modelPlan.showPlumbing === true) {
@@ -37716,6 +38267,7 @@ var init_house3d = __esm({
     init_elements();
     init_furniture();
     init_framing();
+    init_au_standards();
     init_electrical();
     init_geom();
     init_plumbing();
@@ -39311,6 +39863,7 @@ var init_view3d = __esm({
 // js/app.js
 init_basement();
 init_constants();
+init_au_standards();
 init_electrical();
 init_plumbing();
 
@@ -40383,7 +40936,7 @@ var PLURAL = {
 function roundMm6(n) {
   return Math.round(n * 1e3) / 1e3;
 }
-function add(groups, kind, length, count = 1) {
+function add2(groups, kind, length, count = 1) {
   if (!(count > 0) || !(length > STOCK_MAX + 1e-9)) return;
   const sized = roundMm6(length);
   const key = `${kind}|${sized.toFixed(3)}`;
@@ -40408,17 +40961,17 @@ function lowestEave(model) {
 function fitWarnings(plan) {
   const frame = framingMembers(plan);
   const groups = /* @__PURE__ */ new Map();
-  for (const plate of frame.plates) add(groups, "plate", plate.length);
-  for (const stud of frame.studs) add(groups, "stud", stud.height);
+  for (const plate of frame.plates) add2(groups, "plate", plate.length);
+  for (const stud of frame.studs) add2(groups, "stud", stud.height);
   const model = roofModel(plan?.walls, plan?.roof);
   if (model) {
-    add(groups, "rafter", model.rafterLength, model.rafterCount);
-    add(groups, "batten", model.battenLength, model.battenCount);
+    add2(groups, "rafter", model.rafterLength, model.rafterCount);
+    add2(groups, "batten", model.battenLength, model.battenCount);
   }
   for (const bearer of frame.bearers) {
-    add(groups, "bearer", Math.hypot(bearer.b[0] - bearer.a[0], bearer.b[1] - bearer.a[1]));
+    add2(groups, "bearer", Math.hypot(bearer.b[0] - bearer.a[0], bearer.b[1] - bearer.a[1]));
   }
-  for (const stump of frame.stumps) add(groups, "stump", stump.height);
+  for (const stump of frame.stumps) add2(groups, "stump", stump.height);
   const warnings = [...groups.values()].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.length - a.length).map((group) => ({ kind: "stock", text: stockLine(group.kind, group.length, group.count) }));
   if (!model) return warnings;
   const low = lowestEave(model);
@@ -43455,6 +44008,9 @@ function validatePlan(data) {
       if (!Number.isFinite(Number(f.x)) || !Number.isFinite(Number(f.z))) {
         errors.push(`Fitting ${i + 1} has a coordinate that is not a finite number.`);
       }
+      if (f.mountH != null && !Number.isFinite(Number(f.mountH))) {
+        errors.push(`Fitting ${i + 1} has a mounting height that is not a finite number.`);
+      }
     });
     (Array.isArray(data.electrical.cables) ? data.electrical.cables : []).forEach((c, i) => {
       if (!c || !finitePair(c.a) || !finitePair(c.b)) {
@@ -43667,11 +44223,15 @@ function serializePlan(state) {
     ...state.site ? { site: cloneSite(state.site) } : {},
     ...state.basement ? { basement: cloneBasement(state.basement) } : {},
     electrical: {
-      fittings: (state.fittings || []).map((f) => ({
-        kind: FITTING_KINDS.includes(f.kind) ? f.kind : "point",
-        x: f.x,
-        z: f.z
-      })),
+      fittings: (state.fittings || []).map((f) => {
+        const row = {
+          kind: FITTING_KINDS.includes(f.kind) ? f.kind : "point",
+          x: f.x,
+          z: f.z
+        };
+        if (Number.isFinite(Number(f.mountH))) row.mountH = Number(f.mountH);
+        return row;
+      }),
       cables: (state.cables || []).map((c) => {
         const row = { a: [c.a[0], c.a[1]], b: [c.b[0], c.b[1]] };
         const type = cableType(c);
@@ -43776,12 +44336,16 @@ function deserializePlan(data) {
     return item2 ? { ...item2, id: uid("eq") } : null;
   }).filter(Boolean);
   const electrical = data.electrical && typeof data.electrical === "object" ? data.electrical : {};
-  const fittings = (electrical.fittings || []).map((f) => ({
-    id: uid("fit"),
-    kind: FITTING_KINDS.includes(f.kind) ? f.kind : "point",
-    x: Number(f.x),
-    z: Number(f.z)
-  }));
+  const fittings = (electrical.fittings || []).map((f) => {
+    const row = {
+      id: uid("fit"),
+      kind: FITTING_KINDS.includes(f.kind) ? f.kind : "point",
+      x: Number(f.x),
+      z: Number(f.z)
+    };
+    if (f.mountH != null && Number.isFinite(Number(f.mountH))) row.mountH = Number(f.mountH);
+    return row;
+  });
   const cables = (electrical.cables || []).map((c) => ({
     id: uid("cable"),
     a: finitePair(c.a),
@@ -43869,6 +44433,7 @@ function exportSheet(state, kind, scale) {
 // js/plan2d.js
 init_basement();
 init_constants();
+init_au_standards();
 init_electrical();
 init_plumbing();
 init_elements();
@@ -44083,6 +44648,49 @@ function createPlan2D(canvas, getState, actions) {
   }
   function drawCable(cable, cam, selected) {
     drawRun(cable, cam, selected, CABLE[cableType(cable)]);
+  }
+  function drawAuOverlays(s, cam) {
+    ctx.save();
+    ctx.lineWidth = 1.2;
+    for (const item2 of auOverlays(s)) {
+      if (item2.kind === "board") {
+        ctx.beginPath();
+        item2.corners.forEach((p, i) => {
+          const q = toScreen(p, cam);
+          if (i) ctx.lineTo(q.x, q.y);
+          else ctx.moveTo(q.x, q.y);
+        });
+        ctx.closePath();
+        ctx.fillStyle = "rgba(47,93,80,0.10)";
+        ctx.strokeStyle = "rgba(47,93,80,0.7)";
+        ctx.fill();
+        ctx.stroke();
+      } else if (item2.kind === "wet") {
+        const c = toScreen([item2.x, item2.z], cam);
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, item2.r * cam.zoom, 0, Math.PI * 2);
+        ctx.strokeStyle = item2.zone === 1 ? "rgba(29,106,154,0.55)" : "rgba(29,106,154,0.32)";
+        ctx.setLineDash(item2.zone === 1 ? [] : [5, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (item2.kind === "wet-box") {
+        const a = toScreen([item2.minX, item2.maxZ], cam);
+        const b = toScreen([item2.maxX, item2.minZ], cam);
+        ctx.strokeStyle = "rgba(29,106,154,0.4)";
+        ctx.setLineDash([5, 4]);
+        ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+        ctx.setLineDash([]);
+      } else if (item2.kind === "battery") {
+        const c = toScreen([item2.x, item2.z], cam);
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, item2.r * cam.zoom, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(107,63,160,0.55)";
+        ctx.setLineDash([4, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    ctx.restore();
   }
   function drawFitting(f, cam, selected) {
     const c = toScreen([f.x, f.z], cam);
@@ -44634,6 +45242,7 @@ function createPlan2D(canvas, getState, actions) {
       }
     }
     if (s.showElectrical !== false) {
+      drawAuOverlays(s, cam);
       for (const cable of s.cables || []) {
         drawCable(cable, cam, s.selection?.kind === "cable" && s.selection.id === cable.id);
       }
@@ -44908,6 +45517,7 @@ function createPlan2D(canvas, getState, actions) {
 // js/panels.js
 init_basement();
 init_constants();
+init_au_standards();
 init_electrical();
 init_plumbing();
 init_furniture();
@@ -46416,10 +47026,15 @@ function electricalParagraphs(lines) {
 function plumbingParagraphs(lines) {
   return quantityParagraphs(lines, PLUMBING_QTY);
 }
+function auChecksHtml(plan) {
+  const checks = auChecks(plan);
+  const rows = checks.map((item2) => `<p class="${item2.severity === "error" ? "fit-warn" : "au-warn"}">${escapeHtml(item2.text)}</p>`).join("");
+  const layers = SMART_LAYERS.map((layer) => `${layer.id} ${layer.contents}`).join(" · ");
+  return `${rows}<p class="solar-note">${escapeHtml(layers)}</p><p class="solar-note">${escapeHtml(AU_DISCLAIMER)}</p>`;
+}
 function electricalResultHtml(plan) {
   const lines = electricalOrderLines(plan);
-  if (lines.length) return electricalParagraphs(lines);
-  return `<p>Power points 0</p>
+  const qty = lines.length ? electricalParagraphs(lines) : `<p>Power points 0</p>
     <p>Lights 0</p>
     <p>Switches 0</p>
     <p>Switchboard 0</p>
@@ -46432,6 +47047,7 @@ function electricalResultHtml(plan) {
     <p>Data cable 0.00 m</p>
     <p>Submain 0.00 m</p>
     <p class="solar-note">${escapeHtml(ELECTRICAL_NOTE)}</p>`;
+  return `${qty}${auChecksHtml(plan)}`;
 }
 function placeChip(id, label, on) {
   return `<button type="button" class="chip${on ? " active" : ""}" data-place="${id}">${label}</button>`;
@@ -47657,6 +48273,8 @@ function mount(root) {
     updateStatus();
     syncTools();
     syncInspector();
+    const electrical = pop.hidden ? null : pop.querySelector("#electrical-result");
+    if (electrical) electrical.innerHTML = electricalResultHtml(state);
   }
   function updateStatus() {
     const net = state.rooms.reduce((s, r) => s + internalArea(r), 0);
@@ -48294,8 +48912,7 @@ function mount(root) {
     );
   }
   function electricalPopover(anchor) {
-    const plan = { fittings: state.fittings, cables: state.cables };
-    showPop(anchor, electricalFormHtml(plan, state.tool, state.cableType, state.showElectrical !== false), 440);
+    showPop(anchor, electricalFormHtml(state, state.tool, state.cableType, state.showElectrical !== false), 440);
     pop.classList.add("electrical-open");
     const form = pop.querySelector("#electrical-form");
     form.addEventListener("submit", (e) => e.preventDefault());
@@ -48564,7 +49181,7 @@ function mount(root) {
     if (sel.kind === "deck") return `deck:${obj.id}:${obj.kind}`;
     if (sel.kind === "steps") return `steps:${obj.id}`;
     if (sel.kind === "stump") return `stump:${obj.id}`;
-    if (sel.kind === "fitting") return `fit:${obj.id}:${obj.kind}`;
+    if (sel.kind === "fitting") return `fit:${obj.id}:${obj.kind}:${fittingMountH(obj)}`;
     if (sel.kind === "cable") return `cable:${obj.id}:${obj.type}:${dist(obj.a, obj.b).toFixed(2)}`;
     if (sel.kind === "fixture") return `fix:${obj.id}:${obj.kind}`;
     if (sel.kind === "pipe") return `pipe:${obj.id}:${obj.type}:${dist(obj.a, obj.b).toFixed(2)}`;
@@ -48588,6 +49205,7 @@ function mount(root) {
     if (field === "count") return String(obj.count || 0);
     if (field === "going") return fmtNum(obj.going);
     if (field === "size") return fmtNum(obj.size);
+    if (field === "mountH") return fmtNum(fittingMountH(obj));
     if (field === "tilt" || field === "azimuth") return String(Math.round(Number(obj[field]) || 0));
     if (field === "mount") return obj.mount || "ground";
     return "";
@@ -48651,6 +49269,10 @@ function mount(root) {
       obj.size = clamp(n, 0.08, 0.45);
       return;
     }
+    if (kind === "fitting" && field === "mountH") {
+      obj.mountH = clamp(n, 0, 2.7);
+      return;
+    }
     if (kind === "equipment") {
       if (field === "w" || field === "d") obj[field] = clamp(n, obj.kind === "array" ? 0.6 : 0.15, obj.kind === "array" ? 40 : 4);
       else if (field === "tilt") obj.tilt = clamp(n, 0, 90);
@@ -48678,7 +49300,9 @@ function mount(root) {
       return [inspField("width", "Width m", fieldValue(obj, "width")), inspField("count", "Risers", fieldValue(obj, "count")), inspField("going", "Going m", fieldValue(obj, "going"), true)].join("");
     }
     if (sel.kind === "stump") return inspField("size", "Size m", fieldValue(obj, "size"), true);
-    if (sel.kind === "fitting") return `<p class="insp-read">${escapeHtml(FITTING[obj.kind]?.label || "Fitting")}</p>`;
+    if (sel.kind === "fitting") {
+      return `<p class="insp-read">${escapeHtml(FITTING[obj.kind]?.label || "Fitting")}</p>${inspField("mountH", "Height m AFFL", fieldValue(obj, "mountH"), true)}`;
+    }
     if (sel.kind === "cable") return `<p class="insp-read">${escapeHtml(fmt(dist(obj.a, obj.b)))}</p>`;
     if (sel.kind === "fixture") return `<p class="insp-read">${escapeHtml(FIXTURE[obj.kind]?.label || "Fixture")}</p>`;
     if (sel.kind === "pipe") return `<p class="insp-read">${escapeHtml(fmt(dist(obj.a, obj.b)))}</p>`;

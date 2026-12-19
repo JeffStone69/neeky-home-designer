@@ -1,3 +1,4 @@
+import { SMART_MOUNT_H } from "./au-standards.js";
 import { COLORS, SNAP, SNAP_FINE, WALL_HEIGHT, WALL_THICK } from "./constants.js";
 import { clamp, dist, insetArea, nearestWall, pointInPoly, snapPt, uid, wallLen } from "./geom.js";
 
@@ -85,20 +86,20 @@ export const FURN = {
   hub: piece(0.12, 0.12, 0.04, "Smart hub", "smart", "device", { min: 0.05, minH: 0.02 }),
   router: piece(0.22, 0.16, 0.18, "Mesh router", "smart", "device", { min: 0.08, minH: 0.04 }),
   speaker: piece(0.12, 0.12, 0.2, "Smart speaker", "smart", "device", { round: true, min: 0.06, minH: 0.04 }),
-  thermostat: piece(0.1, 0.03, 0.1, "Thermostat", "smart", "wall", { elev: 1.4, min: 0.03, minH: 0.04 }),
-  smarttv: piece(1.2, 0.06, 0.7, "Smart TV", "smart", "screen", { elev: 1.05, min: 0.3, minH: 0.3 }),
-  doorbell: piece(0.06, 0.03, 0.13, "Doorbell", "smart", "wall", { elev: 1.4, min: 0.03, minH: 0.06 }),
-  camin: piece(0.08, 0.08, 0.1, "Indoor camera", "smart", "camera", { elev: 2.15, min: 0.04, minH: 0.04 }),
-  camout: piece(0.1, 0.12, 0.1, "Outdoor camera", "smart", "camera", { elev: 2.2, min: 0.04, minH: 0.04 }),
-  lock: piece(0.07, 0.04, 0.16, "Smart lock", "smart", "wall", { elev: 1.0, min: 0.03, minH: 0.08 }),
-  dimmer: piece(0.08, 0.02, 0.12, "Smart dimmer", "smart", "wall", { elev: 1.15, min: 0.02, minH: 0.06 }),
-  blinds: piece(1.4, 0.08, 0.12, "Smart blinds", "smart", "wall", { elev: 2.15, min: 0.3, minH: 0.06 }),
+  thermostat: piece(0.1, 0.03, 0.1, "Thermostat", "smart", "wall", { elev: SMART_MOUNT_H.thermostat, min: 0.03, minH: 0.04 }),
+  smarttv: piece(1.2, 0.06, 0.7, "Smart TV", "smart", "screen", { elev: SMART_MOUNT_H.smarttv, min: 0.3, minH: 0.3 }),
+  doorbell: piece(0.06, 0.03, 0.13, "Doorbell", "smart", "wall", { elev: SMART_MOUNT_H.doorbell, min: 0.03, minH: 0.06 }),
+  camin: piece(0.08, 0.08, 0.1, "Indoor camera", "smart", "camera", { elev: SMART_MOUNT_H.camin, min: 0.04, minH: 0.04 }),
+  camout: piece(0.1, 0.12, 0.1, "Outdoor camera", "smart", "camera", { elev: SMART_MOUNT_H.camout, min: 0.04, minH: 0.04 }),
+  lock: piece(0.07, 0.04, 0.16, "Smart lock", "smart", "wall", { elev: SMART_MOUNT_H.lock, min: 0.03, minH: 0.08 }),
+  dimmer: piece(0.08, 0.02, 0.12, "Smart dimmer", "smart", "wall", { elev: SMART_MOUNT_H.dimmer, min: 0.02, minH: 0.06 }),
+  blinds: piece(1.4, 0.08, 0.12, "Smart blinds", "smart", "wall", { elev: SMART_MOUNT_H.blinds, min: 0.3, minH: 0.06 }),
   vacuum: piece(0.35, 0.35, 0.1, "Robot vacuum", "smart", "vacuum", { round: true, min: 0.2, minH: 0.05 }),
-  detector: piece(0.12, 0.12, 0.04, "Smoke / CO", "smart", "device", { elev: 2.55, round: true, min: 0.06, minH: 0.02 }),
-  plug: piece(0.06, 0.04, 0.08, "Smart plug", "smart", "device", { elev: 0.3, min: 0.03, minH: 0.03 }),
-  evcharge: piece(0.28, 0.16, 0.4, "EV charger", "smart", "wall", { elev: 0.9, min: 0.1, minH: 0.15 }),
-  solarinv: piece(0.5, 0.18, 0.7, "Solar inverter", "smart", "wall", { elev: 1.1, min: 0.15, minH: 0.2 }),
-  homebatt: piece(0.7, 0.18, 1.1, "Home battery", "smart", "wall", { elev: 0.2, min: 0.15, minH: 0.3 }),
+  detector: piece(0.12, 0.12, 0.04, "Smoke / CO", "smart", "device", { elev: SMART_MOUNT_H.detector, round: true, min: 0.06, minH: 0.02 }),
+  plug: piece(0.06, 0.04, 0.08, "Smart plug", "smart", "device", { elev: SMART_MOUNT_H.plug, min: 0.03, minH: 0.03 }),
+  evcharge: piece(0.28, 0.16, 0.4, "EV charger", "smart", "wall", { elev: SMART_MOUNT_H.evcharge, min: 0.1, minH: 0.15 }),
+  solarinv: piece(0.5, 0.18, 0.7, "Solar inverter", "smart", "wall", { elev: SMART_MOUNT_H.solarinv, min: 0.15, minH: 0.2 }),
+  homebatt: piece(0.7, 0.18, 1.1, "Home battery", "smart", "wall", { elev: SMART_MOUNT_H.homebatt, min: 0.15, minH: 0.3 }),
 };
 
 export function furnCatLabel(id) {
