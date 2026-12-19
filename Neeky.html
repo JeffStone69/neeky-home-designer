@@ -2739,6 +2739,53 @@ function defaultSite() {
     foundation: "stumps"
   };
 }
+function normalizeSection(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  let x = Number(raw.x);
+  let z = Number(raw.z);
+  let w = Number(raw.w);
+  let d = Number(raw.d);
+  if (![x, z, w, d].every(Number.isFinite)) return null;
+  if (w < 0) {
+    x += w;
+    w = -w;
+  }
+  if (d < 0) {
+    z += d;
+    d = -d;
+  }
+  if (w < 0.4 || d < 0.4) return null;
+  let elevation = Number(raw.elevation);
+  if (!Number.isFinite(elevation)) elevation = 0;
+  elevation = Math.min(SECTION_ELEV_MAX, Math.max(-SECTION_ELEV_MAX, elevation));
+  elevation = roundMm(elevation);
+  let grade = Number(raw.grade);
+  if (!Number.isFinite(grade)) grade = 0;
+  grade = Math.min(SITE_GRADE_MAX, Math.max(0, grade));
+  grade = Math.round(grade * 10) / 10;
+  const section = {
+    name: typeof raw.name === "string" && raw.name.trim() ? raw.name.trim().slice(0, 32) : "Pad",
+    x: roundMm(x),
+    z: roundMm(z),
+    w: roundMm(w),
+    d: roundMm(d),
+    elevation,
+    grade,
+    fall: SITE_FALLS.includes(raw.fall) ? raw.fall : "south"
+  };
+  if (raw.id) section.id = String(raw.id);
+  return section;
+}
+function normalizeSections(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item2 of raw) {
+    const section = normalizeSection(item2);
+    if (section) out.push(section);
+    if (out.length >= SECTION_LIMIT) break;
+  }
+  return out;
+}
 function normalizeSite(raw) {
   const d = defaultSite();
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return d;
@@ -2750,13 +2797,16 @@ function normalizeSite(raw) {
   if (!Number.isFinite(clearance)) clearance = d.clearance;
   clearance = Math.min(3, Math.max(0, clearance));
   clearance = roundMm(clearance);
-  return {
+  const site = {
     grade,
     fall: SITE_FALLS.includes(raw.fall) ? raw.fall : d.fall,
     clearance,
     access: SITE_FALLS.includes(raw.access) ? raw.access : d.access,
     foundation: SITE_FOUNDATIONS.includes(raw.foundation) ? raw.foundation : d.foundation
   };
+  const sections = normalizeSections(raw.sections);
+  if (sections.length) site.sections = sections;
+  return site;
 }
 function cloneSite(raw) {
   if (raw == null) return null;
@@ -2769,6 +2819,25 @@ function hasSlope(site) {
   if (!site || typeof site !== "object") return false;
   const grade = Number(site.grade);
   return Number.isFinite(grade) && grade > 0;
+}
+function hasSections(site) {
+  return Array.isArray(site?.sections) && site.sections.length > 0;
+}
+function hasRelief(plan) {
+  return hasSlope(plan?.site) || hasSections(plan?.site);
+}
+function pointInSection(p, section) {
+  if (!section) return false;
+  const x = Number(p?.[0]);
+  const z = Number(p?.[1]);
+  return Number.isFinite(x) && Number.isFinite(z) && x >= section.x - 1e-6 && x <= section.x + section.w + 1e-6 && z >= section.z - 1e-6 && z <= section.z + section.d + 1e-6;
+}
+function sectionAt(x, z, site) {
+  const list = site?.sections || [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (pointInSection([x, z], list[i])) return list[i];
+  }
+  return null;
 }
 function stumpHeightAt(x, z, site, samples) {
   const s = normalizeSite(site);
@@ -2783,9 +2852,16 @@ function stumpHeightAt(x, z, site, samples) {
   const drop = Math.max(0, extreme - (x * ux + z * uz)) * slope;
   return roundMm(s.clearance + drop);
 }
-function stampStumpHeights(stumps, site) {
+function stampStumpHeights(stumps, site, plan) {
   const list = stumps || [];
   if (!site || !list.length) return list.map((s) => ({ ...s }));
+  if (hasSections(site)) {
+    const host = { ...plan || {}, site, stumps: list, walls: plan?.walls || [] };
+    return list.map((s) => ({
+      ...s,
+      height: roundMm(Math.max(0.05, -groundHeight(Number(s.x), Number(s.z), host)))
+    }));
+  }
   const samples = list.map((s) => [Number(s.x), Number(s.z)]);
   return list.map((s) => ({
     ...s,
@@ -2809,11 +2885,23 @@ function groundSamples(plan) {
     [box.minX, box.maxZ]
   ];
 }
-function groundHeight(x, z, plan) {
+function baseGroundHeight(x, z, plan) {
   return -stumpHeightAt(x, z, plan?.site, groundSamples(plan));
 }
+function groundHeight(x, z, plan) {
+  const section = sectionAt(x, z, plan?.site);
+  if (!section) return baseGroundHeight(x, z, plan);
+  const cx = section.x + section.w / 2;
+  const cz = section.z + section.d / 2;
+  const y0 = baseGroundHeight(cx, cz, plan) + section.elevation;
+  if (!(section.grade > 0)) return roundMm(y0);
+  const slope = Math.tan(section.grade * Math.PI / 180);
+  const [fx, fz] = FALL_VECTOR[section.fall] || FALL_VECTOR.south;
+  const drop = ((x - cx) * fx + (z - cz) * fz) * slope;
+  return roundMm(y0 - drop);
+}
 function slopeGridY(x, z, plan) {
-  if (!hasSlope(plan?.site)) return 1e-3;
+  if (!hasRelief(plan)) return 1e-3;
   return groundHeight(x, z, plan) + 0.02;
 }
 function stepFlight(step, plan) {
@@ -2821,13 +2909,13 @@ function stepFlight(step, plan) {
   const going = Number(step?.going) > 0 ? Number(step.going) : STEP_GOING;
   const raw = Number(step?.count);
   const count = raw > 0 ? raw : STEP_COUNT;
-  if (!hasSlope(plan?.site)) return { rise, going, count };
+  if (!hasRelief(plan)) return { rise, going, count };
   const needed = treadsToGrade(step, plan);
   const n = Math.min(MAX_TREADS, Math.max(Math.ceil(count - 1e-9), needed));
   return { rise, going, count: n };
 }
 function treadsToGrade(step, plan) {
-  if (!hasSlope(plan?.site)) return 0;
+  if (!hasRelief(plan)) return 0;
   const rise = Number(step?.rise) > 0 ? Number(step.rise) : STEP_RISE;
   const going = Number(step?.going) > 0 ? Number(step.going) : STEP_GOING;
   const x0 = Number.isFinite(Number(step?.x)) ? Number(step.x) : 0;
@@ -2866,7 +2954,7 @@ function postsForFoundation(box, site) {
   if (s.foundation === "skids") return skidPosts(box, s.clearance);
   return stumpGrid(box, { height: s.clearance });
 }
-var SITE_FALLS, SITE_FOUNDATIONS, SITE_GRADE_MAX, DEFAULT_CLEARANCE, FALL_VECTOR, UPHILL, STEP_RISE, STEP_GOING, STEP_COUNT, MAX_TREADS;
+var SITE_FALLS, SITE_FOUNDATIONS, SITE_GRADE_MAX, DEFAULT_CLEARANCE, SECTION_ELEV_MAX, SECTION_LIMIT, FALL_VECTOR, UPHILL, STEP_RISE, STEP_GOING, STEP_COUNT, MAX_TREADS;
 var init_site = __esm({
   "js/site.js"() {
     init_constants();
@@ -2876,6 +2964,8 @@ var init_site = __esm({
     SITE_FOUNDATIONS = ["stumps", "piers", "slab", "skids"];
     SITE_GRADE_MAX = 25;
     DEFAULT_CLEARANCE = STUMP_HEIGHT;
+    SECTION_ELEV_MAX = 8;
+    SECTION_LIMIT = 24;
     FALL_VECTOR = {
       north: [0, 1],
       south: [0, -1],
@@ -40024,6 +40114,7 @@ function createView3D(canvas) {
   controls.enableRotate = limits.enableRotate;
   controls.enablePan = limits.enablePan;
   controls.screenSpacePanning = limits.screenSpacePanning;
+  controls.mouseButtons.MIDDLE = -1;
   controls.target.set(6, 0, 6);
   const hemi = new HemisphereLight(15922680, 13222064, 0.85);
   scene.add(hemi);
@@ -40081,7 +40172,7 @@ function createView3D(canvas) {
   function addGrid(plan) {
     const b = planBox(plan);
     if (!b) return;
-    const sloped = hasSlope(plan.site);
+    const sloped = hasRelief(plan);
     const pts = [];
     const pad = sloped ? 6 : 4;
     const x0 = Math.floor(b.minX - pad);
@@ -40120,7 +40211,9 @@ function createView3D(canvas) {
   function dropCut() {
     if (!cutGround) return;
     scene.remove(cutGround);
-    cutGround.geometry.dispose();
+    cutGround.traverse?.((o) => {
+      if (o.geometry) o.geometry.dispose();
+    });
     cutGround = null;
   }
   function growCut(poly) {
@@ -40168,7 +40261,7 @@ function createView3D(canvas) {
     const z0 = Math.floor(b.minZ - pad);
     const z1 = Math.ceil(b.maxZ + pad);
     const holes = cuts.map(growCut);
-    const step = 1;
+    const step = hasSections(plan.site) ? 0.5 : 1;
     const positions = [];
     const y = (x, z) => groundHeight(x, z, plan);
     for (let x = x0; x < x1; x += step) {
@@ -40214,7 +40307,7 @@ function createView3D(canvas) {
     }
     dropCut();
     const cuts = basementCuts(plan);
-    if (!hasSlope(plan.site)) {
+    if (!hasRelief(plan)) {
       if (!cuts.length) {
         ground.visible = true;
         ground.position.y = -stumpDrop(plan) - 0.02;
@@ -40226,7 +40319,7 @@ function createView3D(canvas) {
       return;
     }
     ground.visible = false;
-    if (!cuts.length) {
+    if (!cuts.length && !hasSections(plan.site)) {
       const b = planBox(plan) || { minX: -8, maxX: 8, minZ: -8, maxZ: 8 };
       const pad = Math.max(8, (b.w + b.h) * 0.6);
       const x0 = b.minX - pad;
@@ -40252,6 +40345,66 @@ function createView3D(canvas) {
     }
     cutGround = slopeGrid(plan, cuts);
     scene.add(cutGround);
+    addSectionSkirts(plan);
+  }
+  function addSectionSkirts(plan) {
+    const sections = plan.site?.sections || [];
+    if (!sections.length || !cutGround) return;
+    const positions = [];
+    const yAt = (x, z) => groundHeight(x, z, plan);
+    for (const section of sections) {
+      const edges = [
+        [section.x, section.z, section.x + section.w, section.z, 0, -0.08],
+        [section.x + section.w, section.z, section.x + section.w, section.z + section.d, 0.08, 0],
+        [section.x + section.w, section.z + section.d, section.x, section.z + section.d, 0, 0.08],
+        [section.x, section.z + section.d, section.x, section.z, -0.08, 0]
+      ];
+      for (const [x0, z0, x1, z1, ox, oz] of edges) {
+        const len = Math.hypot(x1 - x0, z1 - z0);
+        const n = Math.max(1, Math.ceil(len / 0.5));
+        for (let i = 0; i < n; i++) {
+          const t0 = i / n;
+          const t1 = (i + 1) / n;
+          const ax = x0 + (x1 - x0) * t0;
+          const az = z0 + (z1 - z0) * t0;
+          const bx = x0 + (x1 - x0) * t1;
+          const bz = z0 + (z1 - z0) * t1;
+          const inA = yAt(ax - ox * 0.2, az - oz * 0.2);
+          const inB = yAt(bx - ox * 0.2, bz - oz * 0.2);
+          const outA = yAt(ax + ox, az + oz);
+          const outB = yAt(bx + ox, bz + oz);
+          if (Math.max(Math.abs(inA - outA), Math.abs(inB - outB)) < 0.03) continue;
+          positions.push(
+            ax,
+            inA,
+            az,
+            bx,
+            inB,
+            bz,
+            bx,
+            outB,
+            bz,
+            ax,
+            inA,
+            az,
+            bx,
+            outB,
+            bz,
+            ax,
+            outA,
+            az
+          );
+        }
+      }
+    }
+    if (!positions.length) return;
+    const geo = new BufferGeometry();
+    geo.setAttribute("position", new Float32BufferAttribute(positions, 3));
+    geo.computeVertexNormals();
+    const mesh = new Mesh(geo, groundMat);
+    mesh.name = "ground-skirt";
+    mesh.receiveShadow = true;
+    cutGround.add(mesh);
   }
   function planBox(plan) {
     const roofPts = roofModel(plan.walls, plan.roof)?.outline || [];
@@ -40335,7 +40488,7 @@ function createView3D(canvas) {
         camX = cx + aside;
         camZ = pit.rect.minZ - along3;
       }
-    } else if (hasSlope(plan?.site)) {
+    } else if (hasRelief(plan)) {
       camY = span * 0.48;
       lookY = 0.2;
       const fall = plan.site.fall;
@@ -40376,6 +40529,8 @@ function createView3D(canvas) {
     canvas.dataset.polar = controls.getPolarAngle().toFixed(4);
     canvas.dataset.targetX = controls.target.x.toFixed(3);
     canvas.dataset.targetY = controls.target.y.toFixed(3);
+    canvas.dataset.yaw = controls.getAzimuthalAngle().toFixed(4);
+    canvas.dataset.pitch = (Math.PI / 2 - controls.getPolarAngle()).toFixed(4);
     renderer.render(scene, camera);
     raf = requestAnimationFrame(tick);
   }
@@ -40399,10 +40554,32 @@ function createView3D(canvas) {
     }
     return null;
   }
+  let look = null;
   let rightActive = false;
   let rightDrag = false;
   let rightAt = { x: 0, y: 0 };
+  function mouseLook(dx, dy) {
+    const dist2 = Math.max(limits.minDistance, camera.position.distanceTo(controls.target));
+    const euler = new Euler().setFromQuaternion(camera.quaternion, "YXZ");
+    euler.y -= dx * 5e-3;
+    euler.x -= dy * 5e-3;
+    const maxPitch = Math.PI / 2 - limits.minPolarAngle;
+    euler.x = Math.max(-maxPitch, Math.min(maxPitch, euler.x));
+    camera.quaternion.setFromEuler(euler);
+    const forward = new Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    controls.target.copy(camera.position).addScaledVector(forward, dist2);
+    controls.update();
+  }
   canvas.addEventListener("pointerdown", (e) => {
+    if (e.button === 1) {
+      e.preventDefault();
+      look = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+      }
+      return;
+    }
     if (e.button !== 2) return;
     rightActive = true;
     rightDrag = false;
@@ -40410,9 +40587,21 @@ function createView3D(canvas) {
   });
   let press = null;
   canvas.addEventListener("pointermove", (e) => {
+    if (look && e.pointerId === look.id) {
+      mouseLook(e.clientX - look.x, e.clientY - look.y);
+      look.x = e.clientX;
+      look.y = e.clientY;
+      return;
+    }
     if (rightActive && !rightDrag && pointerDragged(e.clientX - rightAt.x, e.clientY - rightAt.y)) rightDrag = true;
     if (!press || e.pointerId !== press.id || press.dragged) return;
     if (pointerDragged(e.clientX - press.x, e.clientY - press.y)) press.dragged = true;
+  });
+  canvas.addEventListener("pointerup", (e) => {
+    if (look && e.pointerId === look.id) look = null;
+  });
+  canvas.addEventListener("auxclick", (e) => {
+    if (e.button === 1) e.preventDefault();
   });
   canvas.addEventListener("contextmenu", (e) => {
     e.preventDefault();
@@ -40453,6 +40642,7 @@ function createView3D(canvas) {
     fit,
     resize,
     topView,
+    mouseLook,
     setOnRoomClick(fn) {
       onRoomClick = fn;
     },
@@ -40511,6 +40701,7 @@ init_constants();
 init_electrical();
 init_plumbing();
 init_elements();
+init_site();
 init_power();
 init_furniture();
 init_geom();
@@ -40522,6 +40713,7 @@ init_plumbing();
 init_furniture();
 init_geom();
 init_elements();
+init_site();
 init_power();
 function selectedObj(state) {
   const sel = state.selection;
@@ -40533,6 +40725,7 @@ function selectedObj(state) {
   if (sel.kind === "deck") return (state.decks || []).find((d) => d.id === sel.id) || null;
   if (sel.kind === "steps") return (state.steps || []).find((s) => s.id === sel.id) || null;
   if (sel.kind === "stump") return (state.stumps || []).find((s) => s.id === sel.id) || null;
+  if (sel.kind === "ground") return (state.site?.sections || []).find((s) => s.id === sel.id) || null;
   if (sel.kind === "equipment") return (state.equipment || []).find((e) => e.id === sel.id) || null;
   if (sel.kind === "fitting") return (state.fittings || []).find((f) => f.id === sel.id) || null;
   if (sel.kind === "cable") return (state.cables || []).find((c) => c.id === sel.id) || null;
@@ -40548,6 +40741,7 @@ function objectBy(state, kind, id) {
   if (kind === "deck") return (state.decks || []).find((d) => d.id === id) || null;
   if (kind === "steps") return (state.steps || []).find((s) => s.id === id) || null;
   if (kind === "stump") return (state.stumps || []).find((s) => s.id === id) || null;
+  if (kind === "ground") return (state.site?.sections || []).find((s) => s.id === id) || null;
   if (kind === "equipment") return (state.equipment || []).find((e) => e.id === id) || null;
   if (kind === "fitting") return (state.fittings || []).find((f) => f.id === id) || null;
   if (kind === "cable") return (state.cables || []).find((c) => c.id === id) || null;
@@ -40633,6 +40827,10 @@ function pickHit(state, world, screen, view) {
   }
   const room2 = state.rooms.find((r) => pointInPoly(world, r.points));
   if (room2) return { kind: "room", id: room2.id };
+  const sections = state.site?.sections || [];
+  for (let i = sections.length - 1; i >= 0; i--) {
+    if (pointInSection(world, sections[i])) return { kind: "ground", id: sections[i].id };
+  }
   return null;
 }
 
@@ -40720,7 +40918,7 @@ function createCommands(state, api) {
       api.commit();
       return;
     }
-    if (hit.kind === "deck" || hit.kind === "steps" || hit.kind === "stump") {
+    if (hit.kind === "deck" || hit.kind === "steps" || hit.kind === "stump" || hit.kind === "ground") {
       api.checkpoint();
       removeSite(hit.kind, hit.id);
       api.commit();
@@ -40757,6 +40955,10 @@ function createCommands(state, api) {
     if (kind === "deck") state.decks = state.decks.filter((d) => d.id !== id);
     if (kind === "steps") state.steps = state.steps.filter((d) => d.id !== id);
     if (kind === "stump") state.stumps = state.stumps.filter((d) => d.id !== id);
+    if (kind === "ground" && state.site?.sections) {
+      state.site = { ...state.site, sections: state.site.sections.filter((s) => s.id !== id) };
+      if (!state.site.sections.length) delete state.site.sections;
+    }
     if (state.selection?.kind === kind && state.selection.id === id) state.selection = null;
   }
   function removeEquip(id) {
@@ -40780,6 +40982,23 @@ function createCommands(state, api) {
       d: d.d
     });
     state.selection = { kind: "deck", id: state.decks.at(-1).id };
+    return true;
+  }
+  function placeSection(draft) {
+    const section = normalizeSection({
+      ...draft,
+      name: draft.name || "Pad",
+      elevation: draft.elevation ?? 0,
+      grade: draft.grade ?? 0,
+      fall: draft.fall || "south"
+    });
+    if (!section) return false;
+    if (!state.site) state.site = defaultSite();
+    const sections = [...state.site.sections || []];
+    const id = uid("pad");
+    sections.push({ ...section, id });
+    state.site = { ...state.site, sections };
+    state.selection = { kind: "ground", id };
     return true;
   }
   function placeSteps(world, rot = Math.PI / 2) {
@@ -41220,7 +41439,7 @@ function createCommands(state, api) {
     else if (sel.kind === "wall") runWall(obj, act);
     else if (sel.kind === "opening") runOpening(obj, act);
     else if (sel.kind === "room") runRoom(obj, act);
-    else if (sel.kind === "deck" || sel.kind === "steps" || sel.kind === "stump") runSite(obj, act);
+    else if (sel.kind === "deck" || sel.kind === "steps" || sel.kind === "stump" || sel.kind === "ground") runSite(obj, act);
     else if (sel.kind === "equipment") runEquip(obj, act);
     else if ((sel.kind === "fitting" || sel.kind === "cable" || sel.kind === "fixture" || sel.kind === "pipe") && act === "del") deleteHit(sel);
   }
@@ -41232,6 +41451,7 @@ function createCommands(state, api) {
     placeOpening,
     deleteHit,
     placeDeck,
+    placeSection,
     placeSteps,
     placeStump,
     placeFitting,
@@ -45332,6 +45552,38 @@ function validatePlan(data) {
         errors.push("Site clearance must be from 0 to 3 m.");
       }
     }
+    if (data.site.sections != null && !Array.isArray(data.site.sections)) {
+      errors.push("Site sections must be a list.");
+    }
+    (Array.isArray(data.site.sections) ? data.site.sections : []).forEach((section, i) => {
+      if (!section || typeof section !== "object" || Array.isArray(section)) {
+        errors.push(`Site section ${i + 1} is not an object.`);
+        return;
+      }
+      for (const key of ["x", "z", "w", "d"]) {
+        if (!Number.isFinite(Number(section[key]))) {
+          errors.push(`Site section ${i + 1} has a ${key} that is not a finite number.`);
+        }
+      }
+      if (section.elevation != null) {
+        const elevation = Number(section.elevation);
+        if (!Number.isFinite(elevation) || elevation < -SECTION_ELEV_MAX || elevation > SECTION_ELEV_MAX) {
+          errors.push(`Site section ${i + 1} elevation must be from -${SECTION_ELEV_MAX} to ${SECTION_ELEV_MAX} m.`);
+        }
+      }
+      if (section.grade != null) {
+        const grade = Number(section.grade);
+        if (!Number.isFinite(grade) || grade < 0 || grade > SITE_GRADE_MAX) {
+          errors.push(`Site section ${i + 1} grade must be from 0 to ${SITE_GRADE_MAX} degrees.`);
+        }
+      }
+      if (section.fall != null && !SITE_FALLS.includes(section.fall)) {
+        errors.push(`Site section ${i + 1} fall must be north, south, east, or west.`);
+      }
+    });
+    if (Array.isArray(data.site.sections) && data.site.sections.length > SECTION_LIMIT) {
+      errors.push(`Site sections must be ${SECTION_LIMIT} or fewer.`);
+    }
   }
   if (data.basement != null && (typeof data.basement !== "object" || Array.isArray(data.basement))) {
     errors.push("Basement must be an object.");
@@ -45400,6 +45652,16 @@ function validatePlan(data) {
   });
   if (data.walls != null && !Array.isArray(data.walls)) errors.push("Walls must be a list.");
   return errors;
+}
+function savedSite(raw) {
+  const site = cloneSite(raw);
+  if (site?.sections) site.sections = site.sections.map(({ id, ...section }) => section);
+  return site;
+}
+function loadedSite(raw) {
+  const site = cloneSite(raw);
+  if (site?.sections) site.sections = site.sections.map((section) => ({ ...section, id: uid("pad") }));
+  return site;
 }
 function serializePlan(state) {
   const walls = (state.walls || []).map((w) => ({
@@ -45477,7 +45739,7 @@ function serializePlan(state) {
     insulation: cloneInsulation(state.insulation),
     roof: cloneRoof(state.roof),
     sun: cloneSun(state.sun),
-    ...state.site ? { site: cloneSite(state.site) } : {},
+    ...state.site ? { site: savedSite(state.site) } : {},
     ...state.basement ? { basement: cloneBasement(state.basement) } : {},
     electrical: {
       fittings: (state.fittings || []).map((f) => {
@@ -45643,7 +45905,7 @@ function deserializePlan(data) {
     insulation: cloneInsulation(data.insulation),
     roof: cloneRoof(data.roof),
     sun: cloneSun(data.sun),
-    site: data.site ? cloneSite(data.site) : null,
+    site: data.site ? loadedSite(data.site) : null,
     basement: data.basement ? cloneBasement(data.basement) : null,
     fittings,
     cables,
@@ -45706,6 +45968,7 @@ init_insulation();
 init_power();
 init_roof();
 init_sun();
+init_site();
 init_furniture();
 init_geom();
 var PLAN_ZOOM_MIN = 12;
@@ -45789,6 +46052,34 @@ function createPlan2D(canvas, getState, actions) {
       else ctx.lineTo(q.x, q.y);
     });
     ctx.closePath();
+  }
+  function drawSection(section, cam, ghost) {
+    const r = normalizeSection(section);
+    if (!r) return;
+    const corners = [
+      [r.x, r.z],
+      [r.x + r.w, r.z],
+      [r.x + r.w, r.z + r.d],
+      [r.x, r.z + r.d]
+    ];
+    polyScreen(corners, cam);
+    ctx.fillStyle = "rgba(92, 122, 98, 0.16)";
+    ctx.fill();
+    ctx.strokeStyle = ghost ? COLORS.accent : "#5c7a62";
+    ctx.lineWidth = ghost ? 1.6 : 1.3;
+    ctx.setLineDash(ghost ? [5, 4] : [4, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (!ghost) {
+      const mid = toScreen([r.x + r.w / 2, r.z + r.d / 2], cam);
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = "500 12px IBM Plex Sans, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const elev = `${r.elevation >= 0 ? "+" : ""}${r.elevation.toFixed(2)} m`;
+      ctx.fillText(r.name || "Pad", mid.x, mid.y - 7);
+      ctx.fillText(elev, mid.x, mid.y + 8);
+    }
   }
   function drawDeck(d, cam, ghost) {
     const r = normalizeDeck(d);
@@ -46360,6 +46651,29 @@ function createPlan2D(canvas, getState, actions) {
     drawShadow(cam);
     if (s.showBasement !== false) drawBasement(cam);
     if (!s.framing) drawRoof(cam);
+    for (const section of s.site?.sections || []) {
+      const on = s.selection?.kind === "ground" && s.selection.id === section.id;
+      drawSection(section, cam, false);
+      if (on) {
+        const r = normalizeSection(section);
+        if (r) {
+          polyScreen(
+            [
+              [r.x, r.z],
+              [r.x + r.w, r.z],
+              [r.x + r.w, r.z + r.d],
+              [r.x, r.z + r.d]
+            ],
+            cam
+          );
+          ctx.strokeStyle = COLORS.accent;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([]);
+          ctx.stroke();
+        }
+      }
+    }
+    if (s.draft?.type === "ground") drawSection(s.draft, cam, true);
     for (const d of s.decks || []) {
       const on = s.selection?.kind === "deck" && s.selection.id === d.id;
       drawDeck(d, cam, false);
@@ -46655,7 +46969,12 @@ function createPlan2D(canvas, getState, actions) {
       gesture = { type: "menu" };
       return;
     }
-    const pan = e.button === 1 || s.space;
+    if (e.button === 1) {
+      e.preventDefault();
+      gesture = { type: "look", start: pt, last: pt, dragged: false };
+      return;
+    }
+    const pan = s.space;
     if (pan) {
       gesture = { type: "pan", last: pt };
       return;
@@ -46688,6 +47007,14 @@ function createPlan2D(canvas, getState, actions) {
     }
     const s = getState();
     const world = toWorld(pt, s.camera2d);
+    if (gesture?.type === "look") {
+      const dx = pt.x - gesture.last.x;
+      const dy = pt.y - gesture.last.y;
+      if (!gesture.dragged && Math.hypot(pt.x - gesture.start.x, pt.y - gesture.start.y) > 4) gesture.dragged = true;
+      if (gesture.dragged) actions.mouseLook?.(dx, dy);
+      gesture.last = pt;
+      return;
+    }
     if (gesture?.type === "pan") {
       const cam = s.camera2d;
       actions.setCamera2d({
@@ -46744,7 +47071,7 @@ function createPlan2D(canvas, getState, actions) {
       gesture = null;
       return;
     }
-    if (gesture?.type === "menu") {
+    if (gesture?.type === "menu" || gesture?.type === "look") {
       clearHold();
       gesture = null;
       return;
@@ -47968,6 +48295,7 @@ var ICONS = {
   deck: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 15 h16"/><path d="M6 15 v4 M10 15 v4 M14 15 v4 M18 15 v4"/><path d="M4 11 h16"/></svg>`,
   steps: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 18 h5 v-4 h5 V10 h6"/></svg>`,
   stumps: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="7" cy="8" r="1.4"/><circle cx="12" cy="8" r="1.4"/><circle cx="17" cy="8" r="1.4"/><circle cx="7" cy="13" r="1.4"/><circle cx="12" cy="13" r="1.4"/><circle cx="17" cy="13" r="1.4"/><circle cx="7" cy="18" r="1.4"/><circle cx="12" cy="18" r="1.4"/><circle cx="17" cy="18" r="1.4"/></svg>`,
+  ground: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 16 L8 11 L13 14 L21 7"/><path d="M3 19 h18"/></svg>`,
   gen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4 v3 M12 17 v3 M4 12 h3 M17 12 h3"/><circle cx="12" cy="12" r="4.5"/></svg>`,
   solar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="7" r="2.1"/><path d="M8 2.6 v1.5 M8 9.8 v1.4 M3.4 7 H4.9 M11.1 7 h1.5 M4.6 3.6 l1 1 M11.4 3.6 l-1 1"/><path d="M3 15.2 h18 l-1.4 4 H4.4 z"/></svg>`,
   materials: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 10 h16 M4 15 h16 M10 4 v16"/></svg>`,
@@ -48080,6 +48408,7 @@ function shellHtml() {
       <button type="button" role="menuitem" data-f="materials-csv">Export CSV</button>
       <div class="file-sep" role="separator"></div>
       <button type="button" role="menuitem" data-f="stumps">Stump grid under house</button>
+      <button type="button" role="menuitem" data-f="ground">Ground section</button>
     </div>
     <div id="popover" class="popover" hidden></div>
     <div id="setup-wizard" class="setup-wizard" role="dialog" aria-modal="true" aria-labelledby="setup-title" hidden></div>
@@ -48090,8 +48419,8 @@ function escapeHtml(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 function viewHint(view) {
-  if (view === "model") return "Drag rotate · Right/Shift-drag pan · Scroll zoom";
-  return "Right-click for tools · ⌫ delete · R rotate · ⌘Z undo";
+  if (view === "model") return "Drag rotate · Middle-drag look · Right/Shift-drag pan · Scroll zoom";
+  return "Right-click for tools · Middle-drag 3D look · ⌫ delete · R rotate · ⌘Z undo";
 }
 function popoverChrome(inner) {
   return `<div class="pop-head" data-drag-handle><span class="pop-grab"></span><button type="button" class="pop-close" data-pop-close aria-label="Close">×</button></div>${inner}`;
@@ -48690,6 +49019,10 @@ function materialsFormHtml(materials, resultHtml, insulation) {
     <div id="materials-result" class="solar-result">${resultHtml || ""}</div>
   </form>`;
 }
+function fallField(value) {
+  const opt = (id, label) => `<option value="${id}"${value === id ? " selected" : ""}>${label}</option>`;
+  return `<label class="insp-field span2">Fall<select data-field="fall">${opt("north", "North")}${opt("south", "South")}${opt("east", "East")}${opt("west", "West")}</select></label>`;
+}
 function mountField(value) {
   const opt = (id, label) => `<option value="${id}"${value === id ? " selected" : ""}>${label}</option>`;
   return `<label class="insp-field span2">Mount<select data-field="mount">${opt("ground", "Ground")}${opt("deck", "Deck")}${opt("flat", "Flat area")}</select></label>`;
@@ -48778,6 +49111,8 @@ function menuHtml(state, obj, splitT) {
     act("del", "Delete", `class="danger"`);
   } else if (sel.kind === "stump") {
     act("del", "Delete stump", `class="danger"`);
+  } else if (sel.kind === "ground") {
+    act("del", "Delete section", `class="danger"`);
   } else if (sel.kind === "fitting" || sel.kind === "cable" || sel.kind === "fixture" || sel.kind === "pipe") {
     act("del", "Delete", `class="danger"`);
   } else if (sel.kind === "equipment") {
@@ -48799,6 +49134,7 @@ function kickerFor(sel, obj) {
   if (sel.kind === "deck") return obj.kind === "veranda" ? "Veranda" : "Deck";
   if (sel.kind === "steps") return "Steps";
   if (sel.kind === "stump") return "Stump";
+  if (sel.kind === "ground") return "Ground section";
   if (sel.kind === "equipment") return EQUIP[obj.kind]?.label || "Equipment";
   if (sel.kind === "fitting") return FITTING[obj.kind]?.label || "Fitting";
   if (sel.kind === "cable") return CABLE[obj.type]?.label || "Cable";
@@ -49039,7 +49375,7 @@ function mount(root) {
     state.pins = norm.pins;
     state.rooms = norm.rooms;
     state.labels = norm.labels;
-    if (state.site) state.stumps = stampStumpHeights(state.stumps, state.site);
+    if (state.site) state.stumps = stampStumpHeights(state.stumps, state.site, state);
     persist.release();
     persist.persist();
     render();
@@ -49199,6 +49535,10 @@ function mount(root) {
       state.camera2d = c;
       plan2d.draw();
     },
+    mouseLook(dx, dy) {
+      if (state.view === "plan") setView("split");
+      view3d?.mouseLook(dx, dy);
+    },
     pointerDown(world, screen) {
       hideMenu();
       const g = state.alt ? SNAP_FINE : state.snap;
@@ -49213,6 +49553,13 @@ function mount(root) {
         const p = snapPt(world, g);
         state.draft = { type: "deck", kind: "deck", name: "Deck", x: p[0], z: p[1], w: 0, d: 0 };
         dragging = { type: "deck" };
+        render();
+        return;
+      }
+      if (state.tool === "ground") {
+        const p = snapPt(world, g);
+        state.draft = { type: "ground", name: "Pad", x: p[0], z: p[1], w: 0, d: 0, elevation: 0, grade: 0, fall: "south" };
+        dragging = { type: "ground" };
         render();
         return;
       }
@@ -49350,6 +49697,14 @@ function mount(root) {
         render();
         return;
       }
+      if (hit?.kind === "ground") {
+        const section = (state.site?.sections || []).find((s) => s.id === hit.id);
+        state.selection = { kind: "ground", id: hit.id };
+        checkpoint(state);
+        dragging = { type: "move-ground", id: hit.id, dx: world[0] - section.x, dz: world[1] - section.z };
+        render();
+        return;
+      }
       if (hit?.kind === "steps") {
         const step = state.steps.find((s) => s.id === hit.id);
         state.selection = { kind: "steps", id: hit.id };
@@ -49430,7 +49785,7 @@ function mount(root) {
         updateStatus();
         return;
       }
-      if (dragging?.type === "deck" && state.draft) {
+      if ((dragging?.type === "deck" || dragging?.type === "ground") && state.draft) {
         const p = snapPt(world, g);
         state.draft.w = p[0] - state.draft.x;
         state.draft.d = p[1] - state.draft.z;
@@ -49542,6 +49897,15 @@ function mount(root) {
         render();
         return;
       }
+      if (dragging?.type === "move-ground") {
+        const section = (state.site?.sections || []).find((s) => s.id === dragging.id);
+        if (!section) return;
+        const p = snapPt([world[0] - dragging.dx, world[1] - dragging.dz], g);
+        section.x = p[0];
+        section.z = p[1];
+        render();
+        return;
+      }
       if (dragging?.type === "move-steps") {
         const step = state.steps.find((s) => s.id === dragging.id);
         if (!step) return;
@@ -49568,6 +49932,17 @@ function mount(root) {
         if (draft && Math.abs(draft.w) >= 0.4 && Math.abs(draft.d) >= 0.4) {
           checkpoint(state);
           commands.placeDeck(draft);
+          commit();
+        } else render();
+        return;
+      }
+      if (dragging?.type === "ground") {
+        const draft = state.draft;
+        state.draft = null;
+        dragging = null;
+        if (draft && Math.abs(draft.w) >= 0.4 && Math.abs(draft.d) >= 0.4) {
+          checkpoint(state);
+          commands.placeSection(draft);
           commit();
         } else render();
         return;
@@ -49668,6 +50043,7 @@ function mount(root) {
     } else if (state.tool === "furnish") {
       extra = ` · ${FURN[state.furnish]?.label || "Furnish"} — drag to place`;
     } else if (state.tool === "deck") extra = " · drag a deck rectangle";
+    else if (state.tool === "ground") extra = " · drag a ground section";
     else if (state.tool === "steps") extra = " · click to place steps";
     else if (state.tool === "stumps") extra = " · click to place a stump";
     else if (FITTING[state.tool]) extra = ` · click to place a ${FITTING[state.tool].label.toLowerCase()}`;
@@ -49696,6 +50072,7 @@ function mount(root) {
       deck: "Deck",
       steps: "Steps",
       stumps: "Stumps",
+      ground: "Ground",
       point: "Power point",
       light: "Light",
       switch: "Switch",
@@ -50524,6 +50901,10 @@ function mount(root) {
     closeFileMenu();
     commands.edit(() => commands.fillStumps());
   };
+  fileMenu.querySelector("[data-f=ground]").onclick = () => {
+    closeFileMenu();
+    setTool("ground");
+  };
   fileMenu.querySelector("[data-f=materials-json]").onclick = () => {
     closeFileMenu();
     exportMaterials("json");
@@ -50551,7 +50932,7 @@ function mount(root) {
     if (sel.kind === "furniture") return [obj.x, obj.z];
     if (sel.kind === "stump" || sel.kind === "steps" || sel.kind === "fitting" || sel.kind === "fixture") return [obj.x, obj.z];
     if (sel.kind === "cable" || sel.kind === "pipe") return [(obj.a[0] + obj.b[0]) / 2, (obj.a[1] + obj.b[1]) / 2];
-    if (sel.kind === "deck" || sel.kind === "equipment") {
+    if (sel.kind === "deck" || sel.kind === "equipment" || sel.kind === "ground") {
       const d = sel.kind === "deck" ? normalizeDeck(obj) : obj;
       return [d.x + Math.abs(d.w) / 2, d.z + Math.abs(d.d) / 2];
     }
@@ -50572,6 +50953,7 @@ function mount(root) {
     if (sel.kind === "deck") return `deck:${obj.id}:${obj.kind}`;
     if (sel.kind === "steps") return `steps:${obj.id}`;
     if (sel.kind === "stump") return `stump:${obj.id}`;
+    if (sel.kind === "ground") return `ground:${obj.id}:${obj.grade}:${obj.fall}`;
     if (sel.kind === "fitting") return `fit:${obj.id}:${obj.kind}:${fittingMountH(obj)}`;
     if (sel.kind === "cable") return `cable:${obj.id}:${obj.type}:${dist(obj.a, obj.b).toFixed(2)}`;
     if (sel.kind === "fixture") return `fix:${obj.id}:${obj.kind}`;
@@ -50582,7 +50964,7 @@ function mount(root) {
   function fieldValue(obj, field) {
     const sel = state.selection;
     if (field === "name") {
-      if (sel?.kind === "room" || sel?.kind === "deck" || sel?.kind === "equipment") return obj.name || "";
+      if (sel?.kind === "room" || sel?.kind === "deck" || sel?.kind === "equipment" || sel?.kind === "ground") return obj.name || "";
       return obj.name || (obj.type === "tank" ? "Blue-tongue" : FURN[obj.type]?.label || "");
     }
     if (field === "len") return fmtNum(wallLen(obj));
@@ -50600,6 +50982,9 @@ function mount(root) {
     if (field === "count") return String(obj.count || 0);
     if (field === "going") return fmtNum(obj.going);
     if (field === "size") return fmtNum(obj.size);
+    if (field === "elevation") return fmtNum(obj.elevation || 0);
+    if (field === "grade") return String(Math.round((Number(obj.grade) || 0) * 10) / 10);
+    if (field === "fall") return obj.fall || "south";
     if (field === "mountH") return fmtNum(fittingMountH(obj));
     if (field === "tilt" || field === "azimuth") return String(Math.round(Number(obj[field]) || 0));
     if (field === "mount") return obj.mount || "ground";
@@ -50617,6 +51002,10 @@ function mount(root) {
         obj.name = text || (obj.kind === "veranda" ? "Veranda" : "Deck");
         return;
       }
+      if (kind === "ground") {
+        obj.name = text || "Pad";
+        return;
+      }
       if (kind === "equipment") {
         obj.name = text || EQUIP[obj.kind]?.label || "Equipment";
         return;
@@ -50627,6 +51016,10 @@ function mount(root) {
     }
     if (kind === "equipment" && field === "mount") {
       if (MOUNTS.includes(raw)) obj.mount = raw;
+      return;
+    }
+    if (kind === "ground" && field === "fall") {
+      if (["north", "south", "east", "west"].includes(raw)) obj.fall = raw;
       return;
     }
     if (kind === "room" && field === "cover") {
@@ -50691,6 +51084,12 @@ function mount(root) {
       obj.size = clamp(n, 0.08, 0.45);
       return;
     }
+    if (kind === "ground") {
+      if (field === "w" || field === "d") obj[field] = clamp(n, 0.4, 80);
+      else if (field === "elevation") obj.elevation = clamp(n, -8, 8);
+      else if (field === "grade") obj.grade = clamp(n, 0, 25);
+      return;
+    }
     if (kind === "fitting" && field === "mountH") {
       obj.mountH = clamp(n, 0, 2.7);
       return;
@@ -50733,6 +51132,16 @@ function mount(root) {
       return [inspField("width", "Width m", fieldValue(obj, "width")), inspField("count", "Risers", fieldValue(obj, "count")), inspField("going", "Going m", fieldValue(obj, "going"), true)].join("");
     }
     if (sel.kind === "stump") return inspField("size", "Size m", fieldValue(obj, "size"), true);
+    if (sel.kind === "ground") {
+      return [
+        nameField(obj.name || "Pad"),
+        inspField("elevation", "Elevation (m)", fieldValue(obj, "elevation"), true),
+        inspField("grade", "Grade °", fieldValue(obj, "grade")),
+        fallField(obj.fall || "south"),
+        inspField("w", "Width m", fieldValue(obj, "w")),
+        inspField("d", "Depth m", fieldValue(obj, "d"))
+      ].join("");
+    }
     if (sel.kind === "fitting") {
       return `<p class="insp-read">${escapeHtml(FITTING[obj.kind]?.label || "Fitting")}</p>${inspField("mountH", "Height m AFFL", fieldValue(obj, "mountH"), true)}`;
     }
@@ -51222,7 +51631,7 @@ function mount(root) {
         checkpoint(state);
         commands.removeFurniture(state.selection.id);
         commit();
-      } else if (["deck", "steps", "stump", "equipment", "fitting", "cable", "fixture", "pipe"].includes(state.selection?.kind)) {
+      } else if (["deck", "steps", "stump", "ground", "equipment", "fitting", "cable", "fixture", "pipe"].includes(state.selection?.kind)) {
         commands.deleteHit(state.selection);
       }
     }

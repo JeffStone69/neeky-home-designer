@@ -43,6 +43,7 @@ export const ICONS = {
   deck: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 15 h16"/><path d="M6 15 v4 M10 15 v4 M14 15 v4 M18 15 v4"/><path d="M4 11 h16"/></svg>`,
   steps: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 18 h5 v-4 h5 V10 h6"/></svg>`,
   stumps: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="7" cy="8" r="1.4"/><circle cx="12" cy="8" r="1.4"/><circle cx="17" cy="8" r="1.4"/><circle cx="7" cy="13" r="1.4"/><circle cx="12" cy="13" r="1.4"/><circle cx="17" cy="13" r="1.4"/><circle cx="7" cy="18" r="1.4"/><circle cx="12" cy="18" r="1.4"/><circle cx="17" cy="18" r="1.4"/></svg>`,
+  ground: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 16 L8 11 L13 14 L21 7"/><path d="M3 19 h18"/></svg>`,
   gen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4 v3 M12 17 v3 M4 12 h3 M17 12 h3"/><circle cx="12" cy="12" r="4.5"/></svg>`,
   solar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="7" r="2.1"/><path d="M8 2.6 v1.5 M8 9.8 v1.4 M3.4 7 H4.9 M11.1 7 h1.5 M4.6 3.6 l1 1 M11.4 3.6 l-1 1"/><path d="M3 15.2 h18 l-1.4 4 H4.4 z"/></svg>`,
   materials: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 10 h16 M4 15 h16 M10 4 v16"/></svg>`,
@@ -157,6 +158,7 @@ export function shellHtml() {
       <button type="button" role="menuitem" data-f="materials-csv">Export CSV</button>
       <div class="file-sep" role="separator"></div>
       <button type="button" role="menuitem" data-f="stumps">Stump grid under house</button>
+      <button type="button" role="menuitem" data-f="ground">Ground section</button>
     </div>
     <div id="popover" class="popover" hidden></div>
     <div id="setup-wizard" class="setup-wizard" role="dialog" aria-modal="true" aria-labelledby="setup-title" hidden></div>
@@ -173,8 +175,8 @@ export function escapeHtml(s) {
 }
 
 export function viewHint(view) {
-  if (view === "model") return "Drag rotate · Right/Shift-drag pan · Scroll zoom";
-  return "Right-click for tools · ⌫ delete · R rotate · ⌘Z undo";
+  if (view === "model") return "Drag rotate · Middle-drag look · Right/Shift-drag pan · Scroll zoom";
+  return "Right-click for tools · Middle-drag 3D look · ⌫ delete · R rotate · ⌘Z undo";
 }
 
 export function popoverChrome(inner) {
@@ -875,6 +877,11 @@ export function materialsFormHtml(materials, resultHtml, insulation) {
   </form>`;
 }
 
+export function fallField(value) {
+  const opt = (id, label) => `<option value="${id}"${value === id ? " selected" : ""}>${label}</option>`;
+  return `<label class="insp-field span2">Fall<select data-field="fall">${opt("north", "North")}${opt("south", "South")}${opt("east", "East")}${opt("west", "West")}</select></label>`;
+}
+
 export function mountField(value) {
   const opt = (id, label) => `<option value="${id}"${value === id ? " selected" : ""}>${label}</option>`;
   return `<label class="insp-field span2">Mount<select data-field="mount">${opt("ground", "Ground")}${opt("deck", "Deck")}${opt("flat", "Flat area")}</select></label>`;
@@ -968,6 +975,8 @@ export function menuHtml(state, obj, splitT) {
     act("del", "Delete", `class="danger"`);
   } else if (sel.kind === "stump") {
     act("del", "Delete stump", `class="danger"`);
+  } else if (sel.kind === "ground") {
+    act("del", "Delete section", `class="danger"`);
   } else if (sel.kind === "fitting" || sel.kind === "cable" || sel.kind === "fixture" || sel.kind === "pipe") {
     act("del", "Delete", `class="danger"`);
   } else if (sel.kind === "equipment") {
@@ -990,6 +999,7 @@ export function kickerFor(sel, obj) {
   if (sel.kind === "deck") return obj.kind === "veranda" ? "Veranda" : "Deck";
   if (sel.kind === "steps") return "Steps";
   if (sel.kind === "stump") return "Stump";
+  if (sel.kind === "ground") return "Ground section";
   if (sel.kind === "equipment") return EQUIP[obj.kind]?.label || "Equipment";
   if (sel.kind === "fitting") return FITTING[obj.kind]?.label || "Fitting";
   if (sel.kind === "cable") return CABLE[obj.type]?.label || "Cable";

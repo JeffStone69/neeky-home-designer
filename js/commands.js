@@ -11,6 +11,7 @@ import {
 import { CABLE_TYPES, FITTING_KINDS } from "./electrical.js";
 import { FIXTURE_KINDS, PIPE_TYPES } from "./plumbing.js";
 import { normalizeDeck, stumpGrid } from "./elements.js";
+import { defaultSite, normalizeSection } from "./site.js";
 import { ARRAY_TILT, EQUIP, defaultPower, normalizeEquip } from "./power.js";
 import {
   FURN,
@@ -127,7 +128,7 @@ export function createCommands(state, api) {
       api.commit();
       return;
     }
-    if (hit.kind === "deck" || hit.kind === "steps" || hit.kind === "stump") {
+    if (hit.kind === "deck" || hit.kind === "steps" || hit.kind === "stump" || hit.kind === "ground") {
       api.checkpoint();
       removeSite(hit.kind, hit.id);
       api.commit();
@@ -167,6 +168,10 @@ export function createCommands(state, api) {
     if (kind === "deck") state.decks = state.decks.filter((d) => d.id !== id);
     if (kind === "steps") state.steps = state.steps.filter((d) => d.id !== id);
     if (kind === "stump") state.stumps = state.stumps.filter((d) => d.id !== id);
+    if (kind === "ground" && state.site?.sections) {
+      state.site = { ...state.site, sections: state.site.sections.filter((s) => s.id !== id) };
+      if (!state.site.sections.length) delete state.site.sections;
+    }
     if (state.selection?.kind === kind && state.selection.id === id) state.selection = null;
   }
 
@@ -193,6 +198,24 @@ export function createCommands(state, api) {
       d: d.d,
     });
     state.selection = { kind: "deck", id: state.decks.at(-1).id };
+    return true;
+  }
+
+  function placeSection(draft) {
+    const section = normalizeSection({
+      ...draft,
+      name: draft.name || "Pad",
+      elevation: draft.elevation ?? 0,
+      grade: draft.grade ?? 0,
+      fall: draft.fall || "south",
+    });
+    if (!section) return false;
+    if (!state.site) state.site = defaultSite();
+    const sections = [...(state.site.sections || [])];
+    const id = uid("pad");
+    sections.push({ ...section, id });
+    state.site = { ...state.site, sections };
+    state.selection = { kind: "ground", id };
     return true;
   }
 
@@ -656,7 +679,7 @@ export function createCommands(state, api) {
     else if (sel.kind === "wall") runWall(obj, act);
     else if (sel.kind === "opening") runOpening(obj, act);
     else if (sel.kind === "room") runRoom(obj, act);
-    else if (sel.kind === "deck" || sel.kind === "steps" || sel.kind === "stump") runSite(obj, act);
+    else if (sel.kind === "deck" || sel.kind === "steps" || sel.kind === "stump" || sel.kind === "ground") runSite(obj, act);
     else if (sel.kind === "equipment") runEquip(obj, act);
     else if ((sel.kind === "fitting" || sel.kind === "cable" || sel.kind === "fixture" || sel.kind === "pipe") && act === "del") deleteHit(sel);
   }
@@ -669,6 +692,7 @@ export function createCommands(state, api) {
     placeOpening,
     deleteHit,
     placeDeck,
+    placeSection,
     placeSteps,
     placeStump,
     placeFitting,
