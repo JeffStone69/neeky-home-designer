@@ -31,6 +31,7 @@ import { houseGlb } from "./export-gltf.js";
 import { downloadBlob, downloadText, exportSheet, readPlanText } from "./io.js";
 import { createPlan2D } from "./plan2d.js";
 import { objectBy, pickHit, selectedObj } from "./pick.js";
+import { PLANE_INFO, normalizePlane, selectionOnPlane, toolPlane } from "./planes.js";
 import {
   applianceRowHtml,
   escapeHtml,
@@ -45,6 +46,7 @@ import {
   paletteHtml,
   roomAreaText,
   popoverChrome,
+  ICONS,
   shellHtml,
   electricalFormHtml,
   electricalResultHtml,
@@ -236,6 +238,7 @@ export function mount(root) {
     state.menuAt = null;
     state.focusField = null;
     state.note = "";
+    state.planPlane = "all";
     ensurePlants(state);
     state.tool = "select";
     if (opts.hold) persist.hold();
@@ -794,6 +797,7 @@ export function mount(root) {
     if (state.framing) extra += " · framing";
     if (state.showInsulation) extra += " · insulation";
     if (state.showBarriers) extra += " · barriers";
+    if (normalizePlane(state.planPlane) !== "all") extra += ` · ${PLANE_INFO[normalizePlane(state.planPlane)].label.toLowerCase()}`;
     if (state.note) extra += ` · ${state.note}`;
     const summary = `${state.title ? `${state.title} · ` : ""}${state.rooms.length} rooms · net ${fmtArea(net)} · GFA ${fmtArea(gfa)}${extra}`;
     const toolName = {
@@ -907,6 +911,35 @@ export function mount(root) {
     }
     $("#undo-btn").disabled = state.past.length === 0;
     $("#redo-btn").disabled = state.future.length === 0;
+    const plane = normalizePlane(state.planPlane);
+    const rail = $("#plan-rail");
+    if (rail) {
+      const open = state.planRailOpen !== false;
+      rail.dataset.open = open ? "true" : "false";
+      const railToggle = $("#plan-rail-toggle");
+      if (railToggle) {
+        railToggle.setAttribute("aria-expanded", open ? "true" : "false");
+        railToggle.title = open ? "Hide plane tools" : "Show plane tools";
+        railToggle.setAttribute("aria-label", railToggle.title);
+        railToggle.innerHTML = open ? ICONS.railClose : ICONS.railOpen;
+      }
+      rail.querySelectorAll("[data-plane]").forEach((btn) => {
+        const on = btn.dataset.plane === plane;
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    }
+  }
+
+  function setPlanPlane(plane) {
+    state.planPlane = normalizePlane(plane);
+    if (!selectionOnPlane(state.planPlane, state.selection)) state.selection = null;
+    state.chain = null;
+    state.preview = null;
+    state.ghost = null;
+    state.draft = null;
+    hideMenu();
+    render();
   }
 
   function setTool(t) {
@@ -915,6 +948,11 @@ export function mount(root) {
     state.preview = null;
     state.draft = null;
     if (t !== "furnish") state.ghost = null;
+    const need = toolPlane(t);
+    if (need && normalizePlane(state.planPlane) !== "all" && normalizePlane(state.planPlane) !== need) {
+      state.planPlane = need;
+      if (!selectionOnPlane(state.planPlane, state.selection)) state.selection = null;
+    }
     hidePop();
     hideMenu();
     render();
@@ -2130,7 +2168,7 @@ export function mount(root) {
   root.addEventListener("click", (e) => {
     const tool = e.target.closest("button[data-tool]");
     if (tool) setTool(tool.dataset.tool);
-    const view = e.target.closest("[data-view]");
+    const view = e.target.closest("button[data-view]");
     if (view) setView(view.dataset.view);
     if (e.target.closest("#framing-btn")) {
       state.framing = !state.framing;
@@ -2148,6 +2186,12 @@ export function mount(root) {
       state.showBasement = state.showBasement === false;
       render();
     }
+    if (e.target.closest("#plan-rail-toggle")) {
+      state.planRailOpen = state.planRailOpen === false;
+      render();
+    }
+    const planeBtn = e.target.closest("[data-plane]");
+    if (planeBtn) setPlanPlane(planeBtn.dataset.plane);
     if (e.target.closest("#gen-btn")) genPopover(e.target.closest("#gen-btn"));
     if (e.target.closest("#solar-btn")) solarPopover(e.target.closest("#solar-btn"));
     if (e.target.closest("#materials-btn")) materialsPopover(e.target.closest("#materials-btn"));

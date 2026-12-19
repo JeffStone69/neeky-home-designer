@@ -8,6 +8,7 @@ import { framingMembers } from "./framing.js";
 import { wrapRuns, wetRooms } from "./barriers.js";
 import { insulationRuns } from "./insulation.js";
 import { EQUIP, equipmentCorners, normalizeEquip } from "./power.js";
+import { framingPartOnPlane, normalizePlane, onPlane } from "./planes.js";
 import { roofModel } from "./roof.js";
 import { planShadow, sunPosition } from "./sun.js";
 import { drawFurniture2d } from "./furniture.js";
@@ -650,23 +651,33 @@ export function createPlan2D(canvas, getState, actions) {
   }
 
   function drawFraming(cam) {
-    const frame = framingMembers(getState());
+    const s = getState();
+    const plane = normalizePlane(s.planPlane);
+    const frame = framingMembers(s);
     ctx.lineCap = "butt";
-    ctx.strokeStyle = "#6b5344";
-    ctx.lineWidth = Math.max(2, 0.07 * cam.zoom);
-    for (const run of frame.bearers) strokeSeg(run.a, run.b, cam);
-    ctx.strokeStyle = "#8a6844";
-    ctx.lineWidth = Math.max(1, 0.03 * cam.zoom);
-    for (const rafter of frame.rafters) strokeSeg(rafter.a, rafter.b, cam);
-    ctx.strokeStyle = "#c4a574";
-    ctx.lineWidth = Math.max(1.25, 0.04 * cam.zoom);
-    for (const plate of frame.plates) {
-      const [a, b] = shiftSeg(plate.a, plate.b, plate.role === "top" ? 0.035 : -0.035);
-      strokeSeg(a, b, cam);
+    if (framingPartOnPlane(plane, "bearers")) {
+      ctx.strokeStyle = "#6b5344";
+      ctx.lineWidth = Math.max(2, 0.07 * cam.zoom);
+      for (const run of frame.bearers) strokeSeg(run.a, run.b, cam);
     }
-    ctx.strokeStyle = "#5c4636";
-    ctx.lineWidth = Math.max(2, 0.09 * cam.zoom);
-    for (const stud of frame.studs) strokeSeg(stud.a, stud.b, cam);
+    if (framingPartOnPlane(plane, "rafters")) {
+      ctx.strokeStyle = "#8a6844";
+      ctx.lineWidth = Math.max(1, 0.03 * cam.zoom);
+      for (const rafter of frame.rafters) strokeSeg(rafter.a, rafter.b, cam);
+    }
+    if (framingPartOnPlane(plane, "plates")) {
+      ctx.strokeStyle = "#c4a574";
+      ctx.lineWidth = Math.max(1.25, 0.04 * cam.zoom);
+      for (const plate of frame.plates) {
+        const [a, b] = shiftSeg(plate.a, plate.b, plate.role === "top" ? 0.035 : -0.035);
+        strokeSeg(a, b, cam);
+      }
+    }
+    if (framingPartOnPlane(plane, "studs")) {
+      ctx.strokeStyle = "#5c4636";
+      ctx.lineWidth = Math.max(2, 0.09 * cam.zoom);
+      for (const stud of frame.studs) strokeSeg(stud.a, stud.b, cam);
+    }
   }
 
   function drawRoof(cam) {
@@ -696,50 +707,63 @@ export function createPlan2D(canvas, getState, actions) {
     ctx.fillStyle = COLORS.paper;
     ctx.fillRect(0, 0, w, h);
     const cam = s.camera2d;
+    const plane = normalizePlane(s.planPlane);
+    const sees = (kind) => onPlane(plane, kind);
     canvas.dataset.zoom = String(Math.round(cam.zoom * 10) / 10);
     canvas.dataset.camX = String(cam.x);
     canvas.dataset.camZ = String(cam.z);
+    canvas.dataset.planPlane = plane;
     drawGrid(cam);
-    drawShadow(cam);
-    if (s.showBasement !== false) drawBasement(cam);
-    if (!s.framing) drawRoof(cam);
+    if (sees("shadow")) drawShadow(cam);
+    if (sees("basement") && (plane === "subfloor" || s.showBasement !== false)) drawBasement(cam);
+    if (sees("roof") && (!s.framing || plane === "roof")) drawRoof(cam);
 
-    for (const d of s.decks || []) {
-      const on = s.selection?.kind === "deck" && s.selection.id === d.id;
-      drawDeck(d, cam, false);
-      if (on) {
-        polyScreen(deckCorners(d), cam);
-        ctx.strokeStyle = COLORS.accent;
-        ctx.lineWidth = 2;
-        ctx.setLineDash([]);
-        ctx.stroke();
+    if (sees("deck")) {
+      for (const d of s.decks || []) {
+        const on = s.selection?.kind === "deck" && s.selection.id === d.id;
+        drawDeck(d, cam, false);
+        if (on) {
+          polyScreen(deckCorners(d), cam);
+          ctx.strokeStyle = COLORS.accent;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([]);
+          ctx.stroke();
+        }
+      }
+      if (s.draft?.type === "deck") drawDeck(s.draft, cam, true);
+    }
+    if (sees("equipment")) {
+      for (const eq of s.equipment || []) drawEquip(eq, cam, false);
+      if (s.draft?.type === "array") drawEquip(s.draft, cam, true);
+    }
+    if (sees("steps")) {
+      for (const step of s.steps || []) drawSteps(step, cam, false);
+      if (s.draft?.type === "steps") drawSteps(s.draft, cam, true);
+    }
+
+    if (sees("room")) {
+      for (const room of s.rooms) {
+        if (room.points.length < 3) continue;
+        polyScreen(room.points, cam);
+        const sel = s.selection?.kind === "room" && s.selection.id === room.id;
+        ctx.fillStyle = sel ? "rgba(47,93,80,0.18)" : "rgba(28,25,23,0.045)";
+        ctx.fill();
       }
     }
-    if (s.draft?.type === "deck") drawDeck(s.draft, cam, true);
-    for (const eq of s.equipment || []) drawEquip(eq, cam, false);
-    if (s.draft?.type === "array") drawEquip(s.draft, cam, true);
-    for (const step of s.steps || []) drawSteps(step, cam, false);
-    if (s.draft?.type === "steps") drawSteps(s.draft, cam, true);
 
-    for (const room of s.rooms) {
-      if (room.points.length < 3) continue;
-      polyScreen(room.points, cam);
-      const sel = s.selection?.kind === "room" && s.selection.id === room.id;
-      ctx.fillStyle = sel ? "rgba(47,93,80,0.18)" : "rgba(28,25,23,0.045)";
-      ctx.fill();
+    if (sees("furniture")) {
+      for (const f of s.furniture || []) {
+        if (f.hidden) continue;
+        drawFurniture2d(ctx, f, cam, toScreen, {
+          selected: s.selection?.kind === "furniture" && s.selection.id === f.id,
+        });
+      }
+      if (s.ghost) {
+        drawFurniture2d(ctx, s.ghost, cam, toScreen, { ghost: true, invalid: s.ghost.valid === false });
+      }
     }
 
-    for (const f of s.furniture || []) {
-      if (f.hidden) continue;
-      drawFurniture2d(ctx, f, cam, toScreen, {
-        selected: s.selection?.kind === "furniture" && s.selection.id === f.id,
-      });
-    }
-    if (s.ghost) {
-      drawFurniture2d(ctx, s.ghost, cam, toScreen, { ghost: true, invalid: s.ghost.valid === false });
-    }
-
-    if (!s.framing) {
+    if (sees("wall") && !s.framing) {
       for (const wall of s.walls) {
         const a = toScreen(wall.a, cam);
         const b = toScreen(wall.b, cam);
@@ -754,7 +778,7 @@ export function createPlan2D(canvas, getState, actions) {
       }
     }
 
-    for (const op of s.openings) {
+    for (const op of sees("opening") ? s.openings : []) {
       const wall = s.walls.find((wn) => wn.id === op.wallId);
       if (!wall) continue;
       const L = wallLen(wall);
@@ -786,14 +810,14 @@ export function createPlan2D(canvas, getState, actions) {
       }
     }
 
-    if (s.showInsulation) {
+    if (s.showInsulation && sees("insulation")) {
       ctx.lineCap = "butt";
       ctx.strokeStyle = "#d4a07a";
       ctx.lineWidth = Math.max(2, 0.1 * cam.zoom);
       for (const run of insulationRuns(s)) strokeSeg(run.a, run.b, cam);
     }
 
-    if (s.showBarriers) {
+    if (s.showBarriers && sees("barrier")) {
       ctx.lineCap = "butt";
       ctx.strokeStyle = "#3d6b8a";
       ctx.lineWidth = Math.max(2, 0.08 * cam.zoom);
@@ -814,12 +838,14 @@ export function createPlan2D(canvas, getState, actions) {
 
     if (s.framing) drawFraming(cam);
 
-    for (const stump of s.stumps || []) {
-      drawStump(stump, cam, s.selection?.kind === "stump" && s.selection.id === stump.id);
+    if (sees("stump")) {
+      for (const stump of s.stumps || []) {
+        drawStump(stump, cam, s.selection?.kind === "stump" && s.selection.id === stump.id);
+      }
+      if (s.draft?.type === "stump") drawStump(s.draft, cam, true);
     }
-    if (s.draft?.type === "stump") drawStump(s.draft, cam, true);
 
-    if (s.chain?.length) {
+    if (s.chain?.length && (s.tool === "cable" || s.tool === "pipe" ? sees(s.tool === "pipe" ? "pipe" : "cable") : sees("wall"))) {
       const runStyle = s.tool === "pipe" ? PIPE[s.pipeType] || PIPE.cold : s.tool === "cable" ? CABLE[s.cableType] || CABLE.power : null;
       ctx.setLineDash(runStyle?.dash?.length ? runStyle.dash : [6, 4]);
       ctx.strokeStyle = runStyle?.color || COLORS.accent;
@@ -847,7 +873,7 @@ export function createPlan2D(canvas, getState, actions) {
       }
     }
 
-    for (const room of s.rooms) {
+    for (const room of sees("room") ? s.rooms : []) {
       const c = toScreen(room.centroid, cam);
       const area = internalArea(room);
       if (area * cam.zoom < 28) continue;
@@ -880,29 +906,29 @@ export function createPlan2D(canvas, getState, actions) {
       }
     }
 
-    if (s.showPlumbing !== false) {
+    if (s.showPlumbing !== false && sees("pipe")) {
       for (const pipe of s.pipes || []) {
         drawRun(pipe, cam, s.selection?.kind === "pipe" && s.selection.id === pipe.id, PIPE[pipeType(pipe)]);
       }
     }
-    if (s.showElectrical !== false) {
+    if (s.showElectrical !== false && sees("fitting")) {
       drawAuOverlays(s, cam);
       for (const cable of s.cables || []) {
         drawCable(cable, cam, s.selection?.kind === "cable" && s.selection.id === cable.id);
       }
     }
-    if (s.showPlumbing !== false) {
+    if (s.showPlumbing !== false && sees("fixture")) {
       for (const fixture of s.fixtures || []) {
         drawFixture(fixture, cam, s.selection?.kind === "fixture" && s.selection.id === fixture.id);
       }
     }
-    if (s.showElectrical !== false) {
+    if (s.showElectrical !== false && sees("fitting")) {
       for (const fitting of s.fittings || []) {
         drawFitting(fitting, cam, s.selection?.kind === "fitting" && s.selection.id === fitting.id);
       }
     }
 
-    if (s.selection?.kind === "wall") {
+    if (s.selection?.kind === "wall" && sees("wall")) {
       const wall = s.walls.find((wn) => wn.id === s.selection.id);
       if (wall) {
         const mid = toScreen([(wall.a[0] + wall.b[0]) / 2, (wall.a[1] + wall.b[1]) / 2], cam);
@@ -1150,7 +1176,7 @@ export function createPlan2D(canvas, getState, actions) {
     const pt = local(e);
     const world = toWorld(pt, s.camera2d);
     if (actions.doubleClick?.(world, pt)) return;
-    const hit = nearestWall(world, s.walls, 0.3);
+    const hit = onPlane(s.planPlane, "wall") ? nearestWall(world, s.walls, 0.3) : null;
     if (!hit) fit();
   });
 

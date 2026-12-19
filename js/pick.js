@@ -3,6 +3,7 @@ import { nearestPipe } from "./plumbing.js";
 import { containsPoint } from "./furniture.js";
 import { nearestWall, pointInPoly, wallLen } from "./geom.js";
 import { pointInDeck, pointInStep } from "./elements.js";
+import { onPlane } from "./planes.js";
 import { pointInEquipment } from "./power.js";
 
 export function selectedObj(state) {
@@ -46,7 +47,9 @@ export function pickHit(state, world, screen, view) {
   const wallTol = coarse ? 0.45 : 0.28;
   const openTol = coarse ? 0.4 : 0.25;
   const o = { x: (view?.width || 1) / 2, y: (view?.height || 1) / 2 };
-  if (state.selection?.kind === "wall") {
+  const plane = state.planPlane;
+  const sees = (kind) => onPlane(plane, kind);
+  if (sees("wall") && state.selection?.kind === "wall") {
     const wall = state.walls.find((w) => w.id === state.selection.id);
     if (wall) {
       for (const which of ["a", "b"]) {
@@ -57,10 +60,12 @@ export function pickHit(state, world, screen, view) {
       }
     }
   }
-  for (const f of state.furniture) {
-    if (containsPoint(f, world, furnPad)) return { kind: "furniture", id: f.id };
+  if (sees("furniture")) {
+    for (const f of state.furniture) {
+      if (containsPoint(f, world, furnPad)) return { kind: "furniture", id: f.id };
+    }
   }
-  for (const op of state.openings) {
+  for (const op of sees("opening") ? state.openings : []) {
     const wall = state.walls.find((w) => w.id === op.wallId);
     if (!wall) continue;
     const L = wallLen(wall);
@@ -79,15 +84,19 @@ export function pickHit(state, world, screen, view) {
     const q = [a[0] + dx * t, a[1] + dz * t];
     if (Math.hypot(world[0] - q[0], world[1] - q[1]) < openTol) return { kind: "opening", id: op.id };
   }
-  for (const eq of state.equipment || []) {
-    if (eq.kind === "array") continue;
-    if (pointInEquipment(world, eq)) return { kind: "equipment", id: eq.id };
+  if (sees("equipment")) {
+    for (const eq of state.equipment || []) {
+      if (eq.kind === "array") continue;
+      if (pointInEquipment(world, eq)) return { kind: "equipment", id: eq.id };
+    }
   }
-  for (const s of state.stumps || []) {
-    const r = Math.max(0.12, (s.size || 0.15) / 2) + (coarse ? 0.12 : 0.04);
-    if (Math.hypot(world[0] - s.x, world[1] - s.z) <= r) return { kind: "stump", id: s.id };
+  if (sees("stump")) {
+    for (const s of state.stumps || []) {
+      const r = Math.max(0.12, (s.size || 0.15) / 2) + (coarse ? 0.12 : 0.04);
+      if (Math.hypot(world[0] - s.x, world[1] - s.z) <= r) return { kind: "stump", id: s.id };
+    }
   }
-  if (state.showElectrical !== false) {
+  if (sees("fitting") && state.showElectrical !== false) {
     for (const f of state.fittings || []) {
       const r = (f.kind === "board" || f.kind === "ev" ? 0.28 : 0.2) + (coarse ? 0.1 : 0);
       if (Math.hypot(world[0] - f.x, world[1] - f.z) <= r) return { kind: "fitting", id: f.id };
@@ -95,7 +104,7 @@ export function pickHit(state, world, screen, view) {
     const cableHit = nearestCable(world, state.cables, coarse ? 0.34 : 0.2);
     if (cableHit) return { kind: "cable", id: cableHit.cable.id };
   }
-  if (state.showPlumbing !== false) {
+  if (sees("fixture") && state.showPlumbing !== false) {
     for (const f of state.fixtures || []) {
       const r = (f.kind === "tank" ? 0.4 : f.kind === "shower" || f.kind === "hwu" ? 0.28 : 0.2) + (coarse ? 0.1 : 0);
       if (Math.hypot(world[0] - f.x, world[1] - f.z) <= r) return { kind: "fixture", id: f.id };
@@ -103,19 +112,29 @@ export function pickHit(state, world, screen, view) {
     const pipeHit = nearestPipe(world, state.pipes, coarse ? 0.34 : 0.2);
     if (pipeHit) return { kind: "pipe", id: pipeHit.pipe.id };
   }
-  for (const step of state.steps || []) {
-    if (pointInStep(world, step)) return { kind: "steps", id: step.id };
+  if (sees("steps")) {
+    for (const step of state.steps || []) {
+      if (pointInStep(world, step)) return { kind: "steps", id: step.id };
+    }
   }
-  const nw = nearestWall(world, state.walls, wallTol);
-  if (nw) return { kind: "wall", id: nw.wall.id };
-  for (const eq of state.equipment || []) {
-    if (eq.kind !== "array") continue;
-    if (pointInEquipment(world, eq)) return { kind: "equipment", id: eq.id };
+  if (sees("wall")) {
+    const nw = nearestWall(world, state.walls, wallTol);
+    if (nw) return { kind: "wall", id: nw.wall.id };
   }
-  for (const d of state.decks || []) {
-    if (pointInDeck(world, d)) return { kind: "deck", id: d.id };
+  if (sees("equipment")) {
+    for (const eq of state.equipment || []) {
+      if (eq.kind !== "array") continue;
+      if (pointInEquipment(world, eq)) return { kind: "equipment", id: eq.id };
+    }
   }
-  const room = state.rooms.find((r) => pointInPoly(world, r.points));
-  if (room) return { kind: "room", id: room.id };
+  if (sees("deck")) {
+    for (const d of state.decks || []) {
+      if (pointInDeck(world, d)) return { kind: "deck", id: d.id };
+    }
+  }
+  if (sees("room")) {
+    const room = state.rooms.find((r) => pointInPoly(world, r.points));
+    if (room) return { kind: "room", id: room.id };
+  }
   return null;
 }

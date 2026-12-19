@@ -275,6 +275,89 @@
   border-right: 1px solid var(--border);
 }
 
+.plan-rail {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: max-content;
+  padding: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.plan-rail-toggle,
+.plan-rail-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font: 500 12px var(--font);
+}
+
+.plan-rail-toggle svg,
+.plan-rail-btn svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.plan-rail-toggle:hover,
+.plan-rail-btn:hover {
+  background: var(--linen);
+}
+
+.plan-rail-btn.active {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.plan-rail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.plan-rail[data-open="false"] .plan-rail-body {
+  display: none;
+}
+
+.plan-rail[data-open="false"] .plan-rail-btn span,
+.plan-rail-btn span {
+  display: none;
+}
+
+@media (min-width: 720px) {
+  .plan-rail-toggle {
+    width: 100%;
+  }
+  .plan-rail[data-open="true"] .plan-rail-btn {
+    justify-content: flex-start;
+    min-width: 108px;
+  }
+  .plan-rail[data-open="true"] .plan-rail-btn span {
+    display: inline;
+  }
+}
+
+.app[data-view="model"] .plan-rail {
+  display: none;
+}
+
 .pane canvas {
   display: block;
   width: 100%;
@@ -891,6 +974,11 @@
     padding-bottom: 2px;
   }
   .tool {
+    min-width: 44px;
+    height: 44px;
+  }
+  .plan-rail-toggle,
+  .plan-rail-btn {
     min-width: 44px;
     height: 44px;
   }

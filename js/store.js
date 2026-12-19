@@ -45,6 +45,8 @@ export function createState() {
     showBarriers: false,
     showElectrical: true,
     showPlumbing: true,
+    planPlane: "all",
+    planRailOpen: true,
     cableType: "power",
     pipeType: "cold",
     snap: SNAP,
