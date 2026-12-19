@@ -36,7 +36,7 @@ export const CSV_COLUMNS = [
   "wastage",
 ];
 
-const CUT_NAME = { stud: "Stud", plate: "Plate", rafter: "Rafter", batten: "Batten" };
+const CUT_NAME = { stud: "Stud", plate: "Plate", noggin: "Noggin", rafter: "Rafter", batten: "Batten" };
 
 const FOOT = {
   stumps: { code: "stump", one: "Stump" },
@@ -190,6 +190,11 @@ export function materialsBill(plan) {
       wastage: true,
     }),
     item("framing", "plate", "Plate", metres(result.plateMetres), "m"),
+    item("framing", "noggin", "Noggin", whole(result.nogginsOrder), "each", {
+      net: whole(result.noggins),
+      wastage: true,
+    }),
+    item("framing", "noggin-length", "Noggin length", metres(result.nogginMetres), "m"),
     item("lining", "lining", "Wall lining", metres(result.liningArea), "m2"),
     item("lining", "lining-sheet", "Lining sheet", whole(result.liningSheets), "sheet", { wastage: true }),
     item("cladding", "cladding", "External cladding", metres(result.claddingOrder), "m2", {

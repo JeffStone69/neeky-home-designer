@@ -5,8 +5,10 @@
 //
 // Studs stand on the 600 mm grid along each wall centreline, including both
 // ends, and two jack studs are added for every opening. Grid studs that fall
-// in an opening stay, matching the takeoff. Plates follow the same door
-// gaps. Rafters are the common rafters from the roof model, not trusses.
+// in an opening stay, matching the takeoff. One noggin sits at mid-height
+// between each pair of those studs, in the same section, and stops at a door
+// or window. Plates follow the same door gaps. Rafters are the common
+// rafters from the roof model, not trusses.
 // Bearers are the beams the 3D view already spans along stump rows that
 // share a northing. Stumps are the posts on the plan.
 //
@@ -16,8 +18,7 @@
 // rafters meet. Those members sit above the wall takeoff. fillWalls false,
 // or a flat pitch, leaves them out.
 
-import { STUMP_HEIGHT, STUMP_SIZE, WALL_HEIGHT, WALL_THICK } from "./constants.js";
-import { STUD_SPACING } from "./materials.js";
+import { STUMP_HEIGHT, STUMP_SIZE, STUD_SPACING, STUD_THICK, WALL_HEIGHT, WALL_THICK } from "./constants.js";
 import { RAFTER_SPACING, roofModel } from "./roof.js";
 import { wallLen } from "./geom.js";
 
@@ -267,6 +268,32 @@ function appendFillFraming(model, studs, plates) {
   else skillionFill(model, studs, plates);
 }
 
+function bayOpen(a, b, spans) {
+  return spans.some((span) => Math.min(b, span.b) - Math.max(a, span.a) > 1e-4);
+}
+
+function nogginsOnWall(wall, wallStuds, spans, length, rot) {
+  const ordered = [...wallStuds].sort((p, q) => p.at - q.at);
+  const noggins = [];
+  const y = WALL_HEIGHT / 2;
+  for (let i = 0; i < ordered.length - 1; i++) {
+    const left = ordered[i].at;
+    const right = ordered[i + 1].at;
+    if (bayOpen(left, right, spans)) continue;
+    const gap = right - left - STUD_THICK;
+    if (!(gap > 0.02)) continue;
+    noggins.push({
+      wallId: wall.id,
+      a: along(wall, left + STUD_THICK / 2, length),
+      b: along(wall, right - STUD_THICK / 2, length),
+      length: roundMm(gap),
+      rot,
+      y,
+    });
+  }
+  return noggins;
+}
+
 function studAt(wall, dist, length, rot, nx, nz, jack) {
   const p = along(wall, dist, length);
   const half = WALL_THICK / 2;
@@ -288,6 +315,7 @@ export function framingMembers(plan) {
   const openings = plan?.openings || [];
   const studs = [];
   const plates = [];
+  const noggins = [];
 
   for (const wall of walls) {
     const length = wallLen(wall);
@@ -304,13 +332,16 @@ export function framingMembers(plan) {
       if (span) spans.push(span);
     }
     const grid = stations(length, STUD_SPACING);
-    for (const dist of grid) studs.push(studAt(wall, dist, length, rot, nx, nz, false));
+    const wallStuds = [];
+    for (const dist of grid) wallStuds.push(studAt(wall, dist, length, rot, nx, nz, false));
     for (const span of spans) {
       for (const edge of [span.a, span.b]) {
         const dist = jackStation(edge, span, length, grid);
-        studs.push(studAt(wall, dist, length, rot, nx, nz, true));
+        wallStuds.push(studAt(wall, dist, length, rot, nx, nz, true));
       }
     }
+    studs.push(...wallStuds);
+    noggins.push(...nogginsOnWall(wall, wallStuds, spans, length, rot));
     const doors = spans.filter((span) => span.door);
     for (const role of ["top", "bottom"]) {
       const pieces = platePieces(length, role === "bottom" ? doors : []);
@@ -348,6 +379,7 @@ export function framingMembers(plan) {
   return {
     studs,
     plates,
+    noggins,
     rafters: rafterLines(model),
     bearers: bearerRuns(plan?.stumps),
     stumps,

@@ -191,6 +191,7 @@ test("Belli Park shows a materials list", async ({ page }) => {
   const studs = Number(before.match(/Studs\s+(\d+)/)?.[1]);
   expect(studs).toBeGreaterThan(0);
   expect(before).toMatch(/Plates\s+[1-9]/);
+  expect(before).toMatch(/Noggins\s+[1-9]/);
   expect(before).toMatch(/[1-9]\d* sheets/);
   await page.locator('#materials-form input[name="wastagePct"]').fill("0");
   const after = Number((await result.innerText()).match(/Studs\s+(\d+)/)?.[1]);
@@ -203,6 +204,7 @@ test("Belli Park shows a materials list", async ({ page }) => {
   expect(svg).toContain("Materials");
   expect(svg).toContain("Planning estimate only");
   expect(svg).toContain("Studs");
+  expect(svg).toContain("Noggins");
   expect(errors, errors.join("\n")).toEqual([]);
 });
 

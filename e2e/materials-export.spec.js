@@ -109,6 +109,8 @@ test("Belli Park exports the materials bill as JSON and CSV", async ({ page }) =
   expect(stumpLengths.every((item) => item.wastage === false && item.lengthM === 0.45)).toBe(true);
   expect(JSON.stringify(withWaste)).not.toMatch(/price|labour|labor/i);
   expect(withWaste.items.some((item) => item.section === "cut" && item.code === "stud")).toBe(true);
+  expect(withWaste.items.some((item) => item.section === "framing" && item.code === "noggin")).toBe(true);
+  expect(withWaste.items.find((item) => item.code === "noggin").quantity).toBeGreaterThan(0);
   expect(withWaste.items.some((item) => item.section === "roof" && item.code === "rafter")).toBe(true);
   expect(withWaste.items.some((item) => item.code === "apron" || item.code === "ridge")).toBe(true);
 
