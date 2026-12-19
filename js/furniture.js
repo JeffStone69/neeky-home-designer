@@ -1,16 +1,130 @@
 import { COLORS, SNAP, SNAP_FINE, WALL_HEIGHT, WALL_THICK } from "./constants.js";
 import { clamp, dist, insetArea, nearestWall, pointInPoly, snapPt, uid, wallLen } from "./geom.js";
 
+export const FURN_CATS = [
+  { id: "living", label: "Living & Media" },
+  { id: "kitchen", label: "Kitchen & Dining" },
+  { id: "bedroom", label: "Bedroom" },
+  { id: "bathroom", label: "Bathroom" },
+  { id: "laundry", label: "Laundry & Utility" },
+  { id: "office", label: "Home Office" },
+  { id: "entry", label: "Entryway & Storage" },
+  { id: "outdoor", label: "Outdoor & Patio" },
+  { id: "garage", label: "Garage & Workshop" },
+  { id: "smart", label: "Smart Home Devices" },
+];
+
+function piece(w, d, h, label, category, form, extra = {}) {
+  return { w, d, h, label, category, form, ...extra };
+}
+
 export const FURN = {
-  plant: { w: 0.45, d: 0.45, h: 0.45, label: "Plant" },
-  sofa: { w: 2.2, d: 0.9, h: 0.74, label: "Sofa" },
-  bed: { w: 2.0, d: 1.6, h: 0.8, label: "Bed" },
-  table: { w: 1.4, d: 0.8, h: 0.75, label: "Table" },
-  bench: { w: 2.4, d: 0.6, h: 0.92, label: "Bench" },
-  robe: { w: 1.8, d: 0.6, h: 2.1, label: "Robe" },
-  wc: { w: 0.4, d: 0.7, h: 0.71, label: "WC" },
-  tank: { w: 1.8, d: 0.6, h: 0.52, label: "Blue-tongue" },
+  sofa: piece(2.2, 0.9, 0.74, "Sofa", "living", "sofa"),
+  sectional: piece(2.6, 1.8, 0.74, "Sectional", "living", "sectional"),
+  armchair: piece(0.85, 0.85, 0.78, "Armchair", "living", "seat"),
+  recliner: piece(0.9, 0.95, 1.02, "Recliner", "living", "seat"),
+  coffee: piece(1.1, 0.6, 0.42, "Coffee table", "living", "table"),
+  side: piece(0.45, 0.45, 0.55, "Side table", "living", "table"),
+  tvstand: piece(1.6, 0.42, 0.5, "TV console", "living", "cabinet"),
+  bookshelf: piece(0.9, 0.32, 1.8, "Bookshelf", "living", "cabinet"),
+  lamp: piece(0.4, 0.4, 1.55, "Floor lamp", "living", "lamp", { round: true, min: 0.2 }),
+  rug: piece(2.0, 1.4, 0.02, "Rug", "living", "rug", { minH: 0.01 }),
+  fireplace: piece(1.4, 0.4, 1.1, "Fireplace", "living", "fire"),
+  table: piece(1.4, 0.8, 0.75, "Table", "kitchen", "table"),
+  bench: piece(2.4, 0.6, 0.92, "Bench", "kitchen", "bench"),
+  chair: piece(0.45, 0.5, 0.9, "Dining chair", "kitchen", "seat"),
+  island: piece(1.8, 0.9, 0.92, "Kitchen island", "kitchen", "bench"),
+  stool: piece(0.4, 0.4, 0.75, "Bar stool", "kitchen", "stool", { round: true, min: 0.25 }),
+  fridge: piece(0.7, 0.7, 1.8, "Fridge", "kitchen", "appliance"),
+  oven: piece(0.6, 0.6, 0.9, "Oven", "kitchen", "appliance"),
+  dishwasher: piece(0.6, 0.6, 0.85, "Dishwasher", "kitchen", "appliance"),
+  sink: piece(0.8, 0.5, 0.9, "Kitchen sink", "kitchen", "sanitary"),
+  microwave: piece(0.5, 0.4, 0.3, "Microwave", "kitchen", "appliance", { min: 0.2 }),
+  pantry: piece(0.6, 0.6, 2.1, "Pantry", "kitchen", "cabinet"),
+  bed: piece(2.0, 1.6, 0.8, "Bed", "bedroom", "bed"),
+  king: piece(2.03, 1.83, 0.8, "King bed", "bedroom", "bed"),
+  queen: piece(2.03, 1.53, 0.8, "Queen bed", "bedroom", "bed"),
+  single: piece(1.9, 0.92, 0.8, "Single bed", "bedroom", "bed"),
+  bunk: piece(1.9, 0.92, 1.7, "Bunk bed", "bedroom", "bunk"),
+  nightstand: piece(0.45, 0.4, 0.55, "Nightstand", "bedroom", "cabinet"),
+  robe: piece(1.8, 0.6, 2.1, "Robe", "bedroom", "robe"),
+  dresser: piece(1.2, 0.5, 0.8, "Dresser", "bedroom", "cabinet"),
+  vanitydesk: piece(1.0, 0.45, 0.76, "Vanity desk", "bedroom", "table"),
+  shower: piece(0.9, 0.9, 2.0, "Shower", "bathroom", "sanitary"),
+  tub: piece(1.7, 0.75, 0.58, "Bathtub", "bathroom", "tub"),
+  wc: piece(0.4, 0.7, 0.71, "WC", "bathroom", "wc"),
+  basin: piece(0.8, 0.48, 0.85, "Vanity basin", "bathroom", "sanitary"),
+  towel: piece(0.5, 0.12, 0.8, "Towel rail", "bathroom", "wall", { elev: 0.9, min: 0.08, minH: 0.2 }),
+  linen: piece(0.6, 0.4, 1.8, "Linen cabinet", "bathroom", "cabinet"),
+  washer: piece(0.6, 0.6, 0.85, "Washer", "laundry", "appliance"),
+  dryer: piece(0.6, 0.6, 0.85, "Dryer", "laundry", "appliance"),
+  laundry: piece(0.55, 0.45, 0.9, "Laundry tub", "laundry", "sanitary"),
+  shelf: piece(0.9, 0.4, 1.8, "Utility shelf", "laundry", "cabinet"),
+  hwu: piece(0.55, 0.55, 1.6, "Hot water", "laundry", "appliance"),
+  desk: piece(1.4, 0.7, 0.75, "Desk", "office", "table"),
+  standdesk: piece(1.4, 0.7, 1.1, "Standing desk", "office", "table"),
+  officechair: piece(0.65, 0.65, 1.05, "Office chair", "office", "seat"),
+  filing: piece(0.47, 0.62, 0.72, "Filing cabinet", "office", "cabinet"),
+  monitor: piece(0.6, 0.2, 0.45, "Monitor", "office", "screen", { min: 0.15 }),
+  printer: piece(0.5, 0.4, 0.7, "Printer stand", "office", "cabinet"),
+  console: piece(1.1, 0.35, 0.8, "Entry console", "entry", "cabinet"),
+  shoes: piece(0.8, 0.35, 0.5, "Shoe bench", "entry", "cabinet"),
+  coat: piece(0.4, 0.4, 1.75, "Coat stand", "entry", "coat", { round: true, min: 0.2 }),
+  ottoman: piece(0.6, 0.6, 0.42, "Ottoman", "entry", "seat"),
+  plant: piece(0.45, 0.45, 0.45, "Plant", "outdoor", "plant"),
+  tank: piece(1.8, 0.6, 0.52, "Blue-tongue", "outdoor", "tank"),
+  patio: piece(1.2, 0.8, 0.74, "Patio table", "outdoor", "table"),
+  lounge: piece(1.9, 0.7, 0.4, "Daybed", "outdoor", "bed"),
+  bbq: piece(1.3, 0.6, 1.1, "BBQ", "outdoor", "bbq"),
+  poollounge: piece(1.9, 0.7, 0.35, "Pool lounger", "outdoor", "bed"),
+  workbench: piece(1.6, 0.7, 0.9, "Workbench", "garage", "table"),
+  tools: piece(0.7, 0.45, 1.0, "Tool chest", "garage", "cabinet"),
+  bike: piece(1.8, 0.5, 1.1, "Bike rack", "garage", "bike"),
+  bay: piece(2.4, 5.4, 0.02, "Parking bay", "garage", "bay", { minH: 0.01 }),
+  rack: piece(1.2, 0.5, 1.8, "Storage rack", "garage", "cabinet"),
+  hub: piece(0.12, 0.12, 0.04, "Smart hub", "smart", "device", { min: 0.05, minH: 0.02 }),
+  router: piece(0.22, 0.16, 0.18, "Mesh router", "smart", "device", { min: 0.08, minH: 0.04 }),
+  speaker: piece(0.12, 0.12, 0.2, "Smart speaker", "smart", "device", { round: true, min: 0.06, minH: 0.04 }),
+  thermostat: piece(0.1, 0.03, 0.1, "Thermostat", "smart", "wall", { elev: 1.4, min: 0.03, minH: 0.04 }),
+  smarttv: piece(1.2, 0.06, 0.7, "Smart TV", "smart", "screen", { elev: 1.05, min: 0.3, minH: 0.3 }),
+  doorbell: piece(0.06, 0.03, 0.13, "Doorbell", "smart", "wall", { elev: 1.4, min: 0.03, minH: 0.06 }),
+  camin: piece(0.08, 0.08, 0.1, "Indoor camera", "smart", "camera", { elev: 2.15, min: 0.04, minH: 0.04 }),
+  camout: piece(0.1, 0.12, 0.1, "Outdoor camera", "smart", "camera", { elev: 2.2, min: 0.04, minH: 0.04 }),
+  lock: piece(0.07, 0.04, 0.16, "Smart lock", "smart", "wall", { elev: 1.0, min: 0.03, minH: 0.08 }),
+  dimmer: piece(0.08, 0.02, 0.12, "Smart dimmer", "smart", "wall", { elev: 1.15, min: 0.02, minH: 0.06 }),
+  blinds: piece(1.4, 0.08, 0.12, "Smart blinds", "smart", "wall", { elev: 2.15, min: 0.3, minH: 0.06 }),
+  vacuum: piece(0.35, 0.35, 0.1, "Robot vacuum", "smart", "vacuum", { round: true, min: 0.2, minH: 0.05 }),
+  detector: piece(0.12, 0.12, 0.04, "Smoke / CO", "smart", "device", { elev: 2.55, round: true, min: 0.06, minH: 0.02 }),
+  plug: piece(0.06, 0.04, 0.08, "Smart plug", "smart", "device", { elev: 0.3, min: 0.03, minH: 0.03 }),
+  evcharge: piece(0.28, 0.16, 0.4, "EV charger", "smart", "wall", { elev: 0.9, min: 0.1, minH: 0.15 }),
+  solarinv: piece(0.5, 0.18, 0.7, "Solar inverter", "smart", "wall", { elev: 1.1, min: 0.15, minH: 0.2 }),
+  homebatt: piece(0.7, 0.18, 1.1, "Home battery", "smart", "wall", { elev: 0.2, min: 0.15, minH: 0.3 }),
 };
+
+export function furnCatLabel(id) {
+  return FURN_CATS.find((c) => c.id === id)?.label || "";
+}
+
+export function furnDimText(id) {
+  const spec = FURN[id];
+  if (!spec) return "";
+  if (id === "plant") return `${spec.w.toFixed(2)} m`;
+  if (id === "tank") return `${spec.w.toFixed(2)} × ${spec.d.toFixed(2)} m · wall`;
+  return `${spec.w.toFixed(2)} × ${spec.d.toFixed(2)} m`;
+}
+
+export function furnMatches(id, query, cat) {
+  const spec = FURN[id];
+  if (!spec) return false;
+  const q = String(query || "")
+    .trim()
+    .toLowerCase();
+  if (q) {
+    const hay = `${id} ${spec.label} ${furnCatLabel(spec.category)}`.toLowerCase();
+    return hay.includes(q);
+  }
+  return !cat || cat === "all" || spec.category === cat;
+}
 
 const TANK_W = 1.8;
 const TANK_D = 0.6;
@@ -30,6 +144,7 @@ export function furnHeight(f) {
 
 export function setFurnitureDim(obj, field, n) {
   if (!obj || !Number.isFinite(n)) return false;
+  const spec = FURN[obj.type];
   if (field === "dia") {
     const d = clamp(n, 0.15, 1.8);
     obj.w = d;
@@ -37,11 +152,11 @@ export function setFurnitureDim(obj, field, n) {
     return true;
   }
   if (field === "w" || field === "d") {
-    obj[field] = clamp(n, 0.25, 6);
+    obj[field] = clamp(n, spec?.min ?? 0.25, spec?.max ?? 6);
     return true;
   }
   if (field === "h") {
-    obj.h = clamp(n, 0.15, WALL_HEIGHT);
+    obj.h = clamp(n, spec?.minH ?? 0.15, WALL_HEIGHT);
     return true;
   }
   if (field === "rot") {
@@ -157,7 +272,7 @@ export function hitsDoorway(f, walls, openings) {
 
 export function containsPoint(f, p, pad = 0.06) {
   if (f.hidden) return false;
-  if (f.type === "plant") return dist(p, [f.x, f.z]) <= Math.max(f.w, f.d) / 2 + pad + 0.02;
+  if (f.type === "plant" || FURN[f.type]?.round) return dist(p, [f.x, f.z]) <= Math.max(f.w, f.d) / 2 + pad + 0.02;
   const c = Math.cos(-f.rot);
   const s = Math.sin(-f.rot);
   const dx = p[0] - f.x;
@@ -411,22 +526,29 @@ export function drawFurniture2d(ctx, f, cam, toScreen, opts = {}) {
     return;
   }
 
+  const form = FURN[f.type]?.form;
   const fill =
     f.type === "tank"
       ? invalid
         ? "rgba(143,61,50,0.16)"
         : "rgba(196, 176, 138, 0.85)"
-      : f.type === "bed"
+      : f.type === "bed" || form === "bed" || form === "bunk"
         ? "rgba(232, 224, 212, 0.95)"
-        : f.type === "sofa"
+        : f.type === "sofa" || form === "sofa" || form === "sectional" || form === "seat"
           ? "rgba(92, 107, 98, 0.88)"
-          : f.type === "bench"
+          : f.type === "bench" || form === "bench"
             ? "rgba(184, 154, 110, 0.95)"
-            : f.type === "robe"
+            : f.type === "robe" || form === "robe" || form === "cabinet"
               ? "rgba(232, 224, 208, 0.95)"
-              : f.type === "wc"
+              : f.type === "wc" || form === "wc" || form === "sanitary" || form === "tub"
                 ? "rgba(247, 244, 236, 0.98)"
-                : "rgba(166, 138, 96, 0.9)";
+                : form === "rug" || form === "bay"
+                  ? "rgba(196, 176, 138, 0.35)"
+                  : form === "device" || form === "wall" || form === "camera" || form === "screen" || form === "vacuum"
+                    ? "rgba(90, 122, 138, 0.88)"
+                    : form === "appliance"
+                      ? "rgba(214, 210, 202, 0.95)"
+                      : "rgba(166, 138, 96, 0.9)";
   ctx.fillStyle = fill;
   ctx.strokeStyle = invalid ? "#8f3d32" : selected ? COLORS.accent : COLORS.ink;
   ctx.lineWidth = selected ? 2 : 1.2;
@@ -483,9 +605,74 @@ export function drawFurniture2d(ctx, f, cam, toScreen, opts = {}) {
       ctx.textBaseline = "middle";
       ctx.fillText("Blue-tongue", 0, sy * 0.28);
     }
+  } else {
+    drawForm2d(ctx, form, sx, sy);
   }
 
   ctx.restore();
+}
+
+function drawForm2d(ctx, form, sx, sy) {
+  ctx.strokeStyle = "rgba(28,25,23,0.35)";
+  ctx.lineWidth = 1.1;
+  if (form === "sectional") {
+    ctx.fillStyle = "rgba(28,25,23,0.12)";
+    ctx.fillRect(-sx / 2, -sy / 2, sx, sy * 0.28);
+    ctx.fillRect(-sx / 2, -sy / 2, sx * 0.32, sy);
+  } else if (form === "seat") {
+    ctx.fillRect(-sx / 2, -sy / 2, sx, sy * 0.28);
+    ctx.strokeRect(-sx / 2 + 3, -sy / 2 + 3, sx - 6, sy - 6);
+  } else if (form === "table") {
+    ctx.strokeRect(-sx / 2 + 5, -sy / 2 + 5, sx - 10, sy - 10);
+  } else if (form === "cabinet" || form === "robe") {
+    ctx.beginPath();
+    ctx.moveTo(0, -sy / 2);
+    ctx.lineTo(0, sy / 2);
+    ctx.stroke();
+  } else if (form === "bed" || form === "bunk") {
+    ctx.fillStyle = "rgba(255,255,255,0.7)";
+    ctx.fillRect(-sx / 2 + 4, -sy / 2 + 4, sx * 0.22, sy - 8);
+    if (form === "bunk") ctx.strokeRect(-sx / 2 + 3, -sy / 2 + 3, sx - 6, sy - 6);
+  } else if (form === "appliance") {
+    ctx.strokeRect(-sx / 2 + 4, -sy / 2 + 4, sx - 8, sy - 8);
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.min(sx, sy) * 0.16, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (form === "sanitary" || form === "tub") {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, sx * 0.32, sy * 0.28, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (form === "lamp" || form === "stool" || form === "coat") {
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.min(sx, sy) * 0.28, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (form === "rug") {
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(-sx / 2 + 4, -sy / 2 + 4, sx - 8, sy - 8);
+    ctx.setLineDash([]);
+  } else if (form === "fire") {
+    ctx.strokeRect(-sx / 2 + 4, -sy / 2 + 4, sx - 8, sy - 8);
+    ctx.beginPath();
+    ctx.moveTo(0, sy * 0.18);
+    ctx.lineTo(-sx * 0.12, -sy * 0.05);
+    ctx.lineTo(sx * 0.12, -sy * 0.05);
+    ctx.closePath();
+    ctx.stroke();
+  } else if (form === "device" || form === "wall" || form === "camera" || form === "screen") {
+    ctx.fillStyle = "rgba(243,239,230,0.55)";
+    ctx.fillRect(-sx * 0.28, -sy * 0.22, sx * 0.56, sy * 0.44);
+  } else if (form === "vacuum") {
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.min(sx, sy) * 0.32, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillRect(sx * 0.18, -sy * 0.08, sx * 0.18, sy * 0.16);
+  } else if (form === "bay") {
+    ctx.setLineDash([5, 4]);
+    ctx.strokeRect(-sx / 2 + 3, -sy / 2 + 3, sx - 6, sy - 6);
+    ctx.setLineDash([]);
+  } else if (form === "bbq" || form === "bike") {
+    ctx.strokeRect(-sx / 2 + 4, -sy / 2 + 4, sx - 8, sy * 0.4);
+  }
 }
 
 function drawLizard(ctx, scale) {
@@ -526,10 +713,10 @@ function hashId(id) {
 
 export function addFurniture3d(THREE, parent, f, selected) {
   const group = new THREE.Group();
-  group.position.set(f.x, 0, f.z);
+  const spec = FURN[f.type];
+  group.position.set(f.x, spec?.elev || 0, f.z);
   group.rotation.y = -(f.rot || 0);
   group.userData.furnId = f.id;
-  const spec = FURN[f.type];
   if (spec) {
     const height = furnHeight(f);
     group.scale.set((f.w || spec.w) / spec.w, (height > 0 ? height : spec.h) / spec.h, (f.d || spec.d) / spec.d);
@@ -543,6 +730,7 @@ export function addFurniture3d(THREE, parent, f, selected) {
   else if (f.type === "robe") addRobe3d(THREE, group);
   else if (f.type === "wc") addWc3d(THREE, group);
   else if (f.type === "tank") addTank3d(THREE, group, selected);
+  else if (spec) addForm3d(THREE, group, spec, selected);
   if (accent) {
     group.traverse((o) => {
       if (o.material && o.material.emissive) o.material.emissive = new THREE.Color(0x1a3d32);
@@ -610,23 +798,24 @@ function addSofa3d(THREE, group, selected) {
   }
 }
 
-function addBed3d(THREE, group, selected) {
+function addBed3d(THREE, group, selected, w = 2.0, d = 1.6) {
   const wood = new THREE.MeshLambertMaterial({ color: 0x6b4e37 });
   const linen = new THREE.MeshLambertMaterial({ color: selected ? 0xd5e0d6 : 0xe8e0d4 });
-  const base = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.22, 1.6), wood);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, d), wood);
   base.position.y = 0.16;
   base.castShadow = true;
   group.add(base);
-  const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.16, 1.52), linen);
+  const mattress = new THREE.Mesh(new THREE.BoxGeometry(w * 0.96, 0.16, d * 0.95), linen);
   mattress.position.y = 0.34;
   group.add(mattress);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 1.6), wood);
-  head.position.set(-0.96, 0.45, 0);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, d), wood);
+  head.position.set(-w / 2 + 0.04, 0.45, 0);
   group.add(head);
   const pillow = new THREE.MeshLambertMaterial({ color: 0xf4f0e8 });
-  for (const z of [-0.32, 0.32]) {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.1, 0.52), pillow);
-    p.position.set(-0.62, 0.46, z);
+  const pz = Math.min(0.32, d * 0.22);
+  for (const z of [-pz, pz]) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.1, Math.min(0.52, d * 0.32)), pillow);
+    p.position.set(-w / 2 + 0.38, 0.46, z);
     group.add(p);
   }
 }
@@ -766,4 +955,113 @@ function skinkMesh(THREE) {
   tongue.position.set(0.36, 0.055, 0);
   g.add(tongue);
   return g;
+}
+
+function addBox3d(THREE, group, w, h, d, color, x, y, z) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  group.add(mesh);
+  return mesh;
+}
+
+function addForm3d(THREE, group, spec, selected) {
+  const w = spec.w;
+  const d = spec.d;
+  const h = spec.h;
+  const form = spec.form;
+  const cloth = selected ? 0x4e6a5c : 0x5c6b62;
+  const wood = 0x8a6a44;
+  const linen = selected ? 0xd5e0d6 : 0xe8e0d4;
+  const steel = 0xc5c1b8;
+  const device = selected ? 0x3d5c6b : 0x4d6d7c;
+  if (form === "sectional") {
+    addBox3d(THREE, group, w, 0.38, d * 0.42, cloth, 0, 0.28, -d * 0.28);
+    addBox3d(THREE, group, w, 0.48, 0.18, cloth, 0, 0.5, -d / 2 + 0.1);
+    addBox3d(THREE, group, w * 0.34, 0.38, d, cloth, -w * 0.33, 0.28, 0);
+    addBox3d(THREE, group, 0.16, 0.48, d, cloth, -w / 2 + 0.08, 0.5, 0);
+  } else if (form === "seat") {
+    addBox3d(THREE, group, w * 0.86, h * 0.28, d * 0.8, cloth, 0, h * 0.28, 0.04);
+    addBox3d(THREE, group, w * 0.86, h * 0.42, d * 0.16, cloth, 0, h * 0.55, -d * 0.32);
+    addBox3d(THREE, group, w * 0.12, h * 0.22, d * 0.7, cloth, -w * 0.4, h * 0.38, 0);
+    addBox3d(THREE, group, w * 0.12, h * 0.22, d * 0.7, cloth, w * 0.4, h * 0.38, 0);
+  } else if (form === "table") {
+    addBox3d(THREE, group, w, 0.05, d, wood, 0, h - 0.03, 0);
+    for (const [x, z] of [
+      [-w * 0.4, -d * 0.35],
+      [w * 0.4, -d * 0.35],
+      [-w * 0.4, d * 0.35],
+      [w * 0.4, d * 0.35],
+    ]) {
+      addBox3d(THREE, group, 0.05, h - 0.05, 0.05, wood, x, (h - 0.05) / 2, z);
+    }
+  } else if (form === "cabinet" || form === "robe") {
+    addBox3d(THREE, group, w, h, d, 0xe4ddd0, 0, h / 2, 0);
+    addBox3d(THREE, group, 0.02, h * 0.92, 0.02, 0x2c2a28, 0, h / 2, d / 2);
+  } else if (form === "bed") {
+    addBed3d(THREE, group, selected, w, d);
+  } else if (form === "bunk") {
+    addBed3d(THREE, group, selected, w, d);
+    addBox3d(THREE, group, w, 0.12, d, linen, 0, h - 0.2, 0);
+    addBox3d(THREE, group, 0.06, h, 0.06, 0x6b4e37, -w / 2 + 0.04, h / 2, d / 2 - 0.04);
+    addBox3d(THREE, group, 0.06, h, 0.06, 0x6b4e37, w / 2 - 0.04, h / 2, d / 2 - 0.04);
+  } else if (form === "appliance") {
+    addBox3d(THREE, group, w, h, d, steel, 0, h / 2, 0);
+    addBox3d(THREE, group, w * 0.7, h * 0.08, 0.02, 0x2c2a28, 0, h * 0.72, d / 2);
+  } else if (form === "sanitary") {
+    addBox3d(THREE, group, w, h * 0.82, d, 0xf4f1ea, 0, h * 0.41, 0);
+    addBox3d(THREE, group, w * 0.55, 0.06, d * 0.5, 0xd7e2e6, 0, h * 0.84, 0);
+  } else if (form === "tub") {
+    addBox3d(THREE, group, w, h, d, 0xf4f1ea, 0, h / 2, 0);
+    addBox3d(THREE, group, w * 0.82, h * 0.35, d * 0.7, 0xd7e2e6, 0, h * 0.7, 0);
+  } else if (form === "lamp") {
+    addBox3d(THREE, group, 0.04, h * 0.78, 0.04, 0x3a2e24, 0, h * 0.39, 0);
+    const shade = new THREE.Mesh(
+      new THREE.CylinderGeometry(w * 0.38, w * 0.46, h * 0.22, 12),
+      new THREE.MeshLambertMaterial({ color: 0xe8d7b0 }),
+    );
+    shade.position.y = h * 0.88;
+    group.add(shade);
+  } else if (form === "stool" || form === "coat") {
+    const post = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.04, h * 0.9, 10),
+      new THREE.MeshLambertMaterial({ color: wood }),
+    );
+    post.position.y = h * 0.45;
+    group.add(post);
+    addBox3d(THREE, group, w * 0.7, 0.05, d * 0.7, wood, 0, form === "stool" ? h * 0.72 : h * 0.92, 0);
+  } else if (form === "rug" || form === "bay") {
+    addBox3d(THREE, group, w, Math.max(0.015, h), d, form === "bay" ? 0xb7c4b0 : 0xc4b08a, 0, h / 2, 0);
+  } else if (form === "fire") {
+    addBox3d(THREE, group, w, h, d, 0x6b5344, 0, h / 2, 0);
+    addBox3d(THREE, group, w * 0.55, h * 0.4, 0.04, 0x2c2a28, 0, h * 0.38, d / 2);
+  } else if (form === "screen") {
+    addBox3d(THREE, group, w, h, Math.max(0.03, d * 0.4), 0x2c2a28, 0, h / 2, 0);
+    addBox3d(THREE, group, w * 0.92, h * 0.86, 0.01, 0x8fb4c4, 0, h / 2, d * 0.2);
+  } else if (form === "device" || form === "wall" || form === "camera") {
+    addBox3d(THREE, group, w, h, d, device, 0, h / 2, 0);
+    if (form === "camera") addBox3d(THREE, group, w * 0.4, h * 0.4, d * 0.4, 0x1c1917, 0, h * 0.55, d * 0.3);
+  } else if (form === "vacuum") {
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(w * 0.46, w * 0.46, h, 16),
+      new THREE.MeshLambertMaterial({ color: device }),
+    );
+    body.position.y = h / 2;
+    group.add(body);
+    addBox3d(THREE, group, w * 0.4, h * 0.7, d * 0.28, 0x2c2a28, w * 0.55, h * 0.35, 0);
+  } else if (form === "bbq") {
+    addBox3d(THREE, group, w, h * 0.55, d, 0x3a3a38, 0, h * 0.55, 0);
+    addBox3d(THREE, group, w * 0.9, 0.04, d * 0.9, 0x2c2a28, 0, h * 0.84, 0);
+    addBox3d(THREE, group, 0.05, h * 0.4, 0.05, 0x2c2a28, -w * 0.35, h * 0.2, d * 0.3);
+    addBox3d(THREE, group, 0.05, h * 0.4, 0.05, 0x2c2a28, w * 0.35, h * 0.2, d * 0.3);
+  } else if (form === "bike") {
+    addBox3d(THREE, group, w, 0.04, d, steel, 0, 0.08, 0);
+    addBox3d(THREE, group, 0.04, h, 0.04, steel, -w * 0.3, h / 2, 0);
+    addBox3d(THREE, group, 0.04, h, 0.04, steel, w * 0.3, h / 2, 0);
+  } else if (form === "bench") {
+    addBox3d(THREE, group, w, 0.04, d, 0xc4a574, 0, h - 0.02, 0);
+    addBox3d(THREE, group, w * 0.96, h - 0.08, d * 0.86, 0xe8e0d4, 0, (h - 0.08) / 2, 0);
+  } else {
+    addBox3d(THREE, group, w, h, d, wood, 0, h / 2, 0);
+  }
 }

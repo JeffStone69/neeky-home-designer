@@ -18,7 +18,7 @@ Version 1.3. The app is an offline metric floor-plan studio. There is no account
 | `js/elements.js` | Decks, steps, stump grids. |
 | `js/plan2d.js`, `js/view3d.js` | Canvas views. 3D loads after first paint. |
 | `js/house3d.js` | Solids the 3D view draws. The glTF export uses this group. |
-| `js/furniture.js`, `js/generate.js` | Pieces and the local plan generator. |
+| `js/furniture.js`, `js/generate.js` | Categorised furniture and smart-device catalog, placement, 2D/3D pieces, and the local plan generator. |
 | `js/export-sheet.js` | SVG, PDF, and DXF sheets. |
 | `js/export-gltf.js` | glTF binary (`.glb`) of the current 3D house. |
 | `js/basement.js` | Under-yard basement: footprint, ramp, bays, stairs, quantities. |
@@ -59,7 +59,7 @@ Plumbing is an optional key on schema 7, the same way `site` is. A missing `plum
 
 `power` stays on schema 7. Optional sizing fields default when they are missing, so an older file keeps annual sizing: `sunBasis` is `annual` (use `peakSunHours`, default 4.8) or `low` (use `lowSunHours`, default 3.0 for June at Belli Park). `hourlyKw` is 24 kilowatt values for hours 0–23. An appliance may include `start` (an hour from 0 to 23). `preset` is `belli` for the expired Belli Park quote reference, or empty. A newer `version` is still rejected.
 
-Walls are centreline segments `{a:[x,z], b:[x,z]}`. Openings point at a wall by `wallIndex` and a centre parameter `t`. Rooms are labels (`name`, `labelAt`), not geometry. Furniture types are `plant`, `sofa`, `bed`, `table`, `bench`, `robe`, `wc`, `tank`. Each piece stores `w`, `d`, and `h` in metres. A missing `h` uses the type default. It stays on schema 7.
+Walls are centreline segments `{a:[x,z], b:[x,z]}`. Openings point at a wall by `wallIndex` and a centre parameter `t`. Rooms are labels (`name`, `labelAt`), not geometry. Furniture types keep the original ids `plant`, `sofa`, `bed`, `table`, `bench`, `robe`, `wc`, and `tank`, and add further pieces and smart devices in `js/furniture.js`. Each piece stores `w`, `d`, and `h` in metres. A missing `h` uses the type default. Category, drawing form, and wall-mount height are catalog data, not saved keys. It stays on schema 7.
 
 v1.3 layers, all optional:
 

@@ -82,7 +82,7 @@ The plan SVG and PDF include the estimate. It is a planning figure only. A licen
 
 ## Furniture
 
-Every room starts with a plant. Hide one from the status strip, or move it. **Furnish** places a sofa, bed, table, kitchen bench, robe, WC, extra plant, or a **Blue-tongue** tank.
+Every room starts with a plant. Hide one from the status strip, or move it. **Furnish** opens a catalog grouped by room: living, kitchen, bedroom, bathroom, laundry, office, entry, outdoor, garage, and smart-home devices. Search or pick a category, then drag a piece onto the plan. The original sofa, bed, table, bench, robe, WC, plant, and **Blue-tongue** tank keep the same type names, so an older plan still opens.
 
 **Deck** drags an outdoor platform (the object menu can turn it into a veranda). **Steps** and **Stumps** are site layers, not walls. **File → Stump grid under house** drops posts on a 1.5 m grid along the wall centrelines. A sample is `plans/belli-park-6x9-plan.json` (6 m × 9 m at Belli Park, with a 2 m north deck). `plans/services-demo.json` is the cabling and plumbing demonstration.
 
