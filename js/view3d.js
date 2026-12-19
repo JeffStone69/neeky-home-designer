@@ -5,6 +5,7 @@ import { COLORS, MAJOR, MINOR, WALL_HEIGHT } from "./constants.js";
 import { elementPoints } from "./elements.js";
 import { pointInPoly, sceneBounds } from "./geom.js";
 import { buildHouse, stumpDrop } from "./house3d.js";
+import { applyLayers, layerProbe, normalizeLayers, tagHouseLayers } from "./layers3d.js";
 import { groundMat } from "./look3d.js";
 import { roofModel } from "./roof.js";
 import { groundHeight, hasRelief, hasSections, slopeGridY } from "./site.js";
@@ -94,6 +95,7 @@ export function createView3D(canvas) {
   scene.add(sun.target);
 
   const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), groundMat);
+  ground.name = "ground";
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.02;
   ground.receiveShadow = true;
@@ -412,6 +414,31 @@ export function createView3D(canvas) {
     ground.scale.setScalar(Math.max(1, (span + reach + 10) / 40));
   }
 
+  function tagGround() {
+    ground.userData.layer = "ground";
+    if (slopeGround) slopeGround.userData.layer = "ground";
+    if (cutGround) {
+      cutGround.userData.layer = "ground";
+      cutGround.traverse((obj) => {
+        if (obj.isMesh) obj.userData.layer = "ground";
+      });
+    }
+  }
+
+  function writeLayerProbe(plan) {
+    const modes = normalizeLayers(plan?.layers3d);
+    canvas.dataset.layerModes = JSON.stringify(modes);
+    canvas.dataset.layerProbe = JSON.stringify(layerProbe(scene, modes));
+  }
+
+  function applyPlanLayers(plan) {
+    tagGround();
+    tagHouseLayers(house, plan);
+    applyLayers(scene, plan?.layers3d);
+    writeLayerProbe(plan);
+    dirty = true;
+  }
+
   function rebuild(plan) {
     clearHouse();
     syncGround(plan);
@@ -419,7 +446,7 @@ export function createView3D(canvas) {
     const built = buildHouse(plan, selectedRoomId);
     while (built.children.length) house.add(built.children[0]);
     placeSun(plan);
-    dirty = true;
+    applyPlanLayers(plan);
   }
 
   function fit(plan) {
@@ -626,6 +653,7 @@ export function createView3D(canvas) {
 
   return {
     rebuild,
+    applyLayers: applyPlanLayers,
     fit,
     resize,
     topView,

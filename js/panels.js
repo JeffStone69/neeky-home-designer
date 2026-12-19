@@ -31,6 +31,7 @@ import {
   sunPosition,
   SUN_LIMIT,
 } from "./sun.js";
+import { LAYER_IDS, LAYER_INFO, LAYER_PRESETS, PRESET_INFO } from "./layers3d.js";
 import { availablePlanes } from "./planes.js";
 import {
   LENS_INFO,
@@ -86,6 +87,7 @@ export const ICONS = {
   lensWater: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3.8 C12 3.8 6.8 10 6.8 13.6 a5.2 5.2 0 0 0 10.4 0 C17.2 10 12 3.8 12 3.8z"/></svg>`,
   lensAir: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 9.5 h11 a2.4 2.4 0 1 0-2.2-3.3"/><path d="M4 14.5 h13.2 a2.2 2.2 0 1 1-2 3.1"/><path d="M4 12 h8"/></svg>`,
   mep: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7 h16 M4 12 h16 M4 17 h10"/><circle cx="18" cy="17" r="2.1"/></svg>`,
+  layerInterior: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 19 V6 h14 v13"/><path d="M12 6 v13"/></svg>`,
 };
 
 const LENS_ICON = {
@@ -101,6 +103,14 @@ const PLANE_ICON = {
   subfloor: "basement",
   main: "planeMain",
   roof: "roof",
+};
+
+const LAYER_ICON = {
+  ground: "ground",
+  exterior: "wall",
+  interior: "layerInterior",
+  roof: "roof",
+  services: "mep",
 };
 
 export function planRailHtml() {
@@ -120,6 +130,25 @@ export function planRailHtml() {
         <div class="plan-rail-body" id="plan-rail-body" role="toolbar" aria-label="Plan planes">${buttons}</div>
       </div>
       <div class="plan-lenses" id="plan-lenses" role="toolbar" aria-label="Utility lenses">${lensButtons}<button type="button" class="plan-rail-btn" id="mep-btn" title="MEP" aria-label="MEP">${ICONS.mep}<span>MEP</span></button></div>`;
+}
+
+export function layerRailHtml() {
+  const presets = LAYER_PRESETS.map((id) => {
+    const info = PRESET_INFO[id];
+    return `<button type="button" class="layer-rail-btn layer-preset" data-layer-preset="${id}" title="${info.hint}" aria-label="${info.hint}" aria-pressed="${id === "solid" ? "true" : "false"}"><span>${info.label}</span></button>`;
+  }).join("");
+  const layers = LAYER_IDS.map((id) => {
+    const info = LAYER_INFO[id];
+    const icon = ICONS[LAYER_ICON[id]] || ICONS.wall;
+    return `<button type="button" class="layer-rail-btn" data-layer="${id}" data-mode="solid" title="${info.hint}: solid" aria-label="${info.hint}" aria-pressed="true">${icon}<span>${info.label}</span><em>Solid</em></button>`;
+  }).join("");
+  return `<div class="layer-rail" id="layer-rail" data-open="true">
+        <button type="button" class="layer-rail-toggle" id="layer-rail-toggle" title="Hide layer tools" aria-label="Hide layer tools" aria-expanded="true" aria-controls="layer-rail-body">${ICONS.railClose}</button>
+        <div class="layer-rail-body" id="layer-rail-body" role="toolbar" aria-label="3D layers">
+          <div class="layer-presets" role="group" aria-label="Layer presets">${presets}</div>
+          ${layers}
+        </div>
+      </div>`;
 }
 
 function toolBtn(id, label, icon) {
@@ -191,7 +220,7 @@ export function shellHtml() {
         <canvas id="plan-canvas"></canvas>
         ${planRailHtml()}
       </div>
-      <div class="pane view-pane"><canvas id="view-canvas"></canvas></div>
+      <div class="pane view-pane"><canvas id="view-canvas"></canvas>${layerRailHtml()}</div>
     </div>
     <footer class="status" id="status"></footer>
     <div id="toast" class="toast" hidden></div>

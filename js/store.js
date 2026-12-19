@@ -49,6 +49,8 @@ export function createState() {
     showPlumbing: true,
     planPlane: "all",
     planRailOpen: true,
+    layers3d: { ground: "solid", exterior: "solid", interior: "solid", roof: "solid", services: "solid" },
+    layerRailOpen: true,
     utilityLens: "all",
     showFlowLabels: true,
     mepStamp: "kitchen",

@@ -320,7 +320,8 @@
   border-right: 1px solid var(--border);
 }
 
-.plan-rail {
+.plan-rail,
+.layer-rail {
   position: absolute;
   left: 10px;
   top: 10px;
@@ -338,7 +339,9 @@
 }
 
 .plan-rail-toggle,
-.plan-rail-btn {
+.plan-rail-btn,
+.layer-rail-toggle,
+.layer-rail-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -355,29 +358,78 @@
 }
 
 .plan-rail-toggle svg,
-.plan-rail-btn svg {
+.plan-rail-btn svg,
+.layer-rail-toggle svg,
+.layer-rail-btn svg {
   width: 18px;
   height: 18px;
   flex-shrink: 0;
 }
 
 .plan-rail-toggle:hover,
-.plan-rail-btn:hover {
+.plan-rail-btn:hover,
+.layer-rail-toggle:hover,
+.layer-rail-btn:hover {
   background: var(--linen);
 }
 
-.plan-rail-btn.active {
+.plan-rail-btn.active,
+.layer-rail-btn.active {
   background: var(--accent);
   color: var(--accent-fg);
 }
 
-.plan-rail-body {
+.plan-rail-body,
+.layer-rail-body {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.plan-rail[data-open="false"] .plan-rail-body {
+.plan-rail[data-open="false"] .plan-rail-body,
+.layer-rail[data-open="false"] .layer-rail-body {
+  display: none;
+}
+
+.layer-presets {
+  display: flex;
+  gap: 2px;
+}
+
+.layer-preset {
+  min-width: 0;
+  flex: 1;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.layer-rail-btn em {
+  display: none;
+  margin-left: auto;
+  font: 500 11px var(--mono);
+  font-style: normal;
+  color: var(--muted);
+}
+
+.layer-rail-btn.active em {
+  color: inherit;
+}
+
+.layer-rail-btn[data-mode="ghost"] {
+  background: var(--linen);
+  color: var(--ink);
+}
+
+.layer-rail-btn[data-mode="ghost"] em {
+  color: var(--muted);
+}
+
+.layer-rail-btn[data-mode="hidden"] {
+  background: var(--linen);
+  color: var(--muted);
+}
+
+.app[data-view="plan"] .layer-rail {
   display: none;
 }
 
@@ -426,19 +478,29 @@
 .mep-room { display: grid; gap: 6px; grid-column: 1 / -1; }
 
 .plan-rail[data-open="false"] .plan-rail-btn span,
-.plan-rail-btn span {
+.plan-rail-btn span,
+.layer-rail-btn span,
+.layer-rail-btn em {
   display: none;
 }
 
+.layer-preset span {
+  display: inline;
+}
+
 @media (min-width: 720px) {
-  .plan-rail-toggle {
+  .plan-rail-toggle,
+  .layer-rail-toggle {
     width: 100%;
   }
-  .plan-rail[data-open="true"] .plan-rail-btn {
+  .plan-rail[data-open="true"] .plan-rail-btn,
+  .layer-rail[data-open="true"] .layer-rail-btn {
     justify-content: flex-start;
     min-width: 108px;
   }
-  .plan-rail[data-open="true"] .plan-rail-btn span {
+  .plan-rail[data-open="true"] .plan-rail-btn span,
+  .layer-rail[data-open="true"] .layer-rail-btn span,
+  .layer-rail[data-open="true"] .layer-rail-btn em {
     display: inline;
   }
   .plan-lenses .plan-rail-btn span {
@@ -1070,7 +1132,9 @@
     height: 44px;
   }
   .plan-rail-toggle,
-  .plan-rail-btn {
+  .plan-rail-btn,
+  .layer-rail-toggle,
+  .layer-rail-btn {
     min-width: 44px;
     height: 44px;
   }
@@ -39302,7 +39366,18 @@ function paintMat(colour, reveal) {
     });
   });
 }
-var LOOK, maps, mats, wallMat, wallReveal, wallSel, floorMat, floorSel, frameMat, doorMat, roofMat, roofGlass, glassMat, timber, studMat, rafterMat, stumpMat, bearerMat, stepMat, basementFloorMat, retainMat, rampMat, bayMat, plasterMat, postMat, insulationMat, wrapMat, sarkingMat, wetMat, COVER_MAT, groundBump, groundMat, pipeWrapMat, hwsMat, arrayMat, arraySelMat, equipMats;
+function ghostMat(source, opacity) {
+  const src = source?.uuid || "none";
+  return cached(`ghost:${src}:${opacity}`, () => {
+    const mat = source.clone();
+    mat.transparent = true;
+    mat.opacity = opacity;
+    mat.depthWrite = false;
+    mat.side = DoubleSide;
+    return mat;
+  });
+}
+var LOOK, maps, mats, wallMat, wallReveal, wallSel, floorMat, floorSel, frameMat, doorMat, roofMat, roofGlass, glassMat, glassGhost, timber, studMat, rafterMat, stumpMat, bearerMat, stepMat, basementFloorMat, retainMat, rampMat, bayMat, plasterMat, postMat, insulationMat, wrapMat, sarkingMat, wetMat, COVER_MAT, groundBump, groundMat, pipeWrapMat, hwsMat, arrayMat, arraySelMat, equipMats;
 var init_look3d = __esm({
   "js/look3d.js"() {
     init_three_module();
@@ -39420,6 +39495,15 @@ var init_look3d = __esm({
       transparent: true,
       opacity: LOOK.glass.opacity,
       depthWrite: false
+    });
+    glassGhost = pbr("glassGhost", {
+      color: LOOK.glass.color,
+      roughness: LOOK.glass.roughness,
+      metalness: LOOK.glass.metalness,
+      transparent: true,
+      opacity: 0.1,
+      depthWrite: false,
+      side: DoubleSide
     });
     timber = pbr(
       "timber",
@@ -39622,6 +39706,7 @@ function buildHouse(plan, selectedRoomId = null) {
     const nz = Math.cos(ang);
     const tag = (m) => {
       m.userData.openingId = op.id;
+      m.userData.wallId = wall.id;
       return m;
     };
     if (op.type === "door" && op.width <= 1.2) {
@@ -39687,8 +39772,8 @@ function buildHouse(plan, selectedRoomId = null) {
     }
     return shape;
   }
-  function addPaintFace(wall, shape, ang, sign2, colour, reveal2) {
-    const mesh = new Mesh(new ShapeGeometry(shape), paintMat(colour, reveal2));
+  function addPaintFace(wall, shape, ang, sign2, colour, reveal) {
+    const mesh = new Mesh(new ShapeGeometry(shape), paintMat(colour, reveal));
     mesh.name = "wall";
     mesh.castShadow = false;
     mesh.receiveShadow = true;
@@ -39700,7 +39785,7 @@ function buildHouse(plan, selectedRoomId = null) {
     mesh.userData.wallId = wall.id;
     house.add(mesh);
   }
-  function wallMesh(wall, openings, selected, reveal2, walls) {
+  function wallMesh(wall, openings, selected, walls) {
     const dx = wall.b[0] - wall.a[0];
     const dz = wall.b[1] - wall.a[1];
     const len = Math.hypot(dx, dz);
@@ -39713,9 +39798,9 @@ function buildHouse(plan, selectedRoomId = null) {
       steps: 1
     });
     geo.translate(0, 0, -WALL_THICK / 2);
-    const mesh = new Mesh(geo, selected ? wallSel : reveal2 ? wallReveal : wallMat);
+    const mesh = new Mesh(geo, selected ? wallSel : wallMat);
     mesh.name = "wall";
-    mesh.castShadow = !reveal2;
+    mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.rotation.y = -ang;
     mesh.position.set(wall.a[0], 0, wall.a[1]);
@@ -39725,8 +39810,8 @@ function buildHouse(plan, selectedRoomId = null) {
       const signs = faceSigns(wall, walls);
       const inside = wallFacePaint(wall.inside);
       const outside = wallFacePaint(wall.outside);
-      if (inside) addPaintFace(wall, shape, ang, signs.inside, inside.colour, reveal2);
-      if (outside) addPaintFace(wall, shape, ang, signs.outside, outside.colour, reveal2);
+      if (inside) addPaintFace(wall, shape, ang, signs.inside, inside.colour, false);
+      if (outside) addPaintFace(wall, shape, ang, signs.outside, outside.colour, false);
     }
     for (const op of openings) decorateOpening(wall, op, ang, len);
   }
@@ -39795,6 +39880,7 @@ function buildHouse(plan, selectedRoomId = null) {
       mesh.receiveShadow = true;
       mesh.rotation.y = -ang;
       mesh.position.set(wall.a[0], 0, wall.a[1]);
+      mesh.userData.wallId = wall.id;
       mesh.raycast = () => {
       };
       house.add(mesh);
@@ -39845,6 +39931,7 @@ function buildHouse(plan, selectedRoomId = null) {
       const signs = faceSigns(wall, modelPlan.walls);
       const off = signs.outside * (WALL_THICK / 2 + 0.02);
       mesh.position.set((wall.a[0] + wall.b[0]) / 2 + nx * off, WALL_HEIGHT / 2, (wall.a[1] + wall.b[1]) / 2 + nz * off);
+      mesh.userData.wallId = wall.id;
       mesh.raycast = () => {
       };
       house.add(mesh);
@@ -39878,12 +39965,11 @@ function buildHouse(plan, selectedRoomId = null) {
       house.add(mesh);
     }
   }
-  function addRoof(modelPlan, glass) {
+  function addRoof(modelPlan) {
     const model = roofModel(modelPlan.walls, modelPlan.roof);
     if (!model) return;
     const yOf = (x, z) => model.height(x, z);
-    const surface = glass ? roofGlass : roofMat;
-    for (const quad of model.quads) addPoly(quad.map(([x, z]) => [x, yOf(x, z), z]), surface, "roof", !glass);
+    for (const quad of model.quads) addPoly(quad.map(([x, z]) => [x, yOf(x, z), z]), roofMat, "roof", true);
     if (!model.fillWalls) return;
     const { box } = model;
     const base = WALL_HEIGHT;
@@ -40425,11 +40511,10 @@ function buildHouse(plan, selectedRoomId = null) {
   }
   const stumps = plan.stumps || [];
   const drop = stumpDrop(plan);
-  const reveal = plan.showElectrical === true && ((plan.fittings || []).length > 0 || (plan.cables || []).length > 0) || plan.showPlumbing === true && ((plan.fixtures || []).length > 0 || (plan.pipes || []).length > 0) || ((plan.mep?.nodes || []).length > 0 || (plan.mep?.ducts || []).length > 0) || plan.showInsulation === true || plan.showBarriers === true;
   addBasement();
   if (stumps.length) addStumps(stumps);
   for (const deck of plan.decks || []) addDeck(deck, drop);
-  if (!plan.framing) addRoof(plan, reveal);
+  if (!plan.framing) addRoof(plan);
   for (const step of plan.steps || []) addSteps(step);
   if (plan.framing) {
     addFrame(plan);
@@ -40441,7 +40526,7 @@ function buildHouse(plan, selectedRoomId = null) {
   const selRoom = plan.selection?.kind === "room" ? plan.selection.id : selectedRoomId;
   for (const w of plan.walls) {
     const ops = plan.openings.filter((o) => o.wallId === w.id);
-    wallMesh(w, ops, w.id === selWall, reveal, plan.walls);
+    wallMesh(w, ops, w.id === selWall, plan.walls);
   }
   addInsulation(plan);
   addBarriers(plan);
@@ -40719,6 +40804,226 @@ var init_sun = __esm({
     DEG = 180 / Math.PI;
     MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+  }
+});
+
+// js/layers3d.js
+function defaultLayers() {
+  return { ground: "solid", exterior: "solid", interior: "solid", roof: "solid", services: "solid" };
+}
+function normalizeMode(value, layer) {
+  if (layer === "services") return value === "hidden" ? "hidden" : "solid";
+  return LAYER_MODES.includes(value) ? value : "solid";
+}
+function normalizeLayers(value) {
+  const next = defaultLayers();
+  if (!value || typeof value !== "object") return next;
+  for (const id of LAYER_IDS) next[id] = normalizeMode(value[id], id);
+  return next;
+}
+function cycleLayerMode(layer, mode) {
+  if (layer === "services") return normalizeMode(mode, layer) === "hidden" ? "solid" : "hidden";
+  const i = LAYER_MODES.indexOf(normalizeMode(mode, layer));
+  return LAYER_MODES[(i + 1) % LAYER_MODES.length];
+}
+function presetLayers(name) {
+  if (name === "cutaway") {
+    return { ground: "solid", exterior: "ghost", interior: "solid", roof: "hidden", services: "solid" };
+  }
+  if (name === "xray") {
+    return { ground: "ghost", exterior: "ghost", interior: "ghost", roof: "ghost", services: "solid" };
+  }
+  return defaultLayers();
+}
+function matchingPreset(modes) {
+  const current = normalizeLayers(modes);
+  for (const name of LAYER_PRESETS) {
+    const preset = presetLayers(name);
+    if (LAYER_IDS.every((id) => current[id] === preset[id])) return name;
+  }
+  return null;
+}
+function exteriorWallIds(plan) {
+  return new Set(wrapRuns(plan || {}).map((wall) => wall.id));
+}
+function nearestWallLayer(x, z, plan, exteriorIds) {
+  let best = null;
+  let bestD = Infinity;
+  for (const wall of plan?.walls || []) {
+    const mx = (wall.a[0] + wall.b[0]) / 2;
+    const mz = (wall.a[1] + wall.b[1]) / 2;
+    const d = Math.hypot(x - mx, z - mz);
+    if (d < bestD) {
+      bestD = d;
+      best = wall;
+    }
+  }
+  if (!best) return "exterior";
+  return exteriorIds.has(best.id) ? "exterior" : "interior";
+}
+function tagHouseLayers(root, plan) {
+  const exteriorIds = exteriorWallIds(plan);
+  root.traverse((obj) => {
+    if (!obj.isMesh && !obj.isLine && !obj.isLineSegments) return;
+    if (obj.userData.layer) return;
+    if (obj.userData.wallId) {
+      obj.userData.layer = exteriorIds.has(obj.userData.wallId) ? "exterior" : "interior";
+      return;
+    }
+    if (obj.name === "stud" || obj.name === "plate" || obj.name === "noggin") {
+      obj.userData.layer = nearestWallLayer(obj.position.x, obj.position.z, plan, exteriorIds);
+      return;
+    }
+    if (obj.name === "insulation") {
+      obj.userData.layer = obj.position.y > 2.6 ? "roof" : nearestWallLayer(obj.position.x, obj.position.z, plan, exteriorIds);
+      return;
+    }
+    if (obj.name === "barrier") {
+      obj.userData.layer = obj.position.y > 2.4 ? "roof" : obj.position.y < 0.1 ? "interior" : "exterior";
+      return;
+    }
+    const named = NAME_LAYER[obj.name];
+    if (named) obj.userData.layer = named;
+  });
+}
+function remember(mesh) {
+  if (mesh.userData.layerBase) return mesh.userData.layerBase;
+  mesh.userData.layerBase = {
+    material: mesh.material,
+    castShadow: mesh.castShadow,
+    renderOrder: mesh.renderOrder
+  };
+  return mesh.userData.layerBase;
+}
+function ghostMaterial(mesh, layer) {
+  if (mesh.name === "window") return glassGhost;
+  return ghostMat(mesh.userData.layerBase.material, GHOST_OPACITY[layer] ?? GHOST_OPACITY.exterior);
+}
+function applyLayers(root, modes) {
+  const layers = normalizeLayers(modes);
+  if (!root) return layers;
+  root.traverse((obj) => {
+    if (!obj.isMesh && !obj.isLine && !obj.isLineSegments) return;
+    const layer = obj.userData.layer;
+    if (!layer || !LAYER_IDS.includes(layer)) return;
+    const mode = layers[layer];
+    const base = remember(obj);
+    if (mode === "hidden") {
+      obj.visible = false;
+      obj.castShadow = false;
+      return;
+    }
+    obj.visible = true;
+    if (mode === "solid" || layer === "services") {
+      obj.material = base.material;
+      obj.castShadow = base.castShadow;
+      obj.renderOrder = base.renderOrder;
+      return;
+    }
+    obj.material = ghostMaterial(obj, layer);
+    obj.castShadow = false;
+    obj.renderOrder = obj.isLine || obj.isLineSegments ? 2 : 1;
+  });
+  return layers;
+}
+function probeScore(layer, obj) {
+  if (PROBE_NAME[layer]?.has(obj.name)) return 2;
+  return obj.isMesh ? 1 : 0;
+}
+function layerProbe(root, modes) {
+  const layers = normalizeLayers(modes);
+  const probe = {};
+  const score = {};
+  if (!root) return probe;
+  root.traverse((obj) => {
+    if (!obj.isMesh && !obj.isLineSegments) return;
+    const layer = obj.userData.layer;
+    if (!layer) return;
+    const next = probeScore(layer, obj) + (obj.visible === false ? 0 : 4);
+    if (probe[layer] && next <= score[layer]) return;
+    const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+    score[layer] = next;
+    probe[layer] = {
+      mode: layers[layer],
+      visible: obj.visible !== false,
+      opacity: mat?.opacity ?? 1,
+      transparent: !!mat?.transparent,
+      depthWrite: mat?.depthWrite !== false,
+      castShadow: !!obj.castShadow,
+      renderOrder: obj.renderOrder || 0,
+      name: obj.name || ""
+    };
+  });
+  return probe;
+}
+var LAYER_IDS, LAYER_MODES, LAYER_PRESETS, LAYER_INFO, PRESET_INFO, GHOST_OPACITY, NAME_LAYER, PROBE_NAME;
+var init_layers3d = __esm({
+  "js/layers3d.js"() {
+    init_barriers();
+    init_look3d();
+    LAYER_IDS = ["ground", "exterior", "interior", "roof", "services"];
+    LAYER_MODES = ["solid", "ghost", "hidden"];
+    LAYER_PRESETS = ["solid", "cutaway", "xray"];
+    LAYER_INFO = {
+      ground: { label: "Ground", hint: "Ground" },
+      exterior: { label: "Exterior", hint: "Exterior walls" },
+      interior: { label: "Interior", hint: "Interior partitions" },
+      roof: { label: "Roof", hint: "Roof" },
+      services: { label: "Services", hint: "Services / MEP" }
+    };
+    PRESET_INFO = {
+      solid: { label: "Solid", hint: "Solid house" },
+      cutaway: { label: "Cut", hint: "Cutaway: ghost exterior, hide roof" },
+      xray: { label: "X-Ray", hint: "X-ray: ghost walls, roof, and ground" }
+    };
+    GHOST_OPACITY = {
+      exterior: 0.22,
+      interior: 0.38,
+      roof: 0.22,
+      ground: 0.22,
+      glass: 0.1
+    };
+    NAME_LAYER = {
+      roof: "roof",
+      rafter: "roof",
+      ground: "ground",
+      "ground-skirt": "ground",
+      "floor-grid": "ground",
+      stump: "ground",
+      bearer: "ground",
+      basement: "ground",
+      "basement-door": "ground",
+      "basement-ramp": "ground",
+      "basement-bay": "ground",
+      "basement-stair": "ground",
+      cable: "services",
+      pipe: "services",
+      "pipe-insul": "services",
+      fitting: "services",
+      fixture: "services",
+      duct: "services",
+      "duct-insul": "services",
+      msb: "services",
+      hws: "services",
+      poeswitch: "services",
+      ont: "services",
+      fcu: "services",
+      manifold: "services",
+      prv: "services",
+      diffuser: "services",
+      return: "services",
+      wifiap: "services",
+      camera: "services",
+      vent: "services",
+      condenser: "services"
+    };
+    PROBE_NAME = {
+      ground: /* @__PURE__ */ new Set(["ground", "stump", "basement"]),
+      exterior: /* @__PURE__ */ new Set(["wall"]),
+      interior: /* @__PURE__ */ new Set(["wall"]),
+      roof: /* @__PURE__ */ new Set(["roof"]),
+      services: /* @__PURE__ */ new Set(["cable", "pipe", "fitting", "fixture", "duct", "msb"])
+    };
   }
 });
 
@@ -41587,6 +41892,7 @@ function createView3D(canvas) {
   scene.add(sun);
   scene.add(sun.target);
   const ground = new Mesh(new CircleGeometry(40, 48), groundMat);
+  ground.name = "ground";
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.02;
   ground.receiveShadow = true;
@@ -41917,6 +42223,28 @@ function createView3D(canvas) {
     const reach = up > 0.08 ? Math.min(80, (WALL_HEIGHT + 2) / up) : 12;
     ground.scale.setScalar(Math.max(1, (span + reach + 10) / 40));
   }
+  function tagGround() {
+    ground.userData.layer = "ground";
+    if (slopeGround) slopeGround.userData.layer = "ground";
+    if (cutGround) {
+      cutGround.userData.layer = "ground";
+      cutGround.traverse((obj) => {
+        if (obj.isMesh) obj.userData.layer = "ground";
+      });
+    }
+  }
+  function writeLayerProbe(plan) {
+    const modes = normalizeLayers(plan?.layers3d);
+    canvas.dataset.layerModes = JSON.stringify(modes);
+    canvas.dataset.layerProbe = JSON.stringify(layerProbe(scene, modes));
+  }
+  function applyPlanLayers(plan) {
+    tagGround();
+    tagHouseLayers(house, plan);
+    applyLayers(scene, plan?.layers3d);
+    writeLayerProbe(plan);
+    dirty = true;
+  }
   function rebuild(plan) {
     clearHouse();
     syncGround(plan);
@@ -41924,7 +42252,7 @@ function createView3D(canvas) {
     const built = buildHouse(plan, selectedRoomId);
     while (built.children.length) house.add(built.children[0]);
     placeSun(plan);
-    dirty = true;
+    applyPlanLayers(plan);
   }
   function fit(plan) {
     const b = planBox(plan);
@@ -42119,6 +42447,7 @@ function createView3D(canvas) {
   tick();
   return {
     rebuild,
+    applyLayers: applyPlanLayers,
     fit,
     resize,
     topView,
@@ -42161,6 +42490,7 @@ var init_view3d = __esm({
     init_elements();
     init_geom();
     init_house3d();
+    init_layers3d();
     init_look3d();
     init_roof();
     init_site();
@@ -48881,6 +49211,9 @@ function createPlan2D(canvas, getState, actions) {
   };
 }
 
+// js/app.js
+init_layers3d();
+
 // js/panels.js
 init_basement();
 init_constants();
@@ -48897,6 +49230,7 @@ init_power();
 init_roof();
 init_site();
 init_sun();
+init_layers3d();
 init_mep();
 
 // plans/belli-park-6x9-plan.json
@@ -50076,7 +50410,8 @@ var ICONS = {
   lensData: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="2.1"/><path d="M12 5.2 v2.2 M12 16.6 v2.2 M5.2 12 h2.2 M16.6 12 h2.2"/><path d="M7.4 7.4 l1.6 1.6 M15 15 l1.6 1.6 M16.6 7.4 15 9 M9 15 l-1.6 1.6"/></svg>`,
   lensWater: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3.8 C12 3.8 6.8 10 6.8 13.6 a5.2 5.2 0 0 0 10.4 0 C17.2 10 12 3.8 12 3.8z"/></svg>`,
   lensAir: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 9.5 h11 a2.4 2.4 0 1 0-2.2-3.3"/><path d="M4 14.5 h13.2 a2.2 2.2 0 1 1-2 3.1"/><path d="M4 12 h8"/></svg>`,
-  mep: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7 h16 M4 12 h16 M4 17 h10"/><circle cx="18" cy="17" r="2.1"/></svg>`
+  mep: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7 h16 M4 12 h16 M4 17 h10"/><circle cx="18" cy="17" r="2.1"/></svg>`,
+  layerInterior: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 19 V6 h14 v13"/><path d="M12 6 v13"/></svg>`
 };
 var LENS_ICON = {
   all: "lensAll",
@@ -50090,6 +50425,13 @@ var PLANE_ICON = {
   subfloor: "basement",
   main: "planeMain",
   roof: "roof"
+};
+var LAYER_ICON = {
+  ground: "ground",
+  exterior: "wall",
+  interior: "layerInterior",
+  roof: "roof",
+  services: "mep"
 };
 function planRailHtml() {
   const buttons = availablePlanes().map((plane) => {
@@ -50106,6 +50448,24 @@ function planRailHtml() {
         <div class="plan-rail-body" id="plan-rail-body" role="toolbar" aria-label="Plan planes">${buttons}</div>
       </div>
       <div class="plan-lenses" id="plan-lenses" role="toolbar" aria-label="Utility lenses">${lensButtons}<button type="button" class="plan-rail-btn" id="mep-btn" title="MEP" aria-label="MEP">${ICONS.mep}<span>MEP</span></button></div>`;
+}
+function layerRailHtml() {
+  const presets = LAYER_PRESETS.map((id) => {
+    const info = PRESET_INFO[id];
+    return `<button type="button" class="layer-rail-btn layer-preset" data-layer-preset="${id}" title="${info.hint}" aria-label="${info.hint}" aria-pressed="${id === "solid" ? "true" : "false"}"><span>${info.label}</span></button>`;
+  }).join("");
+  const layers = LAYER_IDS.map((id) => {
+    const info = LAYER_INFO[id];
+    const icon = ICONS[LAYER_ICON[id]] || ICONS.wall;
+    return `<button type="button" class="layer-rail-btn" data-layer="${id}" data-mode="solid" title="${info.hint}: solid" aria-label="${info.hint}" aria-pressed="true">${icon}<span>${info.label}</span><em>Solid</em></button>`;
+  }).join("");
+  return `<div class="layer-rail" id="layer-rail" data-open="true">
+        <button type="button" class="layer-rail-toggle" id="layer-rail-toggle" title="Hide layer tools" aria-label="Hide layer tools" aria-expanded="true" aria-controls="layer-rail-body">${ICONS.railClose}</button>
+        <div class="layer-rail-body" id="layer-rail-body" role="toolbar" aria-label="3D layers">
+          <div class="layer-presets" role="group" aria-label="Layer presets">${presets}</div>
+          ${layers}
+        </div>
+      </div>`;
 }
 function toolBtn(id, label, icon) {
   return `<button type="button" class="tool" data-tool="${id}" title="${label}" aria-label="${label}">${icon}</button>`;
@@ -50175,7 +50535,7 @@ function shellHtml() {
         <canvas id="plan-canvas"></canvas>
         ${planRailHtml()}
       </div>
-      <div class="pane view-pane"><canvas id="view-canvas"></canvas></div>
+      <div class="pane view-pane"><canvas id="view-canvas"></canvas>${layerRailHtml()}</div>
     </div>
     <footer class="status" id="status"></footer>
     <div id="toast" class="toast" hidden></div>
@@ -51054,6 +51414,8 @@ function createState() {
     showPlumbing: true,
     planPlane: "all",
     planRailOpen: true,
+    layers3d: { ground: "solid", exterior: "solid", interior: "solid", roof: "solid", services: "solid" },
+    layerRailOpen: true,
     utilityLens: "all",
     showFlowLabels: true,
     mepStamp: "kitchen",
@@ -51332,6 +51694,7 @@ function mount(root) {
     state.focusField = null;
     state.note = "";
     state.planPlane = "all";
+    state.layers3d = presetLayers("solid");
     ensurePlants(state);
     state.tool = "select";
     if (opts.hold) persist.hold();
@@ -52063,10 +52426,44 @@ function mount(root) {
       btn.setAttribute("aria-pressed", on ? "true" : "false");
     });
     $("#mep-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#mep-form"));
+    const layers = normalizeLayers(state.layers3d);
+    const layerRail = $("#layer-rail");
+    if (layerRail) {
+      const open = state.layerRailOpen !== false;
+      layerRail.dataset.open = open ? "true" : "false";
+      const layerToggle = $("#layer-rail-toggle");
+      if (layerToggle) {
+        layerToggle.setAttribute("aria-expanded", open ? "true" : "false");
+        layerToggle.title = open ? "Hide layer tools" : "Show layer tools";
+        layerToggle.setAttribute("aria-label", layerToggle.title);
+        layerToggle.innerHTML = open ? ICONS.railClose : ICONS.railOpen;
+      }
+      const preset = matchingPreset(layers);
+      layerRail.querySelectorAll("[data-layer-preset]").forEach((btn) => {
+        const on = btn.dataset.layerPreset === preset;
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      layerRail.querySelectorAll("[data-layer]").forEach((btn) => {
+        const mode = layers[btn.dataset.layer] || "solid";
+        const label = mode === "ghost" ? "Ghost" : mode === "hidden" ? "Hidden" : "Solid";
+        btn.dataset.mode = mode;
+        btn.classList.toggle("active", mode !== "solid");
+        btn.setAttribute("aria-pressed", mode === "solid" ? "true" : "false");
+        btn.title = `${LAYER_INFO[btn.dataset.layer]?.hint || "Layer"}: ${label.toLowerCase()}`;
+        const mark = btn.querySelector("em");
+        if (mark) mark.textContent = label;
+      });
+    }
   }
   function setUtilityLens(lens) {
     state.utilityLens = normalizeLens(lens);
     render();
+  }
+  function applyLayerView() {
+    state.layers3d = normalizeLayers(state.layers3d);
+    if (state.view !== "plan") view3d?.applyLayers(state);
+    syncTools();
   }
   function setPlanPlane(plane) {
     state.planPlane = normalizePlane(plane);
@@ -53382,6 +53779,26 @@ function mount(root) {
     if (e.target.closest("#plan-rail-toggle")) {
       state.planRailOpen = state.planRailOpen === false;
       render();
+    }
+    if (e.target.closest("#layer-rail-toggle")) {
+      state.layerRailOpen = state.layerRailOpen === false;
+      syncTools();
+      return;
+    }
+    const presetBtn = e.target.closest("[data-layer-preset]");
+    if (presetBtn) {
+      state.layers3d = presetLayers(presetBtn.dataset.layerPreset);
+      applyLayerView();
+      return;
+    }
+    const layerBtn = e.target.closest("[data-layer]");
+    if (layerBtn) {
+      const id = layerBtn.dataset.layer;
+      const layers = normalizeLayers(state.layers3d);
+      layers[id] = cycleLayerMode(id, layers[id]);
+      state.layers3d = layers;
+      applyLayerView();
+      return;
     }
     const planeBtn = e.target.closest("[data-plane]");
     if (planeBtn) setPlanPlane(planeBtn.dataset.plane);

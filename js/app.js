@@ -40,6 +40,13 @@ import { houseGlb } from "./export-gltf.js";
 import { downloadBlob, downloadText, exportSheet, readPlanText } from "./io.js";
 import { createPlan2D } from "./plan2d.js";
 import { objectBy, pickHit, selectedObj } from "./pick.js";
+import {
+  LAYER_INFO,
+  cycleLayerMode,
+  matchingPreset,
+  normalizeLayers,
+  presetLayers,
+} from "./layers3d.js";
 import { PLANE_INFO, normalizePlane, selectionOnPlane, toolPlane } from "./planes.js";
 import {
   applianceRowHtml,
@@ -254,6 +261,7 @@ export function mount(root) {
     state.focusField = null;
     state.note = "";
     state.planPlane = "all";
+    state.layers3d = presetLayers("solid");
     ensurePlants(state);
     state.tool = "select";
     if (opts.hold) persist.hold();
@@ -996,11 +1004,46 @@ export function mount(root) {
       btn.setAttribute("aria-pressed", on ? "true" : "false");
     });
     $("#mep-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#mep-form"));
+    const layers = normalizeLayers(state.layers3d);
+    const layerRail = $("#layer-rail");
+    if (layerRail) {
+      const open = state.layerRailOpen !== false;
+      layerRail.dataset.open = open ? "true" : "false";
+      const layerToggle = $("#layer-rail-toggle");
+      if (layerToggle) {
+        layerToggle.setAttribute("aria-expanded", open ? "true" : "false");
+        layerToggle.title = open ? "Hide layer tools" : "Show layer tools";
+        layerToggle.setAttribute("aria-label", layerToggle.title);
+        layerToggle.innerHTML = open ? ICONS.railClose : ICONS.railOpen;
+      }
+      const preset = matchingPreset(layers);
+      layerRail.querySelectorAll("[data-layer-preset]").forEach((btn) => {
+        const on = btn.dataset.layerPreset === preset;
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      layerRail.querySelectorAll("[data-layer]").forEach((btn) => {
+        const mode = layers[btn.dataset.layer] || "solid";
+        const label = mode === "ghost" ? "Ghost" : mode === "hidden" ? "Hidden" : "Solid";
+        btn.dataset.mode = mode;
+        btn.classList.toggle("active", mode !== "solid");
+        btn.setAttribute("aria-pressed", mode === "solid" ? "true" : "false");
+        btn.title = `${LAYER_INFO[btn.dataset.layer]?.hint || "Layer"}: ${label.toLowerCase()}`;
+        const mark = btn.querySelector("em");
+        if (mark) mark.textContent = label;
+      });
+    }
   }
 
   function setUtilityLens(lens) {
     state.utilityLens = normalizeLens(lens);
     render();
+  }
+
+  function applyLayerView() {
+    state.layers3d = normalizeLayers(state.layers3d);
+    if (state.view !== "plan") view3d?.applyLayers(state);
+    syncTools();
   }
 
   function setPlanPlane(plane) {
@@ -2375,6 +2418,26 @@ export function mount(root) {
     if (e.target.closest("#plan-rail-toggle")) {
       state.planRailOpen = state.planRailOpen === false;
       render();
+    }
+    if (e.target.closest("#layer-rail-toggle")) {
+      state.layerRailOpen = state.layerRailOpen === false;
+      syncTools();
+      return;
+    }
+    const presetBtn = e.target.closest("[data-layer-preset]");
+    if (presetBtn) {
+      state.layers3d = presetLayers(presetBtn.dataset.layerPreset);
+      applyLayerView();
+      return;
+    }
+    const layerBtn = e.target.closest("[data-layer]");
+    if (layerBtn) {
+      const id = layerBtn.dataset.layer;
+      const layers = normalizeLayers(state.layers3d);
+      layers[id] = cycleLayerMode(id, layers[id]);
+      state.layers3d = layers;
+      applyLayerView();
+      return;
     }
     const planeBtn = e.target.closest("[data-plane]");
     if (planeBtn) setPlanPlane(planeBtn.dataset.plane);
