@@ -8,6 +8,7 @@ import { bearerRuns, framingMembers } from "./framing.js";
 import { fittingMountH } from "./au-standards.js";
 import { CABLE, FITTING_KINDS, cableType } from "./electrical.js";
 import { pointInPoly } from "./geom.js";
+import { INSULATION_THICK, fillCavityFaces, roofCavityQuads } from "./insulation.js";
 import { FIXTURE_KINDS, PIPE, pipeType } from "./plumbing.js";
 import { EQUIP } from "./power.js";
 import { roofModel } from "./roof.js";
@@ -74,6 +75,10 @@ const basementFloorMat = new THREE.MeshLambertMaterial({ color: 0xc2b8a6 });
 const retainMat = new THREE.MeshLambertMaterial({ color: 0xd7d1c6, side: THREE.DoubleSide });
 const rampMat = new THREE.MeshLambertMaterial({ color: 0x8d8474, side: THREE.DoubleSide });
 const bayMat = new THREE.MeshLambertMaterial({ color: 0x7f9a8c });
+const insulationMat = new THREE.MeshLambertMaterial({
+  color: 0xd4a07a,
+  side: THREE.DoubleSide,
+});
 
 export function stumpDrop(plan) {
   const stumps = plan.stumps || [];
@@ -231,6 +236,79 @@ export function buildHouse(plan, selectedRoomId = null) {
     mesh.receiveShadow = true;
     mesh.userData.roomId = room.id;
     house.add(mesh);
+  }
+
+  function addInsulation(modelPlan) {
+    if (modelPlan.showInsulation !== true) return;
+    for (const wall of modelPlan.walls || []) {
+      const dx = wall.b[0] - wall.a[0];
+      const dz = wall.b[1] - wall.a[1];
+      const len = Math.hypot(dx, dz);
+      if (len < 0.05) continue;
+      const ang = Math.atan2(dz, dx);
+      const openings = (modelPlan.openings || []).filter((o) => o.wallId === wall.id);
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 0);
+      shape.lineTo(len, 0);
+      shape.lineTo(len, WALL_HEIGHT);
+      shape.lineTo(0, WALL_HEIGHT);
+      shape.closePath();
+      for (const op of openings) {
+        const cx = op.t * len;
+        const x0 = cx - op.width / 2;
+        const x1 = cx + op.width / 2;
+        const y0 = op.sill || 0;
+        const y1 = y0 + op.height;
+        const hole = new THREE.Path();
+        hole.moveTo(x0, y0);
+        hole.lineTo(x0, y1);
+        hole.lineTo(x1, y1);
+        hole.lineTo(x1, y0);
+        hole.closePath();
+        shape.holes.push(hole);
+      }
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth: INSULATION_THICK,
+        bevelEnabled: false,
+        steps: 1,
+      });
+      geo.translate(0, 0, -INSULATION_THICK / 2);
+      const mesh = new THREE.Mesh(geo, insulationMat);
+      mesh.name = "insulation";
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.rotation.y = -ang;
+      mesh.position.set(wall.a[0], 0, wall.a[1]);
+      mesh.raycast = () => {};
+      house.add(mesh);
+    }
+    const fillModel = roofModel(modelPlan.walls, modelPlan.roof);
+    const fillBox = fillModel?.box;
+    for (const face of fillCavityFaces(modelPlan)) {
+      if (!fillBox) {
+        addPoly(face, insulationMat, "insulation");
+        continue;
+      }
+      const cx = (fillBox.minX + fillBox.maxX) / 2;
+      const cz = (fillBox.minZ + fillBox.maxZ) / 2;
+      addPoly(
+        face.map(([x, y, z]) => {
+          const dx = cx - x;
+          const dz = cz - z;
+          const len = Math.hypot(dx, dz) || 1;
+          return [x + (dx / len) * 0.02, y, z + (dz / len) * 0.02];
+        }),
+        insulationMat,
+        "insulation",
+      );
+    }
+    for (const quad of roofCavityQuads(modelPlan)) {
+      addPoly(
+        quad.map(([x, y, z]) => [x, y - 0.04, z]),
+        insulationMat,
+        "insulation",
+      );
+    }
   }
 
   function addRoof(modelPlan, glass) {
@@ -736,7 +814,8 @@ export function buildHouse(plan, selectedRoomId = null) {
   const drop = stumpDrop(plan);
   const reveal =
     (plan.showElectrical === true && ((plan.fittings || []).length > 0 || (plan.cables || []).length > 0)) ||
-    (plan.showPlumbing === true && ((plan.fixtures || []).length > 0 || (plan.pipes || []).length > 0));
+    (plan.showPlumbing === true && ((plan.fixtures || []).length > 0 || (plan.pipes || []).length > 0)) ||
+    plan.showInsulation === true;
   addBasement();
   if (stumps.length) addStumps(stumps);
   for (const deck of plan.decks || []) addDeck(deck, drop);
@@ -744,6 +823,7 @@ export function buildHouse(plan, selectedRoomId = null) {
   for (const step of plan.steps || []) addSteps(step);
   if (plan.framing) {
     addFrame(plan);
+    addInsulation(plan);
     return house;
   }
   const selWall = plan.selection?.kind === "wall" ? plan.selection.id : null;
@@ -752,6 +832,7 @@ export function buildHouse(plan, selectedRoomId = null) {
     const ops = plan.openings.filter((o) => o.wallId === w.id);
     wallMesh(w, ops, w.id === selWall, reveal);
   }
+  addInsulation(plan);
   for (const r of plan.rooms) floorMesh(r, r.id === selRoom);
   const selEq = plan.selection?.kind === "equipment" ? plan.selection.id : null;
   addEquipment(plan.equipment, drop, selEq);

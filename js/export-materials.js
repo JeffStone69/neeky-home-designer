@@ -9,11 +9,13 @@
 // A line with wastage true is an order: its quantity already includes the
 // summary wastage. Net, when present, is the count before that allowance.
 // Electrical counts, cable length, plumbing counts, pipe length, flashing,
-// gutters, and footing heights do not take wastage.
+// gutters, and footing heights do not take wastage. Insulation order area
+// includes wastage; the net area does not.
 
 import { APP, SCHEMA_VERSION } from "./constants.js";
 import { CABLE, CABLE_TYPES, ELECTRICAL_NOTE, FITTING, FITTING_KINDS, cableLength, cableLengths, fittingCounts } from "./electrical.js";
 import { FIXTURE, FIXTURE_KINDS, PIPE, PIPE_TYPES, PLUMBING_NOTE, pipeLength, pipeLengths, fixtureCounts } from "./plumbing.js";
+import { INSULATION_NOTE } from "./insulation.js";
 import { MATERIALS_LIMIT, MATERIALS_NOTE, takeoff } from "./materials.js";
 import { cloneSite } from "./site.js";
 import { fitWarnings } from "./warnings.js";
@@ -156,6 +158,19 @@ function pushElectrical(items, plan) {
   }
 }
 
+function pushInsulation(items, qty) {
+  if (!qty) return;
+  items.push(item("insulation", "wall", "Wall insulation", metres(qty.wallArea), "m2"));
+  items.push(item("insulation", "fill-wall", "Fill-wall insulation", metres(qty.fillArea), "m2"));
+  items.push(item("insulation", "roof", "Roof insulation", metres(qty.roofArea), "m2"));
+  items.push(
+    item("insulation", "insulation", `${qty.type} R${qty.rValue}`, metres(qty.orderArea), "m2", {
+      net: metres(qty.area),
+      wastage: true,
+    }),
+  );
+}
+
 function pushPlumbing(items, plan) {
   const counts = fixtureCounts(plan?.fixtures);
   for (const kind of FIXTURE_KINDS) {
@@ -220,6 +235,7 @@ export function materialsBill(plan) {
   pushBasement(items, result.basement);
   pushElectrical(items, plan);
   pushPlumbing(items, plan);
+  pushInsulation(items, result.insulation);
   const foundation = result.footings?.foundation || plan?.site?.foundation || null;
   return {
     app: APP,
@@ -232,6 +248,7 @@ export function materialsBill(plan) {
     limit: MATERIALS_LIMIT,
     electricalNote: ELECTRICAL_NOTE,
     plumbingNote: PLUMBING_NOTE,
+    insulationNote: INSULATION_NOTE,
     summary: {
       grossFloorAreaM2: metres(result.floorArea),
       wastage: places(result.wastage, 4),
@@ -299,6 +316,7 @@ export function billCsv(bill) {
   lines.push(textRow("note", "limit", bill.limit || "").map(csvEscape).join(","));
   lines.push(textRow("note", "electrical", bill.electricalNote || "").map(csvEscape).join(","));
   lines.push(textRow("note", "plumbing", bill.plumbingNote || "").map(csvEscape).join(","));
+  lines.push(textRow("note", "insulation", bill.insulationNote || "").map(csvEscape).join(","));
   for (const warning of bill.warnings || []) {
     lines.push(textRow("warning", warning.kind || "", warning.text || "").map(csvEscape).join(","));
   }

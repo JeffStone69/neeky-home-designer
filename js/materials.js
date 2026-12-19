@@ -32,6 +32,7 @@
 
 import { basementOrderLines, basementQuantities } from "./basement.js";
 import { STUD_SPACING, WALL_HEIGHT } from "./constants.js";
+import { insulationOrderLines, insulationTakeoff } from "./insulation.js";
 import { framingMembers } from "./framing.js";
 import { electricalOrderLines } from "./electrical.js";
 import { plumbingOrderLines } from "./plumbing.js";
@@ -373,6 +374,7 @@ export function takeoff(plan, opts = {}) {
     roof: roofed.section,
     electrical: electricalOrderLines(plan),
     plumbing: plumbingOrderLines(plan),
+    insulation: insulationTakeoff(plan, wastage),
     footings: footingSchedule(plan),
     basement: basementQuantities(plan),
   };
@@ -420,5 +422,6 @@ export function materialsSheetLines(plan) {
   lines.push(...wrapWords(MATERIALS_LIMIT, 40));
   lines.push(...electricalOrderLines(plan));
   lines.push(...plumbingOrderLines(plan));
+  lines.push(...insulationOrderLines(plan, r.wastage));
   return lines;
 }

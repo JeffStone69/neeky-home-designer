@@ -5,6 +5,7 @@ import { CABLE, cableType } from "./electrical.js";
 import { FIXTURE, PIPE, pipeType } from "./plumbing.js";
 import { deckCorners, elementPoints, normalizeDeck, stepCorners } from "./elements.js";
 import { framingMembers } from "./framing.js";
+import { insulationRuns } from "./insulation.js";
 import { EQUIP, equipmentCorners, normalizeEquip } from "./power.js";
 import { roofModel } from "./roof.js";
 import { planShadow, sunPosition } from "./sun.js";
@@ -782,6 +783,13 @@ export function createPlan2D(canvas, getState, actions) {
         ctx.strokeStyle = COLORS.accent;
         ctx.strokeRect(Math.min(a.x, b.x) - 6, Math.min(a.y, b.y) - 6, Math.abs(b.x - a.x) + 12, Math.abs(b.y - a.y) + 12);
       }
+    }
+
+    if (s.showInsulation) {
+      ctx.lineCap = "butt";
+      ctx.strokeStyle = "#d4a07a";
+      ctx.lineWidth = Math.max(2, 0.1 * cam.zoom);
+      for (const run of insulationRuns(s)) strokeSeg(run.a, run.b, cam);
     }
 
     if (s.framing) drawFraming(cam);

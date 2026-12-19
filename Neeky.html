@@ -2992,9 +2992,9 @@ function fitBasement(basement, walls) {
 }
 function baysThatFit(basement) {
   const b = normalizeBasement(basement);
-  const along2 = b.ramp === "east" || b.ramp === "west" ? b.d : b.w;
+  const along3 = b.ramp === "east" || b.ramp === "west" ? b.d : b.w;
   const deep = b.ramp === "east" || b.ramp === "west" ? b.w : b.d;
-  const span = along2 - BAY_INSET * 2;
+  const span = along3 - BAY_INSET * 2;
   const depth = deep - BAY_INSET * 2;
   if (depth < BAY_D - 1e-6 || span < BAY_W - 1e-6) return 0;
   return Math.min(BAYS_MAX, Math.floor((span + 1e-6) / BAY_W));
@@ -3125,12 +3125,12 @@ function rampModel(basement, plan) {
     length = denom > 0.02 ? drop / denom : drop / RAMP_SLOPE;
   }
   length = roundMm2(Math.min(40, Math.max(0.6, length)));
-  const along2 = side === "north" || side === "south" ? [1, 0] : [0, 1];
+  const along3 = side === "north" || side === "south" ? [1, 0] : [0, 1];
   const half = width / 2;
-  const x0 = door.x - along2[0] * half;
-  const z0 = door.z - along2[1] * half;
-  const x1 = door.x + along2[0] * half;
-  const z1 = door.z + along2[1] * half;
+  const x0 = door.x - along3[0] * half;
+  const z0 = door.z - along3[1] * half;
+  const x1 = door.x + along3[0] * half;
+  const z1 = door.z + along3[1] * half;
   const ox = outward[0] * length;
   const oz = outward[1] * length;
   const doorH = roundMm2(Math.min(GARAGE_DOOR_H, Math.max(1.2, b.height - 0.2)));
@@ -3756,9 +3756,9 @@ function boardFront(plan, board) {
 function pointInFront(board, front, x, z) {
   const vx = x - board.x;
   const vz = z - board.z;
-  const along2 = vx * front.nx + vz * front.nz;
+  const along3 = vx * front.nx + vz * front.nz;
   const across = vx * front.tx + vz * front.tz;
-  return along2 > 0.02 && along2 < front.depth && Math.abs(across) < 0.28;
+  return along3 > 0.02 && along3 < front.depth && Math.abs(across) < 0.28;
 }
 function segsIntersect(a, b, c, d) {
   const cross = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
@@ -5179,7 +5179,7 @@ function roofModel(walls, roof) {
   const slopeAxis = spec.shape === "gable" ? box.w >= box.h ? "z" : "x" : spec.high === "east" || spec.high === "west" ? "x" : "z";
   const span = slopeAxis === "z" ? box.h : box.w;
   const cross = slopeAxis === "z" ? box.w : box.h;
-  const along2 = roundMm3(cross + 2 * spec.gable);
+  const along3 = roundMm3(cross + 2 * spec.gable);
   const run = roundMm3(span + 2 * spec.eave);
   const pitchRad = spec.pitch * Math.PI / 180;
   const cos = Math.cos(pitchRad) || 1;
@@ -5187,7 +5187,7 @@ function roofModel(walls, roof) {
   const fillRaw = spec.fillWalls === false || !(tan > 0) ? 0 : spec.shape === "gable" ? 0.5 * span * span * tan : cross * span * tan + span * span * tan;
   const fillWallArea = roundMm3(fillRaw);
   const slope = roundMm3(run / cos);
-  const area2 = roundMm3(slope * along2);
+  const area2 = roundMm3(slope * along3);
   const eavePad = slopeAxis === "z" ? spec.eave : spec.gable;
   const vergePad = slopeAxis === "z" ? spec.gable : spec.eave;
   const minX = box.minX - vergePad;
@@ -5206,12 +5206,12 @@ function roofModel(walls, roof) {
   if (spec.shape === "gable") {
     const halfRun = roundMm3(span / 2 + spec.eave);
     const halfSlope = roundMm3(halfRun / cos);
-    const halfArea = roundMm3(halfSlope * along2);
+    const halfArea = roundMm3(halfSlope * along3);
     if (slopeAxis === "z") {
       const midZ = (box.minZ + box.maxZ) / 2;
       planes = [
-        { face: "south", slope: halfSlope, along: along2, area: halfArea },
-        { face: "north", slope: halfSlope, along: along2, area: halfArea }
+        { face: "south", slope: halfSlope, along: along3, area: halfArea },
+        { face: "north", slope: halfSlope, along: along3, area: halfArea }
       ];
       quads = [
         [
@@ -5234,8 +5234,8 @@ function roofModel(walls, roof) {
     } else {
       const midX = (box.minX + box.maxX) / 2;
       planes = [
-        { face: "west", slope: halfSlope, along: along2, area: halfArea },
-        { face: "east", slope: halfSlope, along: along2, area: halfArea }
+        { face: "west", slope: halfSlope, along: along3, area: halfArea },
+        { face: "east", slope: halfSlope, along: along3, area: halfArea }
       ];
       quads = [
         [
@@ -5257,16 +5257,16 @@ function roofModel(walls, roof) {
       ];
     }
   } else {
-    planes = [{ face: OPPOSITE[spec.high], slope, along: along2, area: area2 }];
+    planes = [{ face: OPPOSITE[spec.high], slope, along: along3, area: area2 }];
     quads = [outline];
   }
   const usedSlope = planes[0].slope;
-  const rafterCount = gridCount(along2, RAFTER_SPACING) * planes.length;
+  const rafterCount = gridCount(along3, RAFTER_SPACING) * planes.length;
   const battenCount = gridCount(usedSlope, BATTEN_SPACING) * planes.length;
-  const sheetCount2 = (along2 > 1e-6 ? Math.ceil(along2 / COVER_WIDTH - 1e-9) : 0) * planes.length;
+  const sheetCount2 = (along3 > 1e-6 ? Math.ceil(along3 / COVER_WIDTH - 1e-9) : 0) * planes.length;
   const gutters = planes.map((plane) => ({ face: plane.face, length: plane.along }));
   const gutterLength = gutters.reduce((sum, gutter) => sum + gutter.length, 0);
-  const catchment = roundMm3(along2 * run);
+  const catchment = roundMm3(along3 * run);
   const heightSpec = { shape: spec.shape, slopeAxis, high: spec.high, box, tan };
   return {
     shape: spec.shape,
@@ -5289,21 +5289,21 @@ function roofModel(walls, roof) {
     downpipes: gutters.reduce((sum, gutter) => sum + downpipesFor(gutter.length), 0),
     rafterLength: usedSlope,
     rafterCount,
-    battenLength: along2,
+    battenLength: along3,
     battenCount,
     sheetLength: usedSlope,
     sheetCount: sheetCount2,
-    ridgeLength: spec.shape === "gable" ? along2 : 0,
-    flashingLength: along2,
+    ridgeLength: spec.shape === "gable" ? along3 : 0,
+    flashingLength: along3,
     height(x, z) {
       return heightAt(heightSpec, x, z);
     }
   };
 }
-function pack(along2, slope, a, b) {
-  if (!(along2 > 0) || !(slope > 0) || !(a > 0) || !(b > 0)) return 0;
-  const n1 = Math.floor((along2 + 1e-9) / a) * Math.floor((slope + 1e-9) / b);
-  const n2 = Math.floor((along2 + 1e-9) / b) * Math.floor((slope + 1e-9) / a);
+function pack(along3, slope, a, b) {
+  if (!(along3 > 0) || !(slope > 0) || !(a > 0) || !(b > 0)) return 0;
+  const n1 = Math.floor((along3 + 1e-9) / a) * Math.floor((slope + 1e-9) / b);
+  const n2 = Math.floor((along3 + 1e-9) / b) * Math.floor((slope + 1e-9) / a);
   return Math.max(0, n1, n2);
 }
 function roofFitCount(walls, roof, panelArea) {
@@ -5367,8 +5367,274 @@ var init_roof = __esm({
   }
 });
 
-// js/framing.js
+// js/insulation.js
+function finite3(v, fallback) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+function clamp4(n, lo, hi) {
+  return Math.min(hi, Math.max(lo, n));
+}
 function roundMm4(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function defaultInsulation() {
+  return { type: DEFAULT_INSULATION_TYPE, rValue: DEFAULT_R_VALUE };
+}
+function normalizeInsulation(raw) {
+  const d = defaultInsulation();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return d;
+  const type = typeof raw.type === "string" ? raw.type.trim() : "";
+  return {
+    type: type ? type.slice(0, 32) : d.type,
+    rValue: clamp4(finite3(raw.rValue, d.rValue), 0, 10)
+  };
+}
+function cloneInsulation(raw) {
+  return normalizeInsulation(raw);
+}
+function openingHole(opening, length) {
+  const width = Math.min(Math.max(Number(opening.width) || 0, 0), length);
+  const height = Math.min(Math.max(Number(opening.height) || 0, 0), WALL_HEIGHT);
+  if (!(width > 0.01) || !(height > 0.01)) return 0;
+  return width * height;
+}
+function wallCavityArea(plan) {
+  const walls = plan?.walls || [];
+  const openings = plan?.openings || [];
+  let area2 = 0;
+  for (const wall of walls) {
+    const length = wallLen(wall);
+    if (!(length > 1e-6)) continue;
+    let hole = 0;
+    for (const opening of openings) {
+      if (!opening || opening.wallId !== wall.id) continue;
+      hole += openingHole(opening, length);
+    }
+    area2 += Math.max(0, length * WALL_HEIGHT - hole);
+  }
+  return roundMm4(area2);
+}
+function fillCavityArea(plan) {
+  const model = roofModel(plan?.walls, plan?.roof);
+  return model?.fillWallArea || 0;
+}
+function roofCavityArea(plan) {
+  const model = roofModel(plan?.walls, plan?.roof);
+  if (!model) return 0;
+  const pitchRad = model.pitch * Math.PI / 180;
+  const cos = Math.cos(pitchRad) || 1;
+  const span = model.slopeAxis === "z" ? model.box.h : model.box.w;
+  const cross = model.slopeAxis === "z" ? model.box.w : model.box.h;
+  if (!(span > 1e-6) || !(cross > 1e-6)) return 0;
+  return roundMm4(span / cos * cross);
+}
+function insulationTakeoff(plan, wastage = 0) {
+  const spec = normalizeInsulation(plan?.insulation);
+  const wallArea = wallCavityArea(plan);
+  const fillArea = fillCavityArea(plan);
+  const roofArea = roofCavityArea(plan);
+  const area2 = roundMm4(wallArea + fillArea + roofArea);
+  const waste = Number.isFinite(Number(wastage)) ? Math.min(1, Math.max(0, Number(wastage))) : 0;
+  return {
+    type: spec.type,
+    rValue: spec.rValue,
+    wallArea,
+    fillArea,
+    roofArea,
+    area: area2,
+    orderArea: roundMm4(area2 * (1 + waste))
+  };
+}
+function mergeSpans(spans) {
+  const ordered = [...spans].sort((p, q) => p.a - q.a);
+  const merged = [];
+  for (const span of ordered) {
+    const last = merged[merged.length - 1];
+    if (!last || span.a > last.b + 1e-6) merged.push({ ...span });
+    else last.b = Math.max(last.b, span.b);
+  }
+  return merged;
+}
+function openingSpans(wall, openings, length) {
+  const spans = [];
+  for (const opening of openings || []) {
+    if (!opening || opening.wallId !== wall.id) continue;
+    const width = Math.min(Math.max(Number(opening.width) || 0, 0), length);
+    if (!(width > 0.01)) continue;
+    const centre = length * (Number(opening.t) || 0);
+    spans.push({
+      a: Math.max(0, centre - width / 2),
+      b: Math.min(length, centre + width / 2)
+    });
+  }
+  return mergeSpans(spans);
+}
+function along(wall, dist2, length) {
+  const t = length > 0 ? dist2 / length : 0;
+  return [wall.a[0] + (wall.b[0] - wall.a[0]) * t, wall.a[1] + (wall.b[1] - wall.a[1]) * t];
+}
+function insulationRuns(plan) {
+  const runs = [];
+  for (const wall of plan?.walls || []) {
+    const length = wallLen(wall);
+    if (!(length > 1e-6)) continue;
+    const gaps = openingSpans(wall, plan?.openings, length);
+    let cursor = 0;
+    for (const gap of gaps) {
+      if (gap.a - cursor > 1e-4) {
+        runs.push({ wallId: wall.id, a: along(wall, cursor, length), b: along(wall, gap.a, length) });
+      }
+      cursor = gap.b;
+    }
+    if (length - cursor > 1e-4) {
+      runs.push({ wallId: wall.id, a: along(wall, cursor, length), b: along(wall, length, length) });
+    }
+  }
+  return runs;
+}
+function roofCavityQuads(plan) {
+  const model = roofModel(plan?.walls, plan?.roof);
+  if (!model) return [];
+  const { box } = model;
+  const yOf = (x, z) => model.height(x, z);
+  if (model.shape === "gable" && model.slopeAxis === "z") {
+    const midZ = (box.minZ + box.maxZ) / 2;
+    return [
+      [
+        [box.minX, yOf(box.minX, box.minZ), box.minZ],
+        [box.maxX, yOf(box.maxX, box.minZ), box.minZ],
+        [box.maxX, yOf(box.maxX, midZ), midZ],
+        [box.minX, yOf(box.minX, midZ), midZ]
+      ],
+      [
+        [box.minX, yOf(box.minX, midZ), midZ],
+        [box.maxX, yOf(box.maxX, midZ), midZ],
+        [box.maxX, yOf(box.maxX, box.maxZ), box.maxZ],
+        [box.minX, yOf(box.minX, box.maxZ), box.maxZ]
+      ]
+    ];
+  }
+  if (model.shape === "gable") {
+    const midX = (box.minX + box.maxX) / 2;
+    return [
+      [
+        [box.minX, yOf(box.minX, box.minZ), box.minZ],
+        [midX, yOf(midX, box.minZ), box.minZ],
+        [midX, yOf(midX, box.maxZ), box.maxZ],
+        [box.minX, yOf(box.minX, box.maxZ), box.maxZ]
+      ],
+      [
+        [midX, yOf(midX, box.minZ), box.minZ],
+        [box.maxX, yOf(box.maxX, box.minZ), box.minZ],
+        [box.maxX, yOf(box.maxX, box.maxZ), box.maxZ],
+        [midX, yOf(midX, box.maxZ), box.maxZ]
+      ]
+    ];
+  }
+  return [
+    [
+      [box.minX, yOf(box.minX, box.minZ), box.minZ],
+      [box.maxX, yOf(box.maxX, box.minZ), box.minZ],
+      [box.maxX, yOf(box.maxX, box.maxZ), box.maxZ],
+      [box.minX, yOf(box.minX, box.maxZ), box.maxZ]
+    ]
+  ];
+}
+function fillCavityFaces(plan) {
+  const model = roofModel(plan?.walls, plan?.roof);
+  if (!model?.fillWalls || !(model.pitch > 0)) return [];
+  const { box } = model;
+  const base = WALL_HEIGHT;
+  const yOf = (x, z) => model.height(x, z);
+  const faces = [];
+  if (model.shape === "skillion") {
+    if (model.high === "south" || model.high === "north") {
+      const zHigh = model.high === "south" ? box.minZ : box.maxZ;
+      const zLow = model.high === "south" ? box.maxZ : box.minZ;
+      faces.push([
+        [box.minX, base, zHigh],
+        [box.maxX, base, zHigh],
+        [box.maxX, yOf(box.maxX, zHigh), zHigh],
+        [box.minX, yOf(box.minX, zHigh), zHigh]
+      ]);
+      for (const x of [box.minX, box.maxX]) {
+        faces.push([
+          [x, base, zHigh],
+          [x, yOf(x, zHigh), zHigh],
+          [x, base, zLow]
+        ]);
+      }
+    } else {
+      const xHigh = model.high === "west" ? box.minX : box.maxX;
+      const xLow = model.high === "west" ? box.maxX : box.minX;
+      faces.push([
+        [xHigh, base, box.minZ],
+        [xHigh, base, box.maxZ],
+        [xHigh, yOf(xHigh, box.maxZ), box.maxZ],
+        [xHigh, yOf(xHigh, box.minZ), box.minZ]
+      ]);
+      for (const z of [box.minZ, box.maxZ]) {
+        faces.push([
+          [xHigh, base, z],
+          [xHigh, yOf(xHigh, z), z],
+          [xLow, base, z]
+        ]);
+      }
+    }
+  } else if (model.slopeAxis === "z") {
+    const midZ = (box.minZ + box.maxZ) / 2;
+    const ridge = yOf(box.minX, midZ);
+    for (const x of [box.minX, box.maxX]) {
+      faces.push([
+        [x, base, box.minZ],
+        [x, ridge, midZ],
+        [x, base, box.maxZ]
+      ]);
+    }
+  } else {
+    const midX = (box.minX + box.maxX) / 2;
+    const ridge = yOf(midX, box.minZ);
+    for (const z of [box.minZ, box.maxZ]) {
+      faces.push([
+        [box.minX, base, z],
+        [midX, ridge, z],
+        [box.maxX, base, z]
+      ]);
+    }
+  }
+  return faces;
+}
+function insulationOrderLines(plan, wastage) {
+  const qty = insulationTakeoff(plan, wastage);
+  if (!(qty.area > 0)) return [];
+  const r = formatNum(qty.rValue, qty.rValue % 1 ? 1 : 0);
+  return [
+    "Insulation",
+    `${qty.type} R${r}`,
+    `Walls ${formatNum(qty.wallArea)} m2`,
+    `Fill walls ${formatNum(qty.fillArea)} m2`,
+    `Roof ${formatNum(qty.roofArea)} m2`,
+    `Insulation ${formatNum(qty.area)} m2`,
+    ...wrapWords(INSULATION_NOTE, 40)
+  ];
+}
+var DEFAULT_INSULATION_TYPE, DEFAULT_R_VALUE, INSULATION_NOTE, INSULATION_THICK;
+var init_insulation = __esm({
+  "js/insulation.js"() {
+    init_constants();
+    init_geom();
+    init_power();
+    init_roof();
+    DEFAULT_INSULATION_TYPE = "Glass wool";
+    DEFAULT_R_VALUE = 2.5;
+    INSULATION_NOTE = "Planning estimate only. Insulation type, R-value, and area must be confirmed before purchase or install.";
+    INSULATION_THICK = 0.08;
+  }
+});
+
+// js/framing.js
+function roundMm5(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function stations(length, spacing) {
@@ -5377,7 +5643,7 @@ function stations(length, spacing) {
   const out = [];
   for (let i = 0; i < n; i++) {
     const d = i === n - 1 ? length : Math.min(length, i * spacing);
-    const v = roundMm4(d);
+    const v = roundMm5(d);
     if (!out.length || Math.abs(out[out.length - 1] - v) > 1e-4) out.push(v);
   }
   return out;
@@ -5403,24 +5669,24 @@ function platePieces(length, doors) {
   const pieces = [];
   let cursor = 0;
   for (const gap of merged) {
-    if (gap.a - cursor > 1e-4) pieces.push({ start: cursor, end: gap.a, length: roundMm4(gap.a - cursor) });
+    if (gap.a - cursor > 1e-4) pieces.push({ start: cursor, end: gap.a, length: roundMm5(gap.a - cursor) });
     cursor = gap.b;
   }
-  if (length - cursor > 1e-4) pieces.push({ start: cursor, end: length, length: roundMm4(length - cursor) });
+  if (length - cursor > 1e-4) pieces.push({ start: cursor, end: length, length: roundMm5(length - cursor) });
   return pieces;
 }
-function along(wall, dist2, length) {
+function along2(wall, dist2, length) {
   const t = length > 0 ? dist2 / length : 0;
   return [wall.a[0] + (wall.b[0] - wall.a[0]) * t, wall.a[1] + (wall.b[1] - wall.a[1]) * t];
 }
 function jackStation(edge, span, length, grid) {
   const hit = grid.some((d2) => Math.abs(d2 - edge) < 0.02);
-  if (!hit) return roundMm4(edge);
+  if (!hit) return roundMm5(edge);
   const centre = (span.a + span.b) / 2;
   const outside = edge <= centre ? -1 : 1;
   let d = edge + outside * JACK_NUDGE;
   if (d < 0.02 || d > length - 0.02) d = edge - outside * JACK_NUDGE;
-  return roundMm4(Math.min(length, Math.max(0, d)));
+  return roundMm5(Math.min(length, Math.max(0, d)));
 }
 function bearerRuns(stumps) {
   const rows = /* @__PURE__ */ new Map();
@@ -5531,7 +5797,7 @@ function pushTopPlate(plates, a, b, y0, y1, role) {
     role,
     a: [a[0], a[1]],
     b: [b[0], b[1]],
-    length: roundMm4(length),
+    length: roundMm5(length),
     rot: Math.atan2(dz, dx),
     y0,
     y1
@@ -5609,9 +5875,9 @@ function nogginsOnWall(wall, wallStuds, spans, length, rot) {
     if (!(gap > 0.02)) continue;
     noggins.push({
       wallId: wall.id,
-      a: along(wall, left + STUD_THICK / 2, length),
-      b: along(wall, right - STUD_THICK / 2, length),
-      length: roundMm4(gap),
+      a: along2(wall, left + STUD_THICK / 2, length),
+      b: along2(wall, right - STUD_THICK / 2, length),
+      length: roundMm5(gap),
       rot,
       y
     });
@@ -5619,7 +5885,7 @@ function nogginsOnWall(wall, wallStuds, spans, length, rot) {
   return noggins;
 }
 function studAt(wall, dist2, length, rot, nx, nz, jack) {
-  const p = along(wall, dist2, length);
+  const p = along2(wall, dist2, length);
   const half = WALL_THICK / 2;
   return {
     wallId: wall.id,
@@ -5671,8 +5937,8 @@ function framingMembers(plan) {
         plates.push({
           wallId: wall.id,
           role,
-          a: along(wall, piece2.start, length),
-          b: along(wall, piece2.end, length),
+          a: along2(wall, piece2.start, length),
+          b: along2(wall, piece2.end, length),
           length: piece2.length,
           rot
         });
@@ -6141,7 +6407,7 @@ function generateUUID() {
   const uuid = _lut[d0 & 255] + _lut[d0 >> 8 & 255] + _lut[d0 >> 16 & 255] + _lut[d0 >> 24 & 255] + "-" + _lut[d1 & 255] + _lut[d1 >> 8 & 255] + "-" + _lut[d1 >> 16 & 15 | 64] + _lut[d1 >> 24 & 255] + "-" + _lut[d2 & 63 | 128] + _lut[d2 >> 8 & 255] + "-" + _lut[d2 >> 16 & 255] + _lut[d2 >> 24 & 255] + _lut[d3 & 255] + _lut[d3 >> 8 & 255] + _lut[d3 >> 16 & 255] + _lut[d3 >> 24 & 255];
   return uuid.toLowerCase();
 }
-function clamp4(value, min, max) {
+function clamp5(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 function euclideanModulo(n, m) {
@@ -6462,7 +6728,7 @@ function _generateTables() {
 }
 function toHalfFloat(val) {
   if (Math.abs(val) > 65504) console.warn("THREE.DataUtils.toHalfFloat(): Value out of range.");
-  val = clamp4(val, -65504, 65504);
+  val = clamp5(val, -65504, 65504);
   _tables.floatView[0] = val;
   const f = _tables.uint32View[0];
   const e = f >> 23 & 511;
@@ -14425,7 +14691,7 @@ var init_three_module = __esm({
       DEG2RAD,
       RAD2DEG,
       generateUUID,
-      clamp: clamp4,
+      clamp: clamp5,
       euclideanModulo,
       mapLinear,
       inverseLerp,
@@ -14649,7 +14915,7 @@ var init_three_module = __esm({
         const denominator = Math.sqrt(this.lengthSq() * v.lengthSq());
         if (denominator === 0) return Math.PI / 2;
         const theta = this.dot(v) / denominator;
-        return Math.acos(clamp4(theta, -1, 1));
+        return Math.acos(clamp5(theta, -1, 1));
       }
       distanceTo(v) {
         return Math.sqrt(this.distanceToSquared(v));
@@ -16184,7 +16450,7 @@ var init_three_module = __esm({
         return this.normalize();
       }
       angleTo(q) {
-        return 2 * Math.acos(Math.abs(clamp4(this.dot(q), -1, 1)));
+        return 2 * Math.acos(Math.abs(clamp5(this.dot(q), -1, 1)));
       }
       rotateTowards(q, step) {
         const angle2 = this.angleTo(q);
@@ -16653,7 +16919,7 @@ var init_three_module = __esm({
         const denominator = Math.sqrt(this.lengthSq() * v.lengthSq());
         if (denominator === 0) return Math.PI / 2;
         const theta = this.dot(v) / denominator;
-        return Math.acos(clamp4(theta, -1, 1));
+        return Math.acos(clamp5(theta, -1, 1));
       }
       distanceTo(v) {
         return Math.sqrt(this.distanceToSquared(v));
@@ -18246,7 +18512,7 @@ var init_three_module = __esm({
         const m31 = te[2], m32 = te[6], m33 = te[10];
         switch (order) {
           case "XYZ":
-            this._y = Math.asin(clamp4(m13, -1, 1));
+            this._y = Math.asin(clamp5(m13, -1, 1));
             if (Math.abs(m13) < 0.9999999) {
               this._x = Math.atan2(-m23, m33);
               this._z = Math.atan2(-m12, m11);
@@ -18256,7 +18522,7 @@ var init_three_module = __esm({
             }
             break;
           case "YXZ":
-            this._x = Math.asin(-clamp4(m23, -1, 1));
+            this._x = Math.asin(-clamp5(m23, -1, 1));
             if (Math.abs(m23) < 0.9999999) {
               this._y = Math.atan2(m13, m33);
               this._z = Math.atan2(m21, m22);
@@ -18266,7 +18532,7 @@ var init_three_module = __esm({
             }
             break;
           case "ZXY":
-            this._x = Math.asin(clamp4(m32, -1, 1));
+            this._x = Math.asin(clamp5(m32, -1, 1));
             if (Math.abs(m32) < 0.9999999) {
               this._y = Math.atan2(-m31, m33);
               this._z = Math.atan2(-m12, m22);
@@ -18276,7 +18542,7 @@ var init_three_module = __esm({
             }
             break;
           case "ZYX":
-            this._y = Math.asin(-clamp4(m31, -1, 1));
+            this._y = Math.asin(-clamp5(m31, -1, 1));
             if (Math.abs(m31) < 0.9999999) {
               this._x = Math.atan2(m32, m33);
               this._z = Math.atan2(m21, m11);
@@ -18286,7 +18552,7 @@ var init_three_module = __esm({
             }
             break;
           case "YZX":
-            this._z = Math.asin(clamp4(m21, -1, 1));
+            this._z = Math.asin(clamp5(m21, -1, 1));
             if (Math.abs(m21) < 0.9999999) {
               this._x = Math.atan2(-m23, m22);
               this._y = Math.atan2(-m31, m11);
@@ -18296,7 +18562,7 @@ var init_three_module = __esm({
             }
             break;
           case "XZY":
-            this._z = Math.asin(-clamp4(m12, -1, 1));
+            this._z = Math.asin(-clamp5(m12, -1, 1));
             if (Math.abs(m12) < 0.9999999) {
               this._x = Math.atan2(m32, m22);
               this._y = Math.atan2(m13, m11);
@@ -19332,8 +19598,8 @@ var init_three_module = __esm({
       }
       setHSL(h, s, l, colorSpace = ColorManagement.workingColorSpace) {
         h = euclideanModulo(h, 1);
-        s = clamp4(s, 0, 1);
-        l = clamp4(l, 0, 1);
+        s = clamp5(s, 0, 1);
+        l = clamp5(l, 0, 1);
         if (s === 0) {
           this.r = this.g = this.b = l;
         } else {
@@ -19455,7 +19721,7 @@ var init_three_module = __esm({
       }
       getHex(colorSpace = SRGBColorSpace) {
         ColorManagement.fromWorkingColorSpace(_color.copy(this), colorSpace);
-        return Math.round(clamp4(_color.r * 255, 0, 255)) * 65536 + Math.round(clamp4(_color.g * 255, 0, 255)) * 256 + Math.round(clamp4(_color.b * 255, 0, 255));
+        return Math.round(clamp5(_color.r * 255, 0, 255)) * 65536 + Math.round(clamp5(_color.g * 255, 0, 255)) * 256 + Math.round(clamp5(_color.b * 255, 0, 255));
       }
       getHexString(colorSpace = SRGBColorSpace) {
         return ("000000" + this.getHex(colorSpace).toString(16)).slice(-6);
@@ -27849,13 +28115,13 @@ void main() {
           vec.crossVectors(tangents[i - 1], tangents[i]);
           if (vec.length() > Number.EPSILON) {
             vec.normalize();
-            const theta = Math.acos(clamp4(tangents[i - 1].dot(tangents[i]), -1, 1));
+            const theta = Math.acos(clamp5(tangents[i - 1].dot(tangents[i]), -1, 1));
             normals[i].applyMatrix4(mat.makeRotationAxis(vec, theta));
           }
           binormals[i].crossVectors(tangents[i], normals[i]);
         }
         if (closed === true) {
-          let theta = Math.acos(clamp4(normals[0].dot(normals[segments]), -1, 1));
+          let theta = Math.acos(clamp5(normals[0].dot(normals[segments]), -1, 1));
           theta /= segments;
           if (tangents[0].dot(vec.crossVectors(normals[0], normals[segments])) > 0) {
             theta = -theta;
@@ -28664,7 +28930,7 @@ void main() {
           phiLength
         };
         segments = Math.floor(segments);
-        phiLength = clamp4(phiLength, 0, Math.PI * 2);
+        phiLength = clamp5(phiLength, 0, Math.PI * 2);
         const indices = [];
         const vertices = [];
         const uvs = [];
@@ -30758,7 +31024,7 @@ void main() {
         this.ior = 1.5;
         Object.defineProperty(this, "reflectivity", {
           get: function() {
-            return clamp4(2.5 * (this.ior - 1) / (this.ior + 1), 0, 1);
+            return clamp5(2.5 * (this.ior - 1) / (this.ior + 1), 0, 1);
           },
           set: function(reflectivity) {
             this.ior = (1 + 0.4 * reflectivity) / (1 - 0.4 * reflectivity);
@@ -36116,7 +36382,7 @@ void main() {
           this.phi = 0;
         } else {
           this.theta = Math.atan2(x, z);
-          this.phi = Math.acos(clamp4(y / this.radius, -1, 1));
+          this.phi = Math.acos(clamp5(y / this.radius, -1, 1));
         }
         return this;
       }
@@ -36335,7 +36601,7 @@ void main() {
         const startEnd_startP = _startEnd.dot(_startP);
         let t = startEnd_startP / startEnd2;
         if (clampToLine) {
-          t = clamp4(t, 0, 1);
+          t = clamp5(t, 0, 1);
         }
         return t;
       }
@@ -37364,10 +37630,10 @@ function buildHouse(plan, selectedRoomId = null) {
     const depth = WALL_THICK + 0.03;
     const alongX = Math.cos(ang);
     const alongZ = Math.sin(ang);
-    const put = (bw, bh, bd, along2, y, nOff) => {
+    const put = (bw, bh, bd, along3, y, nOff) => {
       const m = new Mesh(new BoxGeometry(bw, bh, bd), frameMat);
       m.name = "opening";
-      m.position.set(px2 + alongX * along2 + nx * nOff, y, pz2 + alongZ * along2 + nz * nOff);
+      m.position.set(px2 + alongX * along3 + nx * nOff, y, pz2 + alongZ * along3 + nz * nOff);
       m.rotation.y = -ang;
       tag(m);
       house.add(m);
@@ -37459,6 +37725,79 @@ function buildHouse(plan, selectedRoomId = null) {
     mesh.receiveShadow = true;
     mesh.userData.roomId = room2.id;
     house.add(mesh);
+  }
+  function addInsulation(modelPlan) {
+    if (modelPlan.showInsulation !== true) return;
+    for (const wall of modelPlan.walls || []) {
+      const dx = wall.b[0] - wall.a[0];
+      const dz = wall.b[1] - wall.a[1];
+      const len = Math.hypot(dx, dz);
+      if (len < 0.05) continue;
+      const ang = Math.atan2(dz, dx);
+      const openings = (modelPlan.openings || []).filter((o) => o.wallId === wall.id);
+      const shape = new Shape();
+      shape.moveTo(0, 0);
+      shape.lineTo(len, 0);
+      shape.lineTo(len, WALL_HEIGHT);
+      shape.lineTo(0, WALL_HEIGHT);
+      shape.closePath();
+      for (const op of openings) {
+        const cx = op.t * len;
+        const x0 = cx - op.width / 2;
+        const x1 = cx + op.width / 2;
+        const y0 = op.sill || 0;
+        const y1 = y0 + op.height;
+        const hole = new Path();
+        hole.moveTo(x0, y0);
+        hole.lineTo(x0, y1);
+        hole.lineTo(x1, y1);
+        hole.lineTo(x1, y0);
+        hole.closePath();
+        shape.holes.push(hole);
+      }
+      const geo = new ExtrudeGeometry(shape, {
+        depth: INSULATION_THICK,
+        bevelEnabled: false,
+        steps: 1
+      });
+      geo.translate(0, 0, -INSULATION_THICK / 2);
+      const mesh = new Mesh(geo, insulationMat);
+      mesh.name = "insulation";
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.rotation.y = -ang;
+      mesh.position.set(wall.a[0], 0, wall.a[1]);
+      mesh.raycast = () => {
+      };
+      house.add(mesh);
+    }
+    const fillModel = roofModel(modelPlan.walls, modelPlan.roof);
+    const fillBox = fillModel?.box;
+    for (const face of fillCavityFaces(modelPlan)) {
+      if (!fillBox) {
+        addPoly(face, insulationMat, "insulation");
+        continue;
+      }
+      const cx = (fillBox.minX + fillBox.maxX) / 2;
+      const cz = (fillBox.minZ + fillBox.maxZ) / 2;
+      addPoly(
+        face.map(([x, y, z]) => {
+          const dx = cx - x;
+          const dz = cz - z;
+          const len = Math.hypot(dx, dz) || 1;
+          return [x + dx / len * 0.02, y, z + dz / len * 0.02];
+        }),
+        insulationMat,
+        "insulation"
+      );
+    }
+    for (const quad of roofCavityQuads(modelPlan)) {
+      addPoly(
+        quad.map(([x, y, z]) => [x, y - 0.04, z]),
+        insulationMat,
+        "insulation"
+      );
+    }
   }
   function addRoof(modelPlan, glass) {
     const model = roofModel(modelPlan.walls, modelPlan.roof);
@@ -37938,7 +38277,7 @@ function buildHouse(plan, selectedRoomId = null) {
   }
   const stumps = plan.stumps || [];
   const drop = stumpDrop(plan);
-  const reveal = plan.showElectrical === true && ((plan.fittings || []).length > 0 || (plan.cables || []).length > 0) || plan.showPlumbing === true && ((plan.fixtures || []).length > 0 || (plan.pipes || []).length > 0);
+  const reveal = plan.showElectrical === true && ((plan.fittings || []).length > 0 || (plan.cables || []).length > 0) || plan.showPlumbing === true && ((plan.fixtures || []).length > 0 || (plan.pipes || []).length > 0) || plan.showInsulation === true;
   addBasement();
   if (stumps.length) addStumps(stumps);
   for (const deck of plan.decks || []) addDeck(deck, drop);
@@ -37946,6 +38285,7 @@ function buildHouse(plan, selectedRoomId = null) {
   for (const step of plan.steps || []) addSteps(step);
   if (plan.framing) {
     addFrame(plan);
+    addInsulation(plan);
     return house;
   }
   const selWall = plan.selection?.kind === "wall" ? plan.selection.id : null;
@@ -37954,6 +38294,7 @@ function buildHouse(plan, selectedRoomId = null) {
     const ops = plan.openings.filter((o) => o.wallId === w.id);
     wallMesh(w, ops, w.id === selWall, reveal);
   }
+  addInsulation(plan);
   for (const r of plan.rooms) floorMesh(r, r.id === selRoom);
   const selEq = plan.selection?.kind === "equipment" ? plan.selection.id : null;
   addEquipment(plan.equipment, drop, selEq);
@@ -37966,7 +38307,7 @@ function buildHouse(plan, selectedRoomId = null) {
   addServices(plan);
   return house;
 }
-var wallMat, wallReveal, wallSel, floorMat, floorSel, frameMat, doorMat, roofMat, roofGlass, serviceMats, FITTING_3D, FIXTURE_3D, timber, studMat, rafterMat, stumpMat, bearerMat, stepMat, basementFloorMat, retainMat, rampMat, bayMat;
+var wallMat, wallReveal, wallSel, floorMat, floorSel, frameMat, doorMat, roofMat, roofGlass, serviceMats, FITTING_3D, FIXTURE_3D, timber, studMat, rafterMat, stumpMat, bearerMat, stepMat, basementFloorMat, retainMat, rampMat, bayMat, insulationMat;
 var init_house3d = __esm({
   "js/house3d.js"() {
     init_three_module();
@@ -37978,6 +38319,7 @@ var init_house3d = __esm({
     init_au_standards();
     init_electrical();
     init_geom();
+    init_insulation();
     init_plumbing();
     init_power();
     init_roof();
@@ -38032,15 +38374,19 @@ var init_house3d = __esm({
     retainMat = new MeshLambertMaterial({ color: 14143942, side: DoubleSide });
     rampMat = new MeshLambertMaterial({ color: 9274484, side: DoubleSide });
     bayMat = new MeshLambertMaterial({ color: 8362636 });
+    insulationMat = new MeshLambertMaterial({
+      color: 13934714,
+      side: DoubleSide
+    });
   }
 });
 
 // js/sun.js
-function finite3(v, fallback) {
+function finite4(v, fallback) {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
-function clamp5(n, lo, hi) {
+function clamp6(n, lo, hi) {
   return Math.min(hi, Math.max(lo, n));
 }
 function wrap360(deg) {
@@ -38080,9 +38426,9 @@ function normalizeSun(raw) {
   return {
     date: sunDateOk(raw.date) ? String(raw.date).trim() : d.date,
     time: canonicalTime(raw.time) || d.time,
-    lat: clamp5(finite3(raw.lat, d.lat), -90, 90),
-    lon: clamp5(finite3(raw.lon, d.lon), -180, 180),
-    tz: clamp5(finite3(raw.tz, d.tz), -12, 14)
+    lat: clamp6(finite4(raw.lat, d.lat), -90, 90),
+    lon: clamp6(finite4(raw.lon, d.lon), -180, 180),
+    tz: clamp6(finite4(raw.tz, d.tz), -12, 14)
   };
 }
 function cloneSun(raw) {
@@ -39389,20 +39735,20 @@ function createView3D(canvas) {
       const reach = Math.max(4, pit.ramp.length);
       camY = Math.max(9, Math.min(14, reach * 0.55));
       lookY = -1.4;
-      const along2 = reach * 0.38;
+      const along3 = reach * 0.38;
       const aside = Math.max(7, pit.rect.w * 0.7);
       if (pit.ramp.side === "north") {
         camX = cx + aside;
-        camZ = pit.rect.maxZ + along2;
+        camZ = pit.rect.maxZ + along3;
       } else if (pit.ramp.side === "east") {
-        camX = pit.rect.maxX + along2;
+        camX = pit.rect.maxX + along3;
         camZ = cz - aside;
       } else if (pit.ramp.side === "west") {
-        camX = pit.rect.minX - along2;
+        camX = pit.rect.minX - along3;
         camZ = cz - aside;
       } else {
         camX = cx + aside;
-        camZ = pit.rect.minZ - along2;
+        camZ = pit.rect.minZ - along3;
       }
     } else if (hasSlope(plan?.site)) {
       camY = span * 0.48;
@@ -40068,9 +40414,9 @@ function createCommands(state, api) {
     const w2 = { id: uid("w"), a: [...p], b: [...wall.b] };
     for (const op of state.openings) {
       if (op.wallId !== wall.id) continue;
-      const along2 = op.t * L;
-      const host = along2 <= t * L ? w1 : w2;
-      const local = host === w1 ? along2 : along2 - t * L;
+      const along3 = op.t * L;
+      const host = along3 <= t * L ? w1 : w2;
+      const local = host === w1 ? along3 : along3 - t * L;
       const hostL = Math.max(wallLen(host), 1e-6);
       op.wallId = host.id;
       op.width = Math.min(op.width, Math.max(0.35, hostL * 0.72));
@@ -40619,10 +40965,12 @@ init_geom();
 init_constants();
 init_electrical();
 init_plumbing();
+init_insulation();
 
 // js/materials.js
 init_basement();
 init_constants();
+init_insulation();
 init_framing();
 init_electrical();
 init_plumbing();
@@ -40653,7 +41001,7 @@ function normalizeWastage(value) {
   if (!Number.isFinite(n)) return DEFAULT_WASTAGE;
   return Math.min(1, Math.max(0, n));
 }
-function roundMm5(n) {
+function roundMm6(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function orderCount(count, wastage) {
@@ -40666,11 +41014,11 @@ function sheetCount(area2, wastage) {
 }
 function splitToStock(length) {
   const parts = [];
-  let left = roundMm5(length);
+  let left = roundMm6(length);
   if (!(left > 0)) return parts;
   while (left > MAX_STOCK + 1e-9) {
     parts.push(MAX_STOCK);
-    left = roundMm5(left - MAX_STOCK);
+    left = roundMm6(left - MAX_STOCK);
   }
   if (left > 1e-6) parts.push(left);
   return parts;
@@ -40735,10 +41083,10 @@ function platePieces2(length, doors) {
   const pieces = [];
   let cursor = 0;
   for (const gap of merged) {
-    if (gap.a - cursor > 1e-4) pieces.push(roundMm5(gap.a - cursor));
+    if (gap.a - cursor > 1e-4) pieces.push(roundMm6(gap.a - cursor));
     cursor = gap.b;
   }
-  if (length - cursor > 1e-4) pieces.push(roundMm5(length - cursor));
+  if (length - cursor > 1e-4) pieces.push(roundMm6(length - cursor));
   return pieces;
 }
 function memberCuts(kind, length, count, wastage) {
@@ -40929,6 +41277,7 @@ function takeoff(plan, opts = {}) {
     roof: roofed.section,
     electrical: electricalOrderLines(plan),
     plumbing: plumbingOrderLines(plan),
+    insulation: insulationTakeoff(plan, wastage),
     footings: footingSchedule(plan),
     basement: basementQuantities(plan)
   };
@@ -40973,6 +41322,7 @@ function materialsSheetLines(plan) {
   lines.push(...wrapWords(MATERIALS_LIMIT, 40));
   lines.push(...electricalOrderLines(plan));
   lines.push(...plumbingOrderLines(plan));
+  lines.push(...insulationOrderLines(plan, r.wastage));
   return lines;
 }
 
@@ -40997,12 +41347,12 @@ var PLURAL = {
   bearer: "bearers",
   stump: "stumps"
 };
-function roundMm6(n) {
+function roundMm7(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function add2(groups, kind, length, count = 1) {
   if (!(count > 0) || !(length > STOCK_MAX + 1e-9)) return;
-  const sized = roundMm6(length);
+  const sized = roundMm7(length);
   const key = `${kind}|${sized.toFixed(3)}`;
   const group = groups.get(key) || { kind, length: sized, count: 0 };
   group.count += count;
@@ -41188,6 +41538,18 @@ function pushElectrical(items, plan) {
     items.push(item("electrical", `cable-${type}`, CABLE[type].label, metres(lengths[type]), "m"));
   }
 }
+function pushInsulation(items, qty) {
+  if (!qty) return;
+  items.push(item("insulation", "wall", "Wall insulation", metres(qty.wallArea), "m2"));
+  items.push(item("insulation", "fill-wall", "Fill-wall insulation", metres(qty.fillArea), "m2"));
+  items.push(item("insulation", "roof", "Roof insulation", metres(qty.roofArea), "m2"));
+  items.push(
+    item("insulation", "insulation", `${qty.type} R${qty.rValue}`, metres(qty.orderArea), "m2", {
+      net: metres(qty.area),
+      wastage: true
+    })
+  );
+}
 function pushPlumbing(items, plan) {
   const counts = fixtureCounts(plan?.fixtures);
   for (const kind of FIXTURE_KINDS) {
@@ -41250,6 +41612,7 @@ function materialsBill(plan) {
   pushBasement(items, result.basement);
   pushElectrical(items, plan);
   pushPlumbing(items, plan);
+  pushInsulation(items, result.insulation);
   const foundation = result.footings?.foundation || plan?.site?.foundation || null;
   return {
     app: APP,
@@ -41262,6 +41625,7 @@ function materialsBill(plan) {
     limit: MATERIALS_LIMIT,
     electricalNote: ELECTRICAL_NOTE,
     plumbingNote: PLUMBING_NOTE,
+    insulationNote: INSULATION_NOTE,
     summary: {
       grossFloorAreaM2: metres(result.floorArea),
       wastage: places(result.wastage, 4),
@@ -41322,6 +41686,7 @@ function billCsv(bill) {
   lines.push(textRow("note", "limit", bill.limit || "").map(csvEscape).join(","));
   lines.push(textRow("note", "electrical", bill.electricalNote || "").map(csvEscape).join(","));
   lines.push(textRow("note", "plumbing", bill.plumbingNote || "").map(csvEscape).join(","));
+  lines.push(textRow("note", "insulation", bill.insulationNote || "").map(csvEscape).join(","));
   for (const warning of bill.warnings || []) {
     lines.push(textRow("warning", warning.kind || "", warning.text || "").map(csvEscape).join(","));
   }
@@ -43254,6 +43619,7 @@ init_elements();
 init_geom();
 init_electrical();
 init_plumbing();
+init_insulation();
 init_power();
 init_roof();
 init_sun();
@@ -43318,11 +43684,11 @@ function planEntities(state) {
     const len = (s.count || 1) * (s.going || 0.28);
     for (let i = 1; i < (s.count || 1); i++) {
       const t = i * (s.going || 0.28) / len;
-      const along2 = [c[0][0] + (c[3][0] - c[0][0]) * (i / s.count), c[0][1] + (c[3][1] - c[0][1]) * (i / s.count)];
+      const along3 = [c[0][0] + (c[3][0] - c[0][0]) * (i / s.count), c[0][1] + (c[3][1] - c[0][1]) * (i / s.count)];
       const along22 = [c[1][0] + (c[2][0] - c[1][0]) * (i / s.count), c[1][1] + (c[2][1] - c[1][1]) * (i / s.count)];
       void t;
       void ang;
-      line("STEPS", along2, along22);
+      line("STEPS", along3, along22);
     }
   }
   for (const eq of state.equipment || []) {
@@ -43379,6 +43745,7 @@ function planEntities(state) {
     poly("PLUMBING", fixtureOutline(fixture));
     text("PLUMBING", [fixture.x, fixture.z], fixtureMark(fixture.kind), 0.2);
   }
+  for (const run of insulationRuns(state)) line("INSULATION", run.a, run.b);
   for (const w of state.walls || []) line("WALLS", w.a, w.b);
   for (const op of state.openings || []) {
     const wall = state.walls.find((w) => w.id === op.wallId);
@@ -43541,6 +43908,11 @@ function layoutSheet(state, opts = {}) {
       strokeClosed(pts, "#6b6459", 0.3);
     } else if (e.kind === "line" && e.layer === "STAIR") {
       stroke([map(e.a), map(e.b)], "#6b6459", 0.2);
+    }
+  }
+  for (const e of entities) {
+    if (e.kind === "line" && e.layer === "INSULATION") {
+      stroke([map(e.a), map(e.b)], "#d4a07a", Math.max(0.35, 0.08 * mmPerM));
     }
   }
   for (const e of entities) {
@@ -43829,6 +44201,7 @@ function toDxf(state) {
 init_constants();
 init_furniture();
 init_geom();
+init_insulation();
 init_power();
 init_electrical();
 init_plumbing();
@@ -44043,6 +44416,16 @@ function validatePlan(data) {
     errors.push("Materials settings must be an object.");
   } else if (data.materials && data.materials.wastage != null && !Number.isFinite(Number(data.materials.wastage))) {
     errors.push("Materials wastage is not a finite number.");
+  }
+  if (data.insulation != null && (typeof data.insulation !== "object" || Array.isArray(data.insulation))) {
+    errors.push("Insulation settings must be an object.");
+  } else if (data.insulation) {
+    if (data.insulation.type != null && typeof data.insulation.type !== "string") {
+      errors.push("Insulation type must be text.");
+    }
+    if (data.insulation.rValue != null && !Number.isFinite(Number(data.insulation.rValue))) {
+      errors.push("Insulation R-value is not a finite number.");
+    }
   }
   if (data.roof != null && (typeof data.roof !== "object" || Array.isArray(data.roof))) {
     errors.push("Roof settings must be an object.");
@@ -44285,6 +44668,7 @@ function serializePlan(state) {
     })),
     power: clonePower(state.power),
     materials: cloneMaterials(state.materials),
+    insulation: cloneInsulation(state.insulation),
     roof: cloneRoof(state.roof),
     sun: cloneSun(state.sun),
     ...state.site ? { site: cloneSite(state.site) } : {},
@@ -44445,6 +44829,7 @@ function deserializePlan(data) {
     stumps,
     power: clonePower(data.power),
     materials: cloneMaterials(data.materials),
+    insulation: cloneInsulation(data.insulation),
     roof: cloneRoof(data.roof),
     sun: cloneSun(data.sun),
     site: data.site ? cloneSite(data.site) : null,
@@ -44505,6 +44890,7 @@ init_electrical();
 init_plumbing();
 init_elements();
 init_framing();
+init_insulation();
 init_power();
 init_roof();
 init_sun();
@@ -45239,6 +45625,12 @@ function createPlan2D(canvas, getState, actions) {
         ctx.strokeRect(Math.min(a.x, b.x) - 6, Math.min(a.y, b.y) - 6, Math.abs(b.x - a.x) + 12, Math.abs(b.y - a.y) + 12);
       }
     }
+    if (s.showInsulation) {
+      ctx.lineCap = "butt";
+      ctx.strokeStyle = "#d4a07a";
+      ctx.lineWidth = Math.max(2, 0.1 * cam.zoom);
+      for (const run of insulationRuns(s)) strokeSeg(run.a, run.b, cam);
+    }
     if (s.framing) drawFraming(cam);
     for (const stump of s.stumps || []) {
       drawStump(stump, cam, s.selection?.kind === "stump" && s.selection.id === stump.id);
@@ -45589,6 +45981,7 @@ init_electrical();
 init_plumbing();
 init_furniture();
 init_geom();
+init_insulation();
 init_power();
 init_roof();
 init_site();
@@ -46809,6 +47202,7 @@ function shellHtml() {
           <button type="button" class="tool" data-view="model">3D</button>
           <button type="button" class="tool" data-view="top">Top</button>
           <button type="button" class="tool" id="framing-btn" title="Framing view" aria-pressed="false">Frame</button>
+          <button type="button" class="tool" id="insulation-btn" title="Insulation layer" aria-pressed="false">Insul</button>
           <button type="button" class="tool" id="basement-view-btn" title="Basement overlay" aria-pressed="true">Below</button>
         </div>
         <div class="group">
@@ -47070,6 +47464,7 @@ function materialsResultHtml(result, warnings) {
     <p>Lining ${formatNum(result.liningArea)} m² · ${result.liningSheets} sheets</p>
     <p>Cladding ${formatNum(result.claddingOrder)} m²</p>
     <p>Floor ${formatNum(result.floorArea)} m² · ${result.floorSheets} sheets</p>
+    ${insulationParagraphs(result.insulation)}
     ${footingParagraphs(result.footings)}
     ${basementParagraphs(result.basement)}
     ${cutBlock}
@@ -47086,6 +47481,16 @@ function quantityParagraphs(lines, qty) {
     const note = !qty.test(line);
     return `<p${note ? ' class="solar-note"' : ""}>${escapeHtml(line)}</p>`;
   }).join("");
+}
+function insulationParagraphs(qty) {
+  if (!qty) return "";
+  const r = formatNum(qty.rValue, qty.rValue % 1 ? 1 : 0);
+  return `<p>Insulation ${escapeHtml(qty.type)} R${escapeHtml(r)}</p>
+    <p>Walls ${formatNum(qty.wallArea)} m²</p>
+    <p>Fill walls ${formatNum(qty.fillArea)} m² insulated</p>
+    <p>Roof ${formatNum(qty.roofArea)} m²</p>
+    <p>Insulation ${formatNum(qty.area)} m²</p>
+    <p class="solar-note">${escapeHtml(INSULATION_NOTE)}</p>`;
 }
 function electricalParagraphs(lines) {
   return quantityParagraphs(lines, ELECTRICAL_QTY);
@@ -47391,13 +47796,17 @@ function basementFormHtml(basement, resultHtml) {
     <div id="basement-result" class="solar-result">${resultHtml || ""}</div>
   </form>`;
 }
-function materialsFormHtml(materials, resultHtml) {
+function materialsFormHtml(materials, resultHtml, insulation) {
   const pct = (materials?.wastage ?? 0.1) * 100;
   const shown = formatNum(pct, pct % 1 ? 1 : 0);
+  const type = insulation?.type || "Glass wool";
+  const rValue = insulation?.rValue ?? 2.5;
   return `<form class="pop-form" id="materials-form" autocomplete="off">
     <p class="pop-title">Materials</p>
     <div class="solar-grid">
       <label class="span2">Wastage %<input name="wastagePct" inputmode="decimal" autocomplete="off" value="${escapeHtml(shown)}" /></label>
+      <label>Insulation<input name="insulType" maxlength="32" autocomplete="off" value="${escapeHtml(type)}" /></label>
+      <label>R-value<input name="rValue" inputmode="decimal" autocomplete="off" value="${escapeHtml(formatNum(rValue, rValue % 1 ? 1 : 0))}" /></label>
     </div>
     <div class="materials-export">
       <button type="button" data-export="json">Export JSON</button>
@@ -47520,6 +47929,7 @@ function roomAreaText(room2) {
 }
 
 // js/app.js
+init_insulation();
 init_power();
 init_roof();
 init_site();
@@ -47530,6 +47940,7 @@ init_constants();
 init_electrical();
 init_plumbing();
 init_furniture();
+init_insulation();
 init_power();
 init_roof();
 init_basement();
@@ -47552,6 +47963,7 @@ function createState() {
     pipes: [],
     power: defaultPower(),
     materials: defaultMaterials(),
+    insulation: defaultInsulation(),
     roof: defaultRoof(),
     sun: defaultSun(),
     site: null,
@@ -47563,6 +47975,7 @@ function createState() {
     furnish: "plant",
     view: "split",
     framing: false,
+    showInsulation: false,
     showElectrical: true,
     showPlumbing: true,
     cableType: "power",
@@ -47601,6 +48014,7 @@ function snapshot(state) {
     pipes: clonePipes(state.pipes),
     power: clonePower(state.power),
     materials: cloneMaterials(state.materials),
+    insulation: cloneInsulation(state.insulation),
     roof: cloneRoof(state.roof),
     sun: cloneSun(state.sun),
     site: cloneSite(state.site),
@@ -47624,6 +48038,7 @@ function applySnapshot(state, s) {
   state.pipes = clonePipes(s.pipes);
   state.power = clonePower(s.power);
   state.materials = cloneMaterials(s.materials);
+  state.insulation = cloneInsulation(s.insulation);
   state.roof = cloneRoof(s.roof);
   state.sun = cloneSun(s.sun);
   state.site = cloneSite(s.site);
@@ -47812,6 +48227,7 @@ function mount(root) {
     state.equipment = (norm.equipment || []).map((e) => ({ ...e }));
     state.power = clonePower(norm.power);
     state.materials = cloneMaterials(plan.materials);
+    state.insulation = cloneInsulation(plan.insulation);
     state.roof = cloneRoof(plan.roof);
     state.sun = cloneSun(plan.sun);
     state.site = plan.site ? cloneSite(plan.site) : null;
@@ -48378,6 +48794,7 @@ function mount(root) {
     const sunNow = sunPosition(state.sun);
     extra += sunNow.altitude > 0 ? ` · sun ${Math.round(sunNow.altitude)}°` : " · sun down";
     if (state.framing) extra += " · framing";
+    if (state.showInsulation) extra += " · insulation";
     if (state.note) extra += ` · ${state.note}`;
     const summary = `${state.title ? `${state.title} · ` : ""}${state.rooms.length} rooms · net ${fmtArea(net)} · GFA ${fmtArea(gfa)}${extra}`;
     const toolName = {
@@ -48466,6 +48883,11 @@ function mount(root) {
     if (framingBtn) {
       framingBtn.classList.toggle("active", !!state.framing);
       framingBtn.setAttribute("aria-pressed", state.framing ? "true" : "false");
+    }
+    const insulationBtn = $("#insulation-btn");
+    if (insulationBtn) {
+      insulationBtn.classList.toggle("active", !!state.showInsulation);
+      insulationBtn.setAttribute("aria-pressed", state.showInsulation ? "true" : "false");
     }
     const belowBtn = $("#basement-view-btn");
     if (belowBtn) {
@@ -48942,18 +49364,29 @@ function mount(root) {
       const el = pop.querySelector("#materials-result");
       if (el) el.innerHTML = materialsResultHtml(takeoff(state), fitWarnings(state));
     };
-    showPop(anchor, materialsFormHtml(state.materials, materialsResultHtml(takeoff(state), fitWarnings(state))), 420);
+    showPop(
+      anchor,
+      materialsFormHtml(state.materials, materialsResultHtml(takeoff(state), fitWarnings(state)), state.insulation),
+      420
+    );
     pop.classList.add("materials-open");
     const form = pop.querySelector("#materials-form");
     let drafted = false;
     const apply = () => {
-      const next = readWastage(form, state.materials.wastage);
-      if (next === state.materials.wastage) return;
+      const nextWaste = readWastage(form, state.materials.wastage);
+      const nextInsul = cloneInsulation({
+        type: form.elements.insulType?.value,
+        rValue: readNum(form, "rValue", state.insulation?.rValue ?? 2.5)
+      });
+      const sameWaste = nextWaste === state.materials.wastage;
+      const sameInsul = nextInsul.type === (state.insulation?.type || "") && nextInsul.rValue === (state.insulation?.rValue ?? 2.5);
+      if (sameWaste && sameInsul) return;
       if (!drafted) {
         checkpoint(state);
         drafted = true;
       }
-      state.materials = cloneMaterials({ wastage: next });
+      if (!sameWaste) state.materials = cloneMaterials({ wastage: nextWaste });
+      if (!sameInsul) state.insulation = nextInsul;
       refreshResult();
       persist.persist();
     };
@@ -49601,6 +50034,10 @@ function mount(root) {
     if (view) setView(view.dataset.view);
     if (e.target.closest("#framing-btn")) {
       state.framing = !state.framing;
+      render();
+    }
+    if (e.target.closest("#insulation-btn")) {
+      state.showInsulation = !state.showInsulation;
       render();
     }
     if (e.target.closest("#basement-view-btn")) {

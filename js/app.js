@@ -61,6 +61,7 @@ import {
   sunResultHtml,
   wizardHtml,
 } from "./panels.js";
+import { cloneInsulation } from "./insulation.js";
 import { cloneMaterials, takeoff } from "./materials.js";
 import { fitWarnings } from "./warnings.js";
 import {
@@ -210,6 +211,7 @@ export function mount(root) {
     state.equipment = (norm.equipment || []).map((e) => ({ ...e }));
     state.power = clonePower(norm.power);
     state.materials = cloneMaterials(plan.materials);
+    state.insulation = cloneInsulation(plan.insulation);
     state.roof = cloneRoof(plan.roof);
     state.sun = cloneSun(plan.sun);
     state.site = plan.site ? cloneSite(plan.site) : null;
@@ -786,6 +788,7 @@ export function mount(root) {
     const sunNow = sunPosition(state.sun);
     extra += sunNow.altitude > 0 ? ` · sun ${Math.round(sunNow.altitude)}°` : " · sun down";
     if (state.framing) extra += " · framing";
+    if (state.showInsulation) extra += " · insulation";
     if (state.note) extra += ` · ${state.note}`;
     const summary = `${state.title ? `${state.title} · ` : ""}${state.rooms.length} rooms · net ${fmtArea(net)} · GFA ${fmtArea(gfa)}${extra}`;
     const toolName = {
@@ -875,6 +878,11 @@ export function mount(root) {
     if (framingBtn) {
       framingBtn.classList.toggle("active", !!state.framing);
       framingBtn.setAttribute("aria-pressed", state.framing ? "true" : "false");
+    }
+    const insulationBtn = $("#insulation-btn");
+    if (insulationBtn) {
+      insulationBtn.classList.toggle("active", !!state.showInsulation);
+      insulationBtn.setAttribute("aria-pressed", state.showInsulation ? "true" : "false");
     }
     const belowBtn = $("#basement-view-btn");
     if (belowBtn) {
@@ -1372,18 +1380,30 @@ export function mount(root) {
       const el = pop.querySelector("#materials-result");
       if (el) el.innerHTML = materialsResultHtml(takeoff(state), fitWarnings(state));
     };
-    showPop(anchor, materialsFormHtml(state.materials, materialsResultHtml(takeoff(state), fitWarnings(state))), 420);
+    showPop(
+      anchor,
+      materialsFormHtml(state.materials, materialsResultHtml(takeoff(state), fitWarnings(state)), state.insulation),
+      420,
+    );
     pop.classList.add("materials-open");
     const form = pop.querySelector("#materials-form");
     let drafted = false;
     const apply = () => {
-      const next = readWastage(form, state.materials.wastage);
-      if (next === state.materials.wastage) return;
+      const nextWaste = readWastage(form, state.materials.wastage);
+      const nextInsul = cloneInsulation({
+        type: form.elements.insulType?.value,
+        rValue: readNum(form, "rValue", state.insulation?.rValue ?? 2.5),
+      });
+      const sameWaste = nextWaste === state.materials.wastage;
+      const sameInsul =
+        nextInsul.type === (state.insulation?.type || "") && nextInsul.rValue === (state.insulation?.rValue ?? 2.5);
+      if (sameWaste && sameInsul) return;
       if (!drafted) {
         checkpoint(state);
         drafted = true;
       }
-      state.materials = cloneMaterials({ wastage: next });
+      if (!sameWaste) state.materials = cloneMaterials({ wastage: nextWaste });
+      if (!sameInsul) state.insulation = nextInsul;
       refreshResult();
       persist.persist();
     };
@@ -2062,6 +2082,10 @@ export function mount(root) {
     if (view) setView(view.dataset.view);
     if (e.target.closest("#framing-btn")) {
       state.framing = !state.framing;
+      render();
+    }
+    if (e.target.closest("#insulation-btn")) {
+      state.showInsulation = !state.showInsulation;
       render();
     }
     if (e.target.closest("#basement-view-btn")) {
