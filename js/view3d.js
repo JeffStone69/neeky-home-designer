@@ -5,6 +5,7 @@ import { COLORS, MAJOR, MINOR, WALL_HEIGHT } from "./constants.js";
 import { elementPoints } from "./elements.js";
 import { pointInPoly, sceneBounds } from "./geom.js";
 import { buildHouse, stumpDrop } from "./house3d.js";
+import { groundMat } from "./look3d.js";
 import { roofModel } from "./roof.js";
 import { groundHeight, hasRelief, hasSections, slopeGridY } from "./site.js";
 import { sunPosition } from "./sun.js";
@@ -27,12 +28,29 @@ export function orbitLimits() {
   };
 }
 
+export const VIEW3D_LOOK = {
+  toneMapping: "ACESFilmic",
+  exposure: 1.05,
+  outputColorSpace: "srgb",
+  shadowBias: -0.0003,
+  shadowNormalBias: 0.03,
+  sun: 0xfff4e0,
+  sky: 0xcfe3f5,
+  bounce: 0x8c8474,
+};
+
 export function createView3D(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
   renderer.setClearColor(COLORS.paper, 1);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = VIEW3D_LOOK.exposure;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  canvas.dataset.toneMapping = VIEW3D_LOOK.toneMapping;
+  canvas.dataset.exposure = String(VIEW3D_LOOK.exposure);
+  canvas.dataset.colorSpace = VIEW3D_LOOK.outputColorSpace;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(COLORS.paper);
@@ -54,15 +72,18 @@ export function createView3D(canvas) {
   controls.screenSpacePanning = limits.screenSpacePanning;
   controls.mouseButtons.MIDDLE = -1;
   controls.target.set(6, 0, 6);
+  controls.addEventListener("change", () => {
+    dirty = true;
+  });
 
-  const hemi = new THREE.HemisphereLight(0xf2f5f8, 0xc9c0b0, 0.85);
+  const hemi = new THREE.HemisphereLight(VIEW3D_LOOK.sky, VIEW3D_LOOK.bounce, 0.85);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff6e8, 1.25);
+  const sun = new THREE.DirectionalLight(VIEW3D_LOOK.sun, 1.25);
   sun.position.set(12, 22, 8);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.04;
+  sun.shadow.bias = VIEW3D_LOOK.shadowBias;
+  sun.shadow.normalBias = VIEW3D_LOOK.shadowNormalBias;
   sun.shadow.camera.near = 0.5;
   sun.shadow.camera.far = 80;
   sun.shadow.camera.left = -20;
@@ -72,7 +93,6 @@ export function createView3D(canvas) {
   scene.add(sun);
   scene.add(sun.target);
 
-  const groundMat = new THREE.MeshLambertMaterial({ color: COLORS.ground, side: THREE.DoubleSide });
   const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.02;
@@ -94,6 +114,12 @@ export function createView3D(canvas) {
   let selectedRoomId = null;
   let raf = 0;
   let running = true;
+  let dirty = true;
+
+  function paneVisible() {
+    const el = canvas.parentElement || canvas;
+    return el.clientWidth > 1 && el.clientHeight > 1;
+  }
 
   function resize() {
     const el = canvas.parentElement || canvas;
@@ -102,6 +128,7 @@ export function createView3D(canvas) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    dirty = true;
   }
 
   function clearHouse() {
@@ -145,7 +172,7 @@ export function createView3D(canvas) {
       geo.setAttribute("position", new THREE.Float32BufferAttribute(arr, 3));
       const line = new THREE.LineSegments(
         geo,
-        new THREE.LineBasicMaterial({ color, transparent: true, opacity }),
+        new THREE.LineBasicMaterial({ color, transparent: true, opacity, toneMapped: false }),
       );
       line.name = "floor-grid";
       house.add(line);
@@ -230,11 +257,22 @@ export function createView3D(canvas) {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    groundUv(geo);
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, groundMat);
     mesh.name = "ground";
     mesh.receiveShadow = true;
     return mesh;
+  }
+
+  function groundUv(geo) {
+    const pos = geo.getAttribute("position");
+    const uv = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      uv[i * 2] = pos.getX(i);
+      uv[i * 2 + 1] = pos.getZ(i);
+    }
+    geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   }
 
   function syncGround(plan) {
@@ -274,6 +312,7 @@ export function createView3D(canvas) {
         ),
       );
       geo.setIndex([0, 1, 2, 0, 2, 3]);
+      groundUv(geo);
       geo.computeVertexNormals();
       slopeGround = new THREE.Mesh(geo, groundMat);
       slopeGround.name = "ground";
@@ -323,6 +362,7 @@ export function createView3D(canvas) {
     if (!positions.length) return;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    groundUv(geo);
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, groundMat);
     mesh.name = "ground-skirt";
@@ -349,13 +389,13 @@ export function createView3D(canvas) {
     const dist = 36;
     const radius = Math.hypot(span / 2, 6) + 4;
     if (pos.altitude > 0) {
-      sun.intensity = 1.45;
-      hemi.intensity = 0.38;
+      sun.intensity = 1.55;
+      hemi.intensity = 0.42;
       sun.castShadow = true;
       sun.position.set(cx + east * dist, Math.max(up, 0.02) * dist, cz + north * dist);
     } else {
       sun.intensity = 0.08;
-      hemi.intensity = 0.72;
+      hemi.intensity = 0.78;
       sun.castShadow = false;
       sun.position.set(cx, dist, cz + 1);
     }
@@ -379,6 +419,7 @@ export function createView3D(canvas) {
     const built = buildHouse(plan, selectedRoomId);
     while (built.children.length) house.add(built.children[0]);
     placeSun(plan);
+    dirty = true;
   }
 
   function fit(plan) {
@@ -441,6 +482,7 @@ export function createView3D(canvas) {
     const lookZ = pitLook ? pitLook.rect.z + pitLook.rect.d / 2 : cz;
     controls.target.set(lookX, lookY, lookZ);
     controls.update();
+    dirty = true;
   }
 
   function topView(plan) {
@@ -451,11 +493,16 @@ export function createView3D(canvas) {
     camera.position.set(cx, span * 1.6, cz + 0.05);
     controls.target.set(cx, 0, cz);
     controls.update();
+    dirty = true;
   }
 
   function tick() {
     if (!running) return;
-    controls.update();
+    raf = requestAnimationFrame(tick);
+    if (!paneVisible()) return;
+    const moved = controls.update();
+    if (!moved && !dirty) return;
+    dirty = false;
     canvas.dataset.distance = controls.getDistance().toFixed(3);
     canvas.dataset.polar = controls.getPolarAngle().toFixed(4);
     canvas.dataset.targetX = controls.target.x.toFixed(3);
@@ -463,7 +510,8 @@ export function createView3D(canvas) {
     canvas.dataset.yaw = controls.getAzimuthalAngle().toFixed(4);
     canvas.dataset.pitch = (Math.PI / 2 - controls.getPolarAngle()).toFixed(4);
     renderer.render(scene, camera);
-    raf = requestAnimationFrame(tick);
+    canvas.dataset.drawCalls = String(renderer.info.render.calls);
+    canvas.dataset.triangles = String(renderer.info.render.triangles);
   }
 
   function pickHit(e) {
@@ -503,6 +551,7 @@ export function createView3D(canvas) {
     const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
     controls.target.copy(camera.position).addScaledVector(forward, dist);
     controls.update();
+    dirty = true;
   }
   canvas.addEventListener("pointerdown", (e) => {
     if (e.button === 1) {
@@ -605,7 +654,6 @@ export function createView3D(canvas) {
       ro.disconnect();
       controls.dispose();
       if (slopeGround) slopeGround.geometry.dispose();
-      groundMat.dispose();
       renderer.dispose();
     },
   };

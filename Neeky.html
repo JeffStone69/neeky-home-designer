@@ -6452,12 +6452,12 @@ function paintTakeoff(plan) {
     const area3 = faceArea(wall, plan?.openings);
     if (!(area3 > 0)) continue;
     for (const face of PAINT_FACES) {
-      const paint = wallFacePaint(wall[face]);
-      if (!paint) continue;
-      const row = groups.get(paint.colour) || { colour: paint.colour, area: 0, coats: paint.coats, mixed: false };
+      const paint2 = wallFacePaint(wall[face]);
+      if (!paint2) continue;
+      const row = groups.get(paint2.colour) || { colour: paint2.colour, area: 0, coats: paint2.coats, mixed: false };
       row.area += area3;
-      if (row.coats !== paint.coats) row.mixed = true;
-      groups.set(paint.colour, row);
+      if (row.coats !== paint2.coats) row.mixed = true;
+      groups.set(paint2.colour, row);
     }
   }
   const colours = [...groups.values()].map((row) => ({
@@ -8591,8 +8591,8 @@ function WebGLAttributes(gl) {
   function update(attribute, bufferType) {
     if (attribute.isInterleavedBufferAttribute) attribute = attribute.data;
     if (attribute.isGLBufferAttribute) {
-      const cached = buffers.get(attribute);
-      if (!cached || cached.version < attribute.version) {
+      const cached2 = buffers.get(attribute);
+      if (!cached2 || cached2.version < attribute.version) {
         buffers.set(attribute, {
           buffer: attribute.buffer,
           type: attribute.type,
@@ -15810,12 +15810,12 @@ function toJSON(shapes, data) {
 }
 function isUniqueEdge(start, end, edges) {
   const hash1 = `${start.x},${start.y},${start.z}-${end.x},${end.y},${end.z}`;
-  const hash2 = `${end.x},${end.y},${end.z}-${start.x},${start.y},${start.z}`;
-  if (edges.has(hash1) === true || edges.has(hash2) === true) {
+  const hash22 = `${end.x},${end.y},${end.z}-${start.x},${start.y},${start.z}`;
+  if (edges.has(hash1) === true || edges.has(hash22) === true) {
     return false;
   } else {
     edges.add(hash1);
-    edges.add(hash2);
+    edges.add(hash22);
     return true;
   }
 }
@@ -33926,14 +33926,14 @@ void main() {
         if (url === void 0) url = "";
         if (this.path !== void 0) url = this.path + url;
         url = this.manager.resolveURL(url);
-        const cached = Cache.get(url);
-        if (cached !== void 0) {
+        const cached2 = Cache.get(url);
+        if (cached2 !== void 0) {
           this.manager.itemStart(url);
           setTimeout(() => {
-            if (onLoad) onLoad(cached);
+            if (onLoad) onLoad(cached2);
             this.manager.itemEnd(url);
           }, 0);
-          return cached;
+          return cached2;
         }
         if (loading[url] !== void 0) {
           loading[url].push({
@@ -34163,14 +34163,14 @@ void main() {
         if (this.path !== void 0) url = this.path + url;
         url = this.manager.resolveURL(url);
         const scope = this;
-        const cached = Cache.get(url);
-        if (cached !== void 0) {
+        const cached2 = Cache.get(url);
+        if (cached2 !== void 0) {
           scope.manager.itemStart(url);
           setTimeout(function() {
-            if (onLoad) onLoad(cached);
+            if (onLoad) onLoad(cached2);
             scope.manager.itemEnd(url);
           }, 0);
-          return cached;
+          return cached2;
         }
         const image = createElementNS("img");
         function onImageLoad() {
@@ -35846,11 +35846,11 @@ void main() {
         if (this.path !== void 0) url = this.path + url;
         url = this.manager.resolveURL(url);
         const scope = this;
-        const cached = Cache.get(url);
-        if (cached !== void 0) {
+        const cached2 = Cache.get(url);
+        if (cached2 !== void 0) {
           scope.manager.itemStart(url);
-          if (cached.then) {
-            cached.then((imageBitmap) => {
+          if (cached2.then) {
+            cached2.then((imageBitmap) => {
               if (onLoad) onLoad(imageBitmap);
               scope.manager.itemEnd(url);
             }).catch((e) => {
@@ -35859,10 +35859,10 @@ void main() {
             return;
           }
           setTimeout(function() {
-            if (onLoad) onLoad(cached);
+            if (onLoad) onLoad(cached2);
             scope.manager.itemEnd(url);
           }, 0);
-          return cached;
+          return cached2;
         }
         const fetchOptions = {};
         fetchOptions.credentials = this.crossOrigin === "anonymous" ? "same-origin" : "include";
@@ -39200,30 +39200,389 @@ void main() {
   }
 });
 
-// js/house3d.js
-function serviceMat(color) {
-  let mat = serviceMats.get(color);
+// js/look3d.js
+function hash2(x, y) {
+  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return n - Math.floor(n);
+}
+function paint(kind, size) {
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let v = 180;
+      if (kind === "roof") {
+        const rib = 0.5 + 0.5 * Math.sin(x / size * Math.PI * 24);
+        v = Math.round(70 + rib * 150);
+      } else if (kind === "wall") {
+        v = Math.round(168 + hash2(x, y) * 28);
+      } else if (kind === "timber") {
+        const plank = Math.floor(y / 32);
+        const seam = y % 32 < 2 ? 40 : 0;
+        const grain = hash2(x * 0.35, plank * 17) * 36;
+        v = Math.round(150 + grain - seam);
+      } else if (kind === "concrete") {
+        v = Math.round(150 + hash2(x, y) * 40);
+      } else if (kind === "ground") {
+        v = Math.round(140 + hash2(x * 0.7, y * 0.7) * 50);
+      }
+      const i = (y * size + x) * 4;
+      data[i] = data[i + 1] = data[i + 2] = v;
+      data[i + 3] = 255;
+    }
+  }
+  return data;
+}
+function canvasFrom(data, size) {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const img = ctx.createImageData(size, size);
+  img.data.set(data);
+  ctx.putImageData(img, 0, 0);
+  return canvas;
+}
+function lookMap(kind) {
+  let tex = maps.get(kind);
+  if (tex) return tex;
+  const size = LOOK.texSize;
+  const data = paint(kind, size);
+  const canvas = canvasFrom(data, size);
+  tex = canvas ? new CanvasTexture(canvas) : new DataTexture(data, size, size);
+  tex.wrapS = tex.wrapT = RepeatWrapping;
+  tex.colorSpace = NoColorSpace;
+  tex.magFilter = LinearFilter;
+  tex.minFilter = LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  maps.set(kind, tex);
+  return tex;
+}
+function cached(key, make) {
+  let mat = mats.get(key);
   if (!mat) {
-    mat = new MeshBasicMaterial({ color });
-    serviceMats.set(color, mat);
+    mat = make();
+    mats.set(key, mat);
   }
   return mat;
 }
+function withBump(params, kind, scale) {
+  if (typeof document === "undefined") return params;
+  return { ...params, bumpMap: lookMap(kind), bumpScale: scale };
+}
+function pbr(key, params) {
+  return cached(key, () => new MeshStandardMaterial(params));
+}
+function serviceMat(color) {
+  const hex = new Color(color).getHex();
+  return cached(`svc:${hex}`, () => {
+    return new MeshStandardMaterial({
+      color: hex,
+      roughness: LOOK.service.roughness,
+      metalness: LOOK.service.metalness,
+      emissive: hex,
+      emissiveIntensity: LOOK.service.emissiveIntensity
+    });
+  });
+}
 function paintMat(colour, reveal) {
-  const key = `${colour}:${reveal ? 1 : 0}`;
-  let mat = paintMats.get(key);
-  if (!mat) {
-    mat = new MeshLambertMaterial({
+  return cached(`paint:${colour}:${reveal ? 1 : 0}`, () => {
+    return new MeshStandardMaterial({
       color: colour,
+      roughness: LOOK.wall.roughness,
+      metalness: 0,
       side: DoubleSide,
       transparent: !!reveal,
       opacity: reveal ? 0.42 : 1,
-      depthWrite: !reveal
+      depthWrite: !reveal,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
     });
-    paintMats.set(key, mat);
-  }
-  return mat;
+  });
 }
+var LOOK, maps, mats, wallMat, wallReveal, wallSel, floorMat, floorSel, frameMat, doorMat, roofMat, roofGlass, glassMat, timber, studMat, rafterMat, stumpMat, bearerMat, stepMat, basementFloorMat, retainMat, rampMat, bayMat, plasterMat, postMat, insulationMat, wrapMat, sarkingMat, wetMat, COVER_MAT, groundBump, groundMat, pipeWrapMat, hwsMat, arrayMat, arraySelMat, equipMats;
+var init_look3d = __esm({
+  "js/look3d.js"() {
+    init_three_module();
+    init_constants();
+    LOOK = {
+      texSize: 256,
+      roof: { roughness: 0.5, metalness: 0.3, bumpScale: 0.12 },
+      metal: { roughness: 0.4, metalness: 0.5 },
+      wall: { roughness: 0.7, metalness: 0, bumpScale: 0.02 },
+      plaster: { roughness: 0.92, metalness: 0 },
+      timber: { roughness: 0.58, metalness: 0, bumpScale: 0.035 },
+      concrete: { roughness: 0.82, metalness: 0, bumpScale: 0.018 },
+      frame: { roughness: 0.45, metalness: 0.3 },
+      glass: { color: 9417668, roughness: 0.05, metalness: 0.05, opacity: 0.34 },
+      ground: { roughness: 0.92, metalness: 0, bumpScale: 0.02 },
+      service: { roughness: 0.45, metalness: 0, emissiveIntensity: 0.25 }
+    };
+    maps = /* @__PURE__ */ new Map();
+    mats = /* @__PURE__ */ new Map();
+    wallMat = pbr(
+      "wall",
+      withBump(
+        {
+          color: COLORS.wall3d,
+          roughness: LOOK.wall.roughness,
+          metalness: LOOK.wall.metalness,
+          side: DoubleSide
+        },
+        "wall",
+        LOOK.wall.bumpScale
+      )
+    );
+    wallReveal = pbr(
+      "wallReveal",
+      withBump(
+        {
+          color: COLORS.wall3d,
+          roughness: LOOK.wall.roughness,
+          metalness: 0,
+          side: DoubleSide,
+          transparent: true,
+          opacity: 0.42,
+          depthWrite: false
+        },
+        "wall",
+        LOOK.wall.bumpScale
+      )
+    );
+    wallSel = pbr("wallSel", {
+      color: COLORS.accent,
+      roughness: LOOK.wall.roughness,
+      metalness: 0,
+      side: DoubleSide
+    });
+    floorMat = pbr(
+      "floor",
+      withBump(
+        {
+          color: COLORS.floor,
+          roughness: LOOK.timber.roughness,
+          metalness: 0
+        },
+        "timber",
+        LOOK.timber.bumpScale
+      )
+    );
+    floorSel = pbr("floorSel", {
+      color: 12046272,
+      roughness: LOOK.timber.roughness,
+      metalness: 0
+    });
+    frameMat = pbr("frame", {
+      color: COLORS.frame,
+      roughness: LOOK.frame.roughness,
+      metalness: LOOK.frame.metalness
+    });
+    doorMat = pbr(
+      "door",
+      withBump(
+        {
+          color: 13350810,
+          roughness: LOOK.timber.roughness,
+          metalness: 0
+        },
+        "timber",
+        LOOK.timber.bumpScale
+      )
+    );
+    roofMat = pbr(
+      "roof",
+      withBump(
+        {
+          color: 10726566,
+          roughness: LOOK.roof.roughness,
+          metalness: LOOK.roof.metalness,
+          side: DoubleSide
+        },
+        "roof",
+        LOOK.roof.bumpScale
+      )
+    );
+    roofGlass = pbr("roofGlass", {
+      color: 12963272,
+      roughness: 0.2,
+      metalness: 0.05,
+      side: DoubleSide,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false
+    });
+    glassMat = pbr("glass", {
+      color: LOOK.glass.color,
+      roughness: LOOK.glass.roughness,
+      metalness: LOOK.glass.metalness,
+      transparent: true,
+      opacity: LOOK.glass.opacity,
+      depthWrite: false
+    });
+    timber = pbr(
+      "timber",
+      withBump(
+        {
+          color: 12887412,
+          roughness: LOOK.timber.roughness,
+          metalness: 0
+        },
+        "timber",
+        LOOK.timber.bumpScale
+      )
+    );
+    studMat = pbr("stud", {
+      color: 7033668,
+      roughness: LOOK.timber.roughness,
+      metalness: 0
+    });
+    rafterMat = pbr("rafter", {
+      color: 9070660,
+      roughness: LOOK.timber.roughness,
+      metalness: 0
+    });
+    stumpMat = pbr("stump", {
+      color: 7033668,
+      roughness: LOOK.metal.roughness,
+      metalness: 0.15
+    });
+    bearerMat = pbr("bearer", {
+      color: 6047286,
+      roughness: LOOK.timber.roughness,
+      metalness: 0
+    });
+    stepMat = pbr(
+      "step",
+      withBump(
+        {
+          color: 14273462,
+          roughness: LOOK.concrete.roughness,
+          metalness: 0
+        },
+        "concrete",
+        LOOK.concrete.bumpScale
+      )
+    );
+    basementFloorMat = pbr(
+      "basementFloor",
+      withBump(
+        {
+          color: 12761254,
+          roughness: LOOK.concrete.roughness,
+          metalness: 0
+        },
+        "concrete",
+        LOOK.concrete.bumpScale
+      )
+    );
+    retainMat = pbr("retain", {
+      color: 14143942,
+      roughness: LOOK.concrete.roughness,
+      metalness: 0,
+      side: DoubleSide
+    });
+    rampMat = pbr(
+      "ramp",
+      withBump(
+        {
+          color: 9274484,
+          roughness: LOOK.concrete.roughness,
+          metalness: 0,
+          side: DoubleSide
+        },
+        "concrete",
+        LOOK.concrete.bumpScale
+      )
+    );
+    bayMat = pbr("bay", {
+      color: 8362636,
+      roughness: LOOK.concrete.roughness,
+      metalness: 0
+    });
+    plasterMat = pbr("plaster", {
+      color: 15723748,
+      roughness: LOOK.plaster.roughness,
+      metalness: 0
+    });
+    postMat = pbr("post", {
+      color: 7033668,
+      roughness: LOOK.metal.roughness,
+      metalness: LOOK.metal.metalness
+    });
+    insulationMat = pbr("insulation", {
+      color: 13934714,
+      roughness: 0.95,
+      metalness: 0,
+      side: DoubleSide
+    });
+    wrapMat = pbr("wrap", {
+      color: 4025226,
+      roughness: 0.7,
+      metalness: 0,
+      side: DoubleSide,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false
+    });
+    sarkingMat = pbr("sarking", {
+      color: 9085104,
+      roughness: 0.7,
+      metalness: 0,
+      side: DoubleSide,
+      transparent: true,
+      opacity: 0.4,
+      depthWrite: false
+    });
+    wetMat = pbr("wet", {
+      color: 8304841,
+      roughness: 0.4,
+      metalness: 0,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false
+    });
+    COVER_MAT = {
+      tiles: pbr("coverTiles", { color: 12964052, roughness: 0.45, metalness: 0 }),
+      timber: floorMat,
+      carpet: pbr("coverCarpet", { color: 12035210, roughness: 0.95, metalness: 0 })
+    };
+    groundBump = typeof document === "undefined" ? null : lookMap("ground");
+    if (groundBump) groundBump.repeat.set(32, 32);
+    groundMat = pbr("ground", {
+      color: COLORS.ground,
+      roughness: LOOK.ground.roughness,
+      metalness: 0,
+      bumpMap: groundBump,
+      bumpScale: LOOK.ground.bumpScale,
+      side: DoubleSide
+    });
+    pipeWrapMat = pbr("pipeWrap", {
+      color: 13616822,
+      roughness: 0.85,
+      metalness: 0,
+      transparent: true,
+      opacity: 0.55
+    });
+    hwsMat = pbr("hws", {
+      color: 14275269,
+      roughness: 0.4,
+      metalness: 0.35
+    });
+    arrayMat = pbr("array", { color: 1782576, roughness: 0.35, metalness: 0.45 });
+    arraySelMat = pbr("arraySel", { color: 7252116, roughness: 0.35, metalness: 0.45 });
+    equipMats = {
+      battery: pbr("eqBattery", { color: 3104080, roughness: 0.45, metalness: 0.2 }),
+      inverter: pbr("eqInverter", { color: 2894376, roughness: 0.4, metalness: 0.35 }),
+      charger: pbr("eqCharger", { color: 4025167, roughness: 0.45, metalness: 0.2 }),
+      generator: pbr("eqGenerator", { color: 7033668, roughness: 0.5, metalness: 0.25 }),
+      selected: pbr("eqSel", { color: 9419172, roughness: 0.45, metalness: 0.2 })
+    };
+  }
+});
+
+// js/house3d.js
 function stumpDrop(plan) {
   const stumps = plan.stumps || [];
   return stumps.length ? Math.max(...stumps.map((s) => s.height || 0.45)) : 0;
@@ -39231,20 +39590,24 @@ function stumpDrop(plan) {
 function buildHouse(plan, selectedRoomId = null) {
   const house = new Group();
   house.name = "house";
-  function addPoly(points, material, name) {
+  function addPoly(points, material, name, cast = true) {
     const positions = new Float32Array(points.length * 3);
+    const uvs = new Float32Array(points.length * 2);
     points.forEach((p, i) => {
       positions[i * 3] = p[0];
       positions[i * 3 + 1] = p[1];
       positions[i * 3 + 2] = p[2];
+      uvs[i * 2] = p[0];
+      uvs[i * 2 + 1] = p[2];
     });
     const geo = new BufferGeometry();
     geo.setAttribute("position", new BufferAttribute(positions, 3));
+    geo.setAttribute("uv", new BufferAttribute(uvs, 2));
     geo.setIndex(points.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]);
     geo.computeVertexNormals();
     const mesh = new Mesh(geo, material);
     mesh.name = name;
-    mesh.castShadow = true;
+    mesh.castShadow = cast;
     mesh.receiveShadow = true;
     house.add(mesh);
   }
@@ -39290,16 +39653,12 @@ function buildHouse(plan, selectedRoomId = null) {
     if (op.type === "window") {
       const glass = new Mesh(
         new BoxGeometry(Math.max(0.1, op.width - 0.04), Math.max(0.1, op.height - 0.04), 0.02),
-        new MeshLambertMaterial({
-          color: 9350328,
-          transparent: true,
-          opacity: 0.32,
-          depthWrite: false
-        })
+        glassMat
       );
       glass.name = "window";
       glass.position.set(px2, midY, pz2);
       glass.rotation.y = -ang;
+      glass.castShadow = false;
       tag(glass);
       house.add(glass);
       put(0.03, op.height - 0.04, 0.03, 0, midY, 0);
@@ -39331,7 +39690,7 @@ function buildHouse(plan, selectedRoomId = null) {
   function addPaintFace(wall, shape, ang, sign2, colour, reveal2) {
     const mesh = new Mesh(new ShapeGeometry(shape), paintMat(colour, reveal2));
     mesh.name = "wall";
-    mesh.castShadow = true;
+    mesh.castShadow = false;
     mesh.receiveShadow = true;
     mesh.rotation.y = -ang;
     const nx = -Math.sin(ang);
@@ -39356,7 +39715,7 @@ function buildHouse(plan, selectedRoomId = null) {
     geo.translate(0, 0, -WALL_THICK / 2);
     const mesh = new Mesh(geo, selected ? wallSel : reveal2 ? wallReveal : wallMat);
     mesh.name = "wall";
-    mesh.castShadow = true;
+    mesh.castShadow = !reveal2;
     mesh.receiveShadow = true;
     mesh.rotation.y = -ang;
     mesh.position.set(wall.a[0], 0, wall.a[1]);
@@ -39432,7 +39791,7 @@ function buildHouse(plan, selectedRoomId = null) {
       geo.translate(0, 0, -INSULATION_THICK / 2);
       const mesh = new Mesh(geo, insulationMat);
       mesh.name = "insulation";
-      mesh.castShadow = true;
+      mesh.castShadow = false;
       mesh.receiveShadow = true;
       mesh.rotation.y = -ang;
       mesh.position.set(wall.a[0], 0, wall.a[1]);
@@ -39444,7 +39803,7 @@ function buildHouse(plan, selectedRoomId = null) {
     const fillBox = fillModel?.box;
     for (const face of fillCavityFaces(modelPlan)) {
       if (!fillBox) {
-        addPoly(face, insulationMat, "insulation");
+        addPoly(face, insulationMat, "insulation", false);
         continue;
       }
       const cx = (fillBox.minX + fillBox.maxX) / 2;
@@ -39457,14 +39816,16 @@ function buildHouse(plan, selectedRoomId = null) {
           return [x + dx / len * 0.02, y, z + dz / len * 0.02];
         }),
         insulationMat,
-        "insulation"
+        "insulation",
+        false
       );
     }
     for (const quad of roofCavityQuads(modelPlan)) {
       addPoly(
         quad.map(([x, y, z]) => [x, y - 0.04, z]),
         insulationMat,
-        "insulation"
+        "insulation",
+        false
       );
     }
   }
@@ -39494,7 +39855,8 @@ function buildHouse(plan, selectedRoomId = null) {
         addPoly(
           quad.map(([x, z]) => [x, model.height(x, z) - 0.03, z]),
           sarkingMat,
-          "barrier"
+          "barrier",
+          false
         );
       }
     }
@@ -39521,7 +39883,7 @@ function buildHouse(plan, selectedRoomId = null) {
     if (!model) return;
     const yOf = (x, z) => model.height(x, z);
     const surface = glass ? roofGlass : roofMat;
-    for (const quad of model.quads) addPoly(quad.map(([x, z]) => [x, yOf(x, z), z]), surface, "roof");
+    for (const quad of model.quads) addPoly(quad.map(([x, z]) => [x, yOf(x, z), z]), surface, "roof", !glass);
     if (!model.fillWalls) return;
     const { box } = model;
     const base = WALL_HEIGHT;
@@ -39616,15 +39978,12 @@ function buildHouse(plan, selectedRoomId = null) {
     slab.userData.deckId = deck.id;
     house.add(slab);
     if (deck.kind === "veranda") {
-      const roof = new Mesh(
-        new BoxGeometry(r.w, 0.05, r.d),
-        new MeshLambertMaterial({ color: 15723748 })
-      );
+      const roof = new Mesh(new BoxGeometry(r.w, 0.05, r.d), plasterMat);
       roof.name = "deck";
       roof.position.set(r.x + r.w / 2, 2.35, r.z + r.d / 2);
       house.add(roof);
       for (const p of deckCorners(r)) {
-        const post = new Mesh(new BoxGeometry(0.09, 2.35 + drop2, 0.09), stumpMat);
+        const post = new Mesh(new BoxGeometry(0.09, 2.35 + drop2, 0.09), postMat);
         post.name = "deck";
         post.position.set(p[0], 2.35 / 2 - drop2 / 2, p[1]);
         house.add(post);
@@ -39749,10 +40108,7 @@ function buildHouse(plan, selectedRoomId = null) {
     g.name = "equipment";
     g.position.set((Number(eq.x) || 0) + w / 2, base, (Number(eq.z) || 0) + d / 2);
     g.rotation.y = -azimuth;
-    const panel = new Mesh(
-      new BoxGeometry(w, 0.05, d),
-      new MeshLambertMaterial({ color: selected ? 7252116 : 1782576 })
-    );
+    const panel = new Mesh(new BoxGeometry(w, 0.05, d), selected ? arraySelMat : arrayMat);
     panel.rotation.x = tilt;
     panel.position.y = Math.sin(tilt) * (d / 2);
     panel.castShadow = true;
@@ -39768,10 +40124,9 @@ function buildHouse(plan, selectedRoomId = null) {
     const d = Math.max(0.1, Math.abs(Number(eq.d) || spec.d));
     const h = spec.h;
     const onSoil = eq.kind === "generator";
-    const colors = { battery: 3104080, inverter: 2894376, charger: 4025167, generator: 7033668 };
     const mesh = new Mesh(
       new BoxGeometry(w, h, d),
-      new MeshLambertMaterial({ color: selected ? 9419172 : colors[eq.kind] || 3104080 })
+      selected ? equipMats.selected : equipMats[eq.kind] || equipMats.battery
     );
     mesh.name = "equipment";
     mesh.position.set((Number(eq.x) || 0) + w / 2, (onSoil ? -drop2 : 0) + h / 2, (Number(eq.z) || 0) + d / 2);
@@ -39801,10 +40156,9 @@ function buildHouse(plan, selectedRoomId = null) {
     const dz = b[1] - a[1];
     const len = Math.hypot(dx, dz);
     if (len < 0.04) return;
-    const mat = new MeshLambertMaterial({ color });
-    const mesh = ignorePick(new Mesh(new CylinderGeometry(radius, radius, len, 12), mat));
+    const mesh = ignorePick(new Mesh(new CylinderGeometry(radius, radius, len, 12), serviceMat(color)));
     mesh.name = name;
-    mesh.castShadow = true;
+    mesh.castShadow = false;
     const dir = new Vector3(dx / len, 0, dz / len);
     mesh.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), dir);
     mesh.position.set((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2);
@@ -39814,7 +40168,7 @@ function buildHouse(plan, selectedRoomId = null) {
       const wrap = ignorePick(
         new Mesh(
           new CylinderGeometry(radius * 1.35, radius * 1.35, len, 12),
-          new MeshLambertMaterial({ color: 13616822, transparent: true, opacity: 0.55 })
+          pipeWrapMat
         )
       );
       wrap.name = `${name}-insul`;
@@ -39824,10 +40178,10 @@ function buildHouse(plan, selectedRoomId = null) {
     }
   }
   function addHousing(x, z, w, h, d, color, name, y) {
-    const mesh = ignorePick(new Mesh(new BoxGeometry(w, h, d), new MeshLambertMaterial({ color })));
+    const mesh = ignorePick(new Mesh(new BoxGeometry(w, h, d), serviceMat(color)));
     mesh.name = name;
     mesh.position.set(x, y ?? h / 2, z);
-    mesh.castShadow = true;
+    mesh.castShadow = false;
     mesh.receiveShadow = true;
     house.add(mesh);
     return mesh;
@@ -39884,10 +40238,10 @@ function buildHouse(plan, selectedRoomId = null) {
       for (const fixture of modelPlan.fixtures || []) {
         if (!FIXTURE_KINDS.includes(fixture.kind)) continue;
         if (fixture.kind === "hwu") {
-          const tank = ignorePick(new Mesh(new CylinderGeometry(0.28, 0.28, 1.35, 18), new MeshLambertMaterial({ color: 14275269 })));
+          const tank = ignorePick(new Mesh(new CylinderGeometry(0.28, 0.28, 1.35, 18), hwsMat));
           tank.name = "hws";
           tank.position.set(Number(fixture.x), 0.7, Number(fixture.z));
-          tank.castShadow = true;
+          tank.castShadow = false;
           house.add(tank);
         } else {
           addMarker(Number(fixture.x), Number(fixture.z), FIXTURE_3D[fixture.kind], "fixture");
@@ -39909,7 +40263,7 @@ function buildHouse(plan, selectedRoomId = null) {
         else if (node.kind === "manifold" || node.kind === "prv") addHousing(node.x, node.z, 0.28, 0.22, 0.16, 440020, node.kind, 0.55);
         else if (node.kind === "diffuser" || node.kind === "return" || node.kind === "wifiap") {
           const tint = node.kind === "wifiap" ? 6333946 : node.kind === "return" ? 3462041 : 1096065;
-          const disc = ignorePick(new Mesh(new CylinderGeometry(0.16, 0.16, 0.04, 16), new MeshLambertMaterial({ color: tint })));
+          const disc = ignorePick(new Mesh(new CylinderGeometry(0.16, 0.16, 0.04, 16), serviceMat(tint)));
           disc.position.set(node.x, 2.62, node.z);
           disc.name = node.kind;
           house.add(disc);
@@ -39920,7 +40274,7 @@ function buildHouse(plan, selectedRoomId = null) {
       const condenser = (modelPlan.furniture || []).find((f) => f.type === "condenser" && !f.hidden);
       if (condenser && (lens === "all" || lens === "hvac")) {
         addHousing(condenser.x, condenser.z, 0.86, 0.62, 0.36, 366185, "condenser", 0.34);
-        const fan = ignorePick(new Mesh(new CylinderGeometry(0.16, 0.16, 0.04, 16), new MeshLambertMaterial({ color: 3817532 })));
+        const fan = ignorePick(new Mesh(new CylinderGeometry(0.16, 0.16, 0.04, 16), serviceMat(3817532)));
         fan.rotation.x = Math.PI / 2;
         fan.position.set(condenser.x, 0.38, condenser.z + 0.19);
         house.add(fan);
@@ -40103,7 +40457,7 @@ function buildHouse(plan, selectedRoomId = null) {
   addServices(plan);
   return house;
 }
-var wallMat, wallReveal, wallSel, floorMat, floorSel, frameMat, doorMat, roofMat, roofGlass, serviceMats, FITTING_3D, FIXTURE_3D, timber, studMat, rafterMat, stumpMat, bearerMat, stepMat, basementFloorMat, retainMat, rampMat, bayMat, insulationMat, wrapMat, sarkingMat, wetMat, COVER_MAT, paintMats;
+var FITTING_3D, FIXTURE_3D;
 var init_house3d = __esm({
   "js/house3d.js"() {
     init_three_module();
@@ -40124,28 +40478,7 @@ var init_house3d = __esm({
     init_power();
     init_roof();
     init_site();
-    wallMat = new MeshLambertMaterial({ color: COLORS.wall3d, side: DoubleSide });
-    wallReveal = new MeshLambertMaterial({
-      color: COLORS.wall3d,
-      side: DoubleSide,
-      transparent: true,
-      opacity: 0.42,
-      depthWrite: false
-    });
-    wallSel = new MeshLambertMaterial({ color: COLORS.accent, side: DoubleSide });
-    floorMat = new MeshLambertMaterial({ color: COLORS.floor });
-    floorSel = new MeshLambertMaterial({ color: 12046272 });
-    frameMat = new MeshLambertMaterial({ color: COLORS.frame });
-    doorMat = new MeshLambertMaterial({ color: 13350810 });
-    roofMat = new MeshLambertMaterial({ color: 9081740, side: DoubleSide });
-    roofGlass = new MeshLambertMaterial({
-      color: 12963272,
-      side: DoubleSide,
-      transparent: true,
-      opacity: 0.14,
-      depthWrite: false
-    });
-    serviceMats = /* @__PURE__ */ new Map();
+    init_look3d();
     FITTING_3D = {
       point: { color: 16498468, y: 0.4, box: [0.14, 0.14, 0.08] },
       light: { color: 16498468, y: 2.48, sphere: 0.1 },
@@ -40164,46 +40497,6 @@ var init_house3d = __esm({
       hwu: { color: 11887946, y: 0.7, box: [0.48, 1.3, 0.48] },
       tank: { color: 4025226, y: 0.75, cylinder: [0.65, 1.5] }
     };
-    timber = new MeshLambertMaterial({ color: 12887412 });
-    studMat = new MeshLambertMaterial({ color: 7033668 });
-    rafterMat = new MeshLambertMaterial({ color: 9070660 });
-    stumpMat = new MeshLambertMaterial({ color: 7033668 });
-    bearerMat = new MeshLambertMaterial({ color: 6047286 });
-    stepMat = new MeshLambertMaterial({ color: 14273462 });
-    basementFloorMat = new MeshLambertMaterial({ color: 12761254 });
-    retainMat = new MeshLambertMaterial({ color: 14143942, side: DoubleSide });
-    rampMat = new MeshLambertMaterial({ color: 9274484, side: DoubleSide });
-    bayMat = new MeshLambertMaterial({ color: 8362636 });
-    insulationMat = new MeshLambertMaterial({
-      color: 13934714,
-      side: DoubleSide
-    });
-    wrapMat = new MeshLambertMaterial({
-      color: 4025226,
-      side: DoubleSide,
-      transparent: true,
-      opacity: 0.55,
-      depthWrite: false
-    });
-    sarkingMat = new MeshLambertMaterial({
-      color: 9085104,
-      side: DoubleSide,
-      transparent: true,
-      opacity: 0.4,
-      depthWrite: false
-    });
-    wetMat = new MeshLambertMaterial({
-      color: 8304841,
-      transparent: true,
-      opacity: 0.45,
-      depthWrite: false
-    });
-    COVER_MAT = {
-      tiles: new MeshLambertMaterial({ color: 12964052 }),
-      timber: new MeshLambertMaterial({ color: COLORS.floor }),
-      carpet: new MeshLambertMaterial({ color: 12035210 })
-    };
-    paintMats = /* @__PURE__ */ new Map();
   }
 });
 
@@ -41225,6 +41518,7 @@ var init_OrbitControls = __esm({
 var view3d_exports = {};
 __export(view3d_exports, {
   CLICK_PX: () => CLICK_PX,
+  VIEW3D_LOOK: () => VIEW3D_LOOK,
   createView3D: () => createView3D,
   orbitLimits: () => orbitLimits,
   pointerDragged: () => pointerDragged
@@ -41249,6 +41543,12 @@ function createView3D(canvas) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFSoftShadowMap;
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMappingExposure = VIEW3D_LOOK.exposure;
+  renderer.outputColorSpace = SRGBColorSpace;
+  canvas.dataset.toneMapping = VIEW3D_LOOK.toneMapping;
+  canvas.dataset.exposure = String(VIEW3D_LOOK.exposure);
+  canvas.dataset.colorSpace = VIEW3D_LOOK.outputColorSpace;
   const scene = new Scene();
   scene.background = new Color(COLORS.paper);
   scene.fog = new Fog(COLORS.paper, 40, 90);
@@ -41267,14 +41567,17 @@ function createView3D(canvas) {
   controls.screenSpacePanning = limits.screenSpacePanning;
   controls.mouseButtons.MIDDLE = -1;
   controls.target.set(6, 0, 6);
-  const hemi = new HemisphereLight(15922680, 13222064, 0.85);
+  controls.addEventListener("change", () => {
+    dirty = true;
+  });
+  const hemi = new HemisphereLight(VIEW3D_LOOK.sky, VIEW3D_LOOK.bounce, 0.85);
   scene.add(hemi);
-  const sun = new DirectionalLight(16774888, 1.25);
+  const sun = new DirectionalLight(VIEW3D_LOOK.sun, 1.25);
   sun.position.set(12, 22, 8);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.bias = -4e-4;
-  sun.shadow.normalBias = 0.04;
+  sun.shadow.bias = VIEW3D_LOOK.shadowBias;
+  sun.shadow.normalBias = VIEW3D_LOOK.shadowNormalBias;
   sun.shadow.camera.near = 0.5;
   sun.shadow.camera.far = 80;
   sun.shadow.camera.left = -20;
@@ -41283,7 +41586,6 @@ function createView3D(canvas) {
   sun.shadow.camera.bottom = -20;
   scene.add(sun);
   scene.add(sun.target);
-  const groundMat = new MeshLambertMaterial({ color: COLORS.ground, side: DoubleSide });
   const ground = new Mesh(new CircleGeometry(40, 48), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.02;
@@ -41303,6 +41605,11 @@ function createView3D(canvas) {
   let selectedRoomId = null;
   let raf = 0;
   let running = true;
+  let dirty = true;
+  function paneVisible() {
+    const el = canvas.parentElement || canvas;
+    return el.clientWidth > 1 && el.clientHeight > 1;
+  }
   function resize() {
     const el = canvas.parentElement || canvas;
     const w = Math.max(1, el.clientWidth);
@@ -41310,6 +41617,7 @@ function createView3D(canvas) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    dirty = true;
   }
   function clearHouse() {
     while (house.children.length) {
@@ -41351,7 +41659,7 @@ function createView3D(canvas) {
       geo.setAttribute("position", new Float32BufferAttribute(arr, 3));
       const line = new LineSegments(
         geo,
-        new LineBasicMaterial({ color, transparent: true, opacity })
+        new LineBasicMaterial({ color, transparent: true, opacity, toneMapped: false })
       );
       line.name = "floor-grid";
       house.add(line);
@@ -41444,11 +41752,21 @@ function createView3D(canvas) {
     }
     const geo = new BufferGeometry();
     geo.setAttribute("position", new Float32BufferAttribute(positions, 3));
+    groundUv(geo);
     geo.computeVertexNormals();
     const mesh = new Mesh(geo, groundMat);
     mesh.name = "ground";
     mesh.receiveShadow = true;
     return mesh;
+  }
+  function groundUv(geo) {
+    const pos = geo.getAttribute("position");
+    const uv = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      uv[i * 2] = pos.getX(i);
+      uv[i * 2 + 1] = pos.getZ(i);
+    }
+    geo.setAttribute("uv", new BufferAttribute(uv, 2));
   }
   function syncGround(plan) {
     if (slopeGround) {
@@ -41487,6 +41805,7 @@ function createView3D(canvas) {
         )
       );
       geo.setIndex([0, 1, 2, 0, 2, 3]);
+      groundUv(geo);
       geo.computeVertexNormals();
       slopeGround = new Mesh(geo, groundMat);
       slopeGround.name = "ground";
@@ -41551,6 +41870,7 @@ function createView3D(canvas) {
     if (!positions.length) return;
     const geo = new BufferGeometry();
     geo.setAttribute("position", new Float32BufferAttribute(positions, 3));
+    groundUv(geo);
     geo.computeVertexNormals();
     const mesh = new Mesh(geo, groundMat);
     mesh.name = "ground-skirt";
@@ -41575,13 +41895,13 @@ function createView3D(canvas) {
     const dist2 = 36;
     const radius = Math.hypot(span / 2, 6) + 4;
     if (pos.altitude > 0) {
-      sun.intensity = 1.45;
-      hemi.intensity = 0.38;
+      sun.intensity = 1.55;
+      hemi.intensity = 0.42;
       sun.castShadow = true;
       sun.position.set(cx + east * dist2, Math.max(up, 0.02) * dist2, cz + north * dist2);
     } else {
       sun.intensity = 0.08;
-      hemi.intensity = 0.72;
+      hemi.intensity = 0.78;
       sun.castShadow = false;
       sun.position.set(cx, dist2, cz + 1);
     }
@@ -41604,6 +41924,7 @@ function createView3D(canvas) {
     const built = buildHouse(plan, selectedRoomId);
     while (built.children.length) house.add(built.children[0]);
     placeSun(plan);
+    dirty = true;
   }
   function fit(plan) {
     const b = planBox(plan);
@@ -41663,6 +41984,7 @@ function createView3D(canvas) {
     const lookZ = pitLook ? pitLook.rect.z + pitLook.rect.d / 2 : cz;
     controls.target.set(lookX, lookY, lookZ);
     controls.update();
+    dirty = true;
   }
   function topView(plan) {
     const b = planBox(plan);
@@ -41672,10 +41994,15 @@ function createView3D(canvas) {
     camera.position.set(cx, span * 1.6, cz + 0.05);
     controls.target.set(cx, 0, cz);
     controls.update();
+    dirty = true;
   }
   function tick() {
     if (!running) return;
-    controls.update();
+    raf = requestAnimationFrame(tick);
+    if (!paneVisible()) return;
+    const moved = controls.update();
+    if (!moved && !dirty) return;
+    dirty = false;
     canvas.dataset.distance = controls.getDistance().toFixed(3);
     canvas.dataset.polar = controls.getPolarAngle().toFixed(4);
     canvas.dataset.targetX = controls.target.x.toFixed(3);
@@ -41683,7 +42010,8 @@ function createView3D(canvas) {
     canvas.dataset.yaw = controls.getAzimuthalAngle().toFixed(4);
     canvas.dataset.pitch = (Math.PI / 2 - controls.getPolarAngle()).toFixed(4);
     renderer.render(scene, camera);
-    raf = requestAnimationFrame(tick);
+    canvas.dataset.drawCalls = String(renderer.info.render.calls);
+    canvas.dataset.triangles = String(renderer.info.render.triangles);
   }
   function pickHit2(e) {
     const rect2 = canvas.getBoundingClientRect();
@@ -41720,6 +42048,7 @@ function createView3D(canvas) {
     const forward = new Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
     controls.target.copy(camera.position).addScaledVector(forward, dist2);
     controls.update();
+    dirty = true;
   }
   canvas.addEventListener("pointerdown", (e) => {
     if (e.button === 1) {
@@ -41818,12 +42147,11 @@ function createView3D(canvas) {
       ro.disconnect();
       controls.dispose();
       if (slopeGround) slopeGround.geometry.dispose();
-      groundMat.dispose();
       renderer.dispose();
     }
   };
 }
-var CLICK_PX;
+var CLICK_PX, VIEW3D_LOOK;
 var init_view3d = __esm({
   "js/view3d.js"() {
     init_three_module();
@@ -41833,10 +42161,21 @@ var init_view3d = __esm({
     init_elements();
     init_geom();
     init_house3d();
+    init_look3d();
     init_roof();
     init_site();
     init_sun();
     CLICK_PX = 5;
+    VIEW3D_LOOK = {
+      toneMapping: "ACESFilmic",
+      exposure: 1.05,
+      outputColorSpace: "srgb",
+      shadowBias: -3e-4,
+      shadowNormalBias: 0.03,
+      sun: 16774368,
+      sky: 13624309,
+      bounce: 9208948
+    };
   }
 });
 
@@ -46569,16 +46908,16 @@ function validatePlan(data) {
       return;
     }
     for (const face of ["inside", "outside"]) {
-      const paint = w[face];
-      if (paint == null) continue;
-      if (typeof paint !== "object" || Array.isArray(paint)) {
+      const paint2 = w[face];
+      if (paint2 == null) continue;
+      if (typeof paint2 !== "object" || Array.isArray(paint2)) {
         errors.push(`Wall ${i + 1} ${face} paint must be an object.`);
         continue;
       }
-      if (paint.colour != null && paint.colour !== "" && !normalizeColour(paint.colour)) {
+      if (paint2.colour != null && paint2.colour !== "" && !normalizeColour(paint2.colour)) {
         errors.push(`Wall ${i + 1} ${face} paint colour must be a hex colour.`);
       }
-      if (paint.coats != null && !Number.isFinite(Number(paint.coats))) {
+      if (paint2.coats != null && !Number.isFinite(Number(paint2.coats))) {
         errors.push(`Wall ${i + 1} ${face} paint coats is not a finite number.`);
       }
     }
@@ -51535,7 +51874,7 @@ function mount(root) {
   function render() {
     plan2d.draw();
     view3d?.setSelectedRoom(state.selection?.kind === "room" ? state.selection.id : null);
-    view3d?.rebuild(state);
+    if (state.view !== "plan") view3d?.rebuild(state);
     updateStatus();
     syncTools();
     syncInspector();
@@ -51764,7 +52103,7 @@ function mount(root) {
     requestAnimationFrame(() => {
       plan2d.resize();
       view3d?.resize();
-      view3d?.rebuild(state);
+      if (state.view !== "plan") view3d?.rebuild(state);
     });
   }
   function undo() {
@@ -52906,7 +53245,7 @@ function mount(root) {
       liveQueued = false;
       plan2d.draw();
       view3d?.setSelectedRoom(state.selection?.kind === "room" ? state.selection.id : null);
-      view3d?.rebuild(state);
+      if (state.view !== "plan") view3d?.rebuild(state);
       updateStatus();
       refreshInspectorValues();
       placeInspector();

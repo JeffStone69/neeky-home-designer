@@ -800,7 +800,7 @@ export function mount(root) {
   function render() {
     plan2d.draw();
     view3d?.setSelectedRoom(state.selection?.kind === "room" ? state.selection.id : null);
-    view3d?.rebuild(state);
+    if (state.view !== "plan") view3d?.rebuild(state);
     updateStatus();
     syncTools();
     syncInspector();
@@ -1040,7 +1040,7 @@ export function mount(root) {
     requestAnimationFrame(() => {
       plan2d.resize();
       view3d?.resize();
-      view3d?.rebuild(state);
+      if (state.view !== "plan") view3d?.rebuild(state);
     });
   }
 
@@ -2231,7 +2231,7 @@ export function mount(root) {
       liveQueued = false;
       plan2d.draw();
       view3d?.setSelectedRoom(state.selection?.kind === "room" ? state.selection.id : null);
-      view3d?.rebuild(state);
+      if (state.view !== "plan") view3d?.rebuild(state);
       updateStatus();
       refreshInspectorValues();
       placeInspector();
