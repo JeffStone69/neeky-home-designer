@@ -5,6 +5,7 @@ import { COLORS, WALL_HEIGHT, WALL_THICK } from "./constants.js";
 import { deckCorners, normalizeDeck } from "./elements.js";
 import { addFurniture3d } from "./furniture.js";
 import { bearerRuns, framingMembers } from "./framing.js";
+import { fittingMountH } from "./au-standards.js";
 import { CABLE, FITTING_KINDS, cableType } from "./electrical.js";
 import { pointInPoly } from "./geom.js";
 import { FIXTURE_KINDS, PIPE, pipeType } from "./plumbing.js";
@@ -553,7 +554,7 @@ export function buildHouse(plan, selectedRoomId = null) {
       }
       for (const fitting of modelPlan.fittings || []) {
         if (!FITTING_KINDS.includes(fitting.kind)) continue;
-        addMarker(Number(fitting.x), Number(fitting.z), FITTING_3D[fitting.kind], "fitting");
+        addMarker(Number(fitting.x), Number(fitting.z), { ...FITTING_3D[fitting.kind], y: fittingMountH(fitting) }, "fitting");
       }
     }
     if (modelPlan.showPlumbing === true) {

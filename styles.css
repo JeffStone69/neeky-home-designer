@@ -1209,6 +1209,15 @@
   color: #8f3d32;
 }
 
+.au-warn {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #8a5a12;
+}
+
 .insp-read {
   grid-column: 1 / -1;
   margin: 0;
