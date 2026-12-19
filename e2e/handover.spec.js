@@ -84,9 +84,14 @@ test("barriers, finishes, trim, and HVAC show on the plan, in 3D, and in Materia
   await expect(electrical).toContainText("HVAC");
   await expect(electrical).toContainText("Split-system indoor");
 
+  await expect
+    .poll(async () => {
+      const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("neeky-home-designer-v2")));
+      return (saved.furniture || []).some((piece) => piece.type === "exhaust" || piece.type === "split");
+    })
+    .toBe(true);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("neeky-home-designer-v2")));
   expect(saved.version).toBe(7);
   expect(saved.showBarriers).toBeUndefined();
-  expect((saved.furniture || []).some((piece) => piece.type === "exhaust" || piece.type === "split")).toBe(true);
   expect(errors, errors.join("\n")).toEqual([]);
 });
