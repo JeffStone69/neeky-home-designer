@@ -7,6 +7,7 @@ import { addFurniture3d } from "./furniture.js";
 import { bearerRuns, framingMembers } from "./framing.js";
 import { fittingMountH } from "./au-standards.js";
 import { CABLE, FITTING_KINDS, cableType } from "./electrical.js";
+import { DUCT, NODE, cableOverlayColor, cloneMep, normalizeLens, pipeOverlayColor } from "./mep.js";
 import { pointInPoly } from "./geom.js";
 import { wrapRuns, wetRooms } from "./barriers.js";
 import { roomCover } from "./finish.js";
@@ -50,13 +51,13 @@ function serviceMat(color) {
 }
 
 const FITTING_3D = {
-  point: { color: 0xc45c26, y: 0.4, box: [0.14, 0.14, 0.08] },
-  light: { color: 0xf0d36a, y: 2.48, sphere: 0.1 },
+  point: { color: 0xfbbf24, y: 0.4, box: [0.14, 0.14, 0.08] },
+  light: { color: 0xfbbf24, y: 2.48, sphere: 0.1 },
   switch: { color: 0xf4f1ea, y: 1.15, box: [0.08, 0.14, 0.05] },
-  board: { color: 0x24342c, y: 1.4, box: [0.36, 0.55, 0.1] },
-  data: { color: 0x2a6f97, y: 0.42, box: [0.14, 0.12, 0.08] },
+  board: { color: 0xf59e0b, y: 1.4, box: [0.36, 0.55, 0.1] },
+  data: { color: 0x3b82f6, y: 0.42, box: [0.14, 0.12, 0.08] },
   smoke: { color: 0xd64545, y: 2.58, sphere: 0.09 },
-  ev: { color: 0x6b3fa0, y: 1.15, box: [0.28, 0.42, 0.14] },
+  ev: { color: 0xd97706, y: 1.15, box: [0.28, 0.42, 0.14] },
 };
 
 const FIXTURE_3D = {
@@ -720,22 +721,46 @@ export function buildHouse(plan, selectedRoomId = null) {
   }
 
   function addRun(a, b, y, size, color, name) {
+    addPipe3d(a, b, y, size * 0.5, color, name, false);
+  }
+
+  function addPipe3d(a, b, y, radius, color, name, insulated) {
     if (!a || !b) return;
     const dx = b[0] - a[0];
     const dz = b[1] - a[1];
     const len = Math.hypot(dx, dz);
     if (len < 0.04) return;
-    const mesh = ignorePick(new THREE.Mesh(new THREE.BoxGeometry(len, size, size), serviceMat(color)));
+    const mat = new THREE.MeshLambertMaterial({ color });
+    const mesh = ignorePick(new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, 12), mat));
     mesh.name = name;
+    mesh.castShadow = true;
     const dir = new THREE.Vector3(dx / len, 0, dz / len);
-    const side = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0));
-    if (side.lengthSq() < 1e-8) side.set(0, 0, 1);
-    side.normalize();
-    const up = new THREE.Vector3().crossVectors(side, dir).normalize();
-    mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(dir, up, side));
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
     mesh.position.set((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2);
     mesh.renderOrder = 3;
     house.add(mesh);
+    if (insulated) {
+      const wrap = ignorePick(
+        new THREE.Mesh(
+          new THREE.CylinderGeometry(radius * 1.35, radius * 1.35, len, 12),
+          new THREE.MeshLambertMaterial({ color: 0xcfc6b6, transparent: true, opacity: 0.55 }),
+        ),
+      );
+      wrap.name = `${name}-insul`;
+      wrap.quaternion.copy(mesh.quaternion);
+      wrap.position.copy(mesh.position);
+      house.add(wrap);
+    }
+  }
+
+  function addHousing(x, z, w, h, d, color, name, y) {
+    const mesh = ignorePick(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color })));
+    mesh.name = name;
+    mesh.position.set(x, y ?? h / 2, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    house.add(mesh);
+    return mesh;
   }
 
   function addMarker(x, z, spec, name) {
@@ -758,24 +783,79 @@ export function buildHouse(plan, selectedRoomId = null) {
   }
 
   function addServices(modelPlan) {
-    if (modelPlan.showElectrical === true) {
+    const lens = normalizeLens(modelPlan.utilityLens);
+    const showPower = modelPlan.showElectrical === true && (lens === "all" || lens === "electrical" || lens === "network");
+    const showWater = modelPlan.showPlumbing === true && (lens === "all" || lens === "plumbing");
+    const showAir = lens === "all" || lens === "hvac" || (modelPlan.mep?.ducts || []).length > 0;
+    if (showPower) {
       for (const cable of modelPlan.cables || []) {
-        const spec = CABLE[cableType(cable)];
-        addRun(cable.a, cable.b, spec.y, spec.size, spec.color, "cable");
+        const type = cableType(cable);
+        if (lens === "electrical" && type === "data") continue;
+        if (lens === "network" && type !== "data") continue;
+        const spec = CABLE[type];
+        addPipe3d(cable.a, cable.b, spec.y, Math.max(0.012, spec.size * 0.22), cableOverlayColor(cable, modelPlan), "cable", false);
       }
       for (const fitting of modelPlan.fittings || []) {
         if (!FITTING_KINDS.includes(fitting.kind)) continue;
-        addMarker(Number(fitting.x), Number(fitting.z), { ...FITTING_3D[fitting.kind], y: fittingMountH(fitting) }, "fitting");
+        if (lens === "electrical" && fitting.kind === "data") continue;
+        if (lens === "network" && fitting.kind !== "data") continue;
+        if (fitting.kind === "board") {
+          addHousing(Number(fitting.x), Number(fitting.z), 0.38, 0.58, 0.12, 0xf59e0b, "msb", 1.35);
+        } else {
+          addMarker(Number(fitting.x), Number(fitting.z), { ...FITTING_3D[fitting.kind], y: fittingMountH(fitting) }, "fitting");
+        }
       }
     }
-    if (modelPlan.showPlumbing === true) {
+    if (showWater) {
       for (const pipe of modelPlan.pipes || []) {
-        const spec = PIPE[pipeType(pipe)];
-        addRun(pipe.a, pipe.b, spec.y, spec.size, spec.color, "pipe");
+        const type = pipeType(pipe);
+        const spec = PIPE[type];
+        const radius = type === "waste" ? 0.05 : type === "cold" || type === "hot" ? 0.012 : 0.018;
+        addPipe3d(pipe.a, pipe.b, spec.y, radius, pipeOverlayColor(pipe, modelPlan), "pipe", false);
       }
       for (const fixture of modelPlan.fixtures || []) {
         if (!FIXTURE_KINDS.includes(fixture.kind)) continue;
-        addMarker(Number(fixture.x), Number(fixture.z), FIXTURE_3D[fixture.kind], "fixture");
+        if (fixture.kind === "hwu") {
+          const tank = ignorePick(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 1.35, 18), new THREE.MeshLambertMaterial({ color: 0xd9d2c5 })));
+          tank.name = "hws";
+          tank.position.set(Number(fixture.x), 0.7, Number(fixture.z));
+          tank.castShadow = true;
+          house.add(tank);
+        } else {
+          addMarker(Number(fixture.x), Number(fixture.z), FIXTURE_3D[fixture.kind], "fixture");
+        }
+      }
+    }
+    if (showAir || (modelPlan.mep?.nodes || []).length) {
+      for (const duct of cloneMep(modelPlan.mep).ducts) {
+        if (lens !== "all" && lens !== "hvac" && duct.kind !== "refrigerant") continue;
+        const spec = DUCT[duct.kind] || DUCT.supply;
+        const radius = Math.max(0.04, (duct.size || spec.size) * 0.5);
+        addPipe3d(duct.a, duct.b, spec.y, radius, spec.color, "duct", duct.kind !== "refrigerant");
+      }
+      for (const node of cloneMep(modelPlan.mep).nodes) {
+        const util = NODE[node.kind]?.utility;
+        if (lens !== "all" && util && util !== lens) continue;
+        if (node.kind === "poeswitch" || node.kind === "ont") addHousing(node.x, node.z, 0.48, 0.22, 0.32, 0x2563eb, node.kind, 0.9);
+        else if (node.kind === "fcu") addHousing(node.x, node.z, 1.05, 0.32, 0.62, 0x059669, "fcu", 2.42);
+        else if (node.kind === "manifold" || node.kind === "prv") addHousing(node.x, node.z, 0.28, 0.22, 0.16, 0x06b6d4, node.kind, 0.55);
+        else if (node.kind === "diffuser" || node.kind === "return" || node.kind === "wifiap") {
+          const tint = node.kind === "wifiap" ? 0x60a5fa : node.kind === "return" ? 0x34d399 : 0x10b981;
+          const disc = ignorePick(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.04, 16), new THREE.MeshLambertMaterial({ color: tint })));
+          disc.position.set(node.x, 2.62, node.z);
+          disc.name = node.kind;
+          house.add(disc);
+        } else if (node.kind === "camera") addHousing(node.x, node.z, 0.16, 0.16, 0.16, 0x60a5fa, node.kind, 1.1);
+        else if (node.kind === "vent") addHousing(node.x, node.z, 0.12, 0.9, 0.12, 0x94a3b8, node.kind, 1.4);
+        else addHousing(node.x, node.z, 0.16, 0.16, 0.16, 0x64748b, node.kind, 1.1);
+      }
+      const condenser = (modelPlan.furniture || []).find((f) => f.type === "condenser" && !f.hidden);
+      if (condenser && (lens === "all" || lens === "hvac")) {
+        addHousing(condenser.x, condenser.z, 0.86, 0.62, 0.36, 0x059669, "condenser", 0.34);
+        const fan = ignorePick(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.04, 16), new THREE.MeshLambertMaterial({ color: 0x3a403c })));
+        fan.rotation.x = Math.PI / 2;
+        fan.position.set(condenser.x, 0.38, condenser.z + 0.19);
+        house.add(fan);
       }
     }
   }
@@ -934,6 +1014,7 @@ export function buildHouse(plan, selectedRoomId = null) {
   const reveal =
     (plan.showElectrical === true && ((plan.fittings || []).length > 0 || (plan.cables || []).length > 0)) ||
     (plan.showPlumbing === true && ((plan.fixtures || []).length > 0 || (plan.pipes || []).length > 0)) ||
+    ((plan.mep?.nodes || []).length > 0 || (plan.mep?.ducts || []).length > 0) ||
     plan.showInsulation === true ||
     plan.showBarriers === true;
   addBasement();

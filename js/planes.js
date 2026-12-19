@@ -26,6 +26,8 @@ const KIND_PLANE = {
   cable: "main",
   fixture: "main",
   pipe: "main",
+  mep: "main",
+  duct: "main",
   insulation: "main",
   barrier: "main",
   roof: "roof",

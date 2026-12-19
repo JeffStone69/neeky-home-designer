@@ -1,5 +1,6 @@
 import { SNAP, STORAGE_BACKUP_KEY, STORAGE_KEY } from "./constants.js";
 import { cloneCables, cloneFittings } from "./electrical.js";
+import { cloneMep, defaultMep } from "./mep.js";
 import { cloneFixtures, clonePipes } from "./plumbing.js";
 import { cloneFurn } from "./furniture.js";
 import { cloneInsulation, defaultInsulation } from "./insulation.js";
@@ -27,6 +28,7 @@ export function createState() {
     cables: [],
     fixtures: [],
     pipes: [],
+    mep: defaultMep(),
     power: defaultPower(),
     materials: defaultMaterials(),
     insulation: defaultInsulation(),
@@ -47,6 +49,9 @@ export function createState() {
     showPlumbing: true,
     planPlane: "all",
     planRailOpen: true,
+    utilityLens: "all",
+    showFlowLabels: true,
+    mepStamp: "kitchen",
     cableType: "power",
     pipeType: "cold",
     snap: SNAP,
@@ -82,6 +87,7 @@ export function snapshot(state) {
     cables: cloneCables(state.cables),
     fixtures: cloneFixtures(state.fixtures),
     pipes: clonePipes(state.pipes),
+    mep: cloneMep(state.mep),
     power: clonePower(state.power),
     materials: cloneMaterials(state.materials),
     insulation: cloneInsulation(state.insulation),
@@ -107,6 +113,7 @@ export function applySnapshot(state, s) {
   state.cables = cloneCables(s.cables);
   state.fixtures = cloneFixtures(s.fixtures);
   state.pipes = clonePipes(s.pipes);
+  state.mep = cloneMep(s.mep);
   state.power = clonePower(s.power);
   state.materials = cloneMaterials(s.materials);
   state.insulation = cloneInsulation(s.insulation);

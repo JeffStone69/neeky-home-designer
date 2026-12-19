@@ -24,10 +24,10 @@ export const FIXTURE = {
 export const PIPE_TYPES = ["cold", "hot", "waste", "storm"];
 
 export const PIPE = {
-  cold: { label: "Cold supply", color: "#1d6a9a", dash: [], width: 2.2, y: 0.28, size: 0.11 },
-  hot: { label: "Hot supply", color: "#c44536", dash: [8, 4], sheetDash: [2.2, 1.1], width: 2, y: 0.48, size: 0.1 },
-  waste: { label: "Waste", color: "#6b5344", dash: [3, 3], sheetDash: [0.9, 0.9], width: 2.4, y: 0.14, size: 0.12 },
-  storm: { label: "Stormwater", color: "#2f6b4f", dash: [12, 4], sheetDash: [3.6, 1.2], width: 2, y: 0.2, size: 0.11 },
+  cold: { label: "Cold supply", color: "#06B6D4", dash: [], width: 2.2, y: 0.28, size: 0.11 },
+  hot: { label: "Hot supply", color: "#EF4444", dash: [8, 4], sheetDash: [2.2, 1.1], width: 2, y: 0.48, size: 0.1 },
+  waste: { label: "Waste", color: "#64748B", dash: [3, 3], sheetDash: [0.9, 0.9], width: 2.4, y: 0.14, size: 0.12 },
+  storm: { label: "Stormwater", color: "#94A3B8", dash: [12, 4], sheetDash: [3.6, 1.2], width: 2, y: 0.2, size: 0.11 },
 };
 
 export const PLUMBING_NOTE =

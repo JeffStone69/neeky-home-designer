@@ -32,6 +32,18 @@ import {
   SUN_LIMIT,
 } from "./sun.js";
 import { availablePlanes } from "./planes.js";
+import {
+  LENS_INFO,
+  LENSES,
+  MEP_NOTE,
+  NODE,
+  STAMP_INFO,
+  STAMPS,
+  advisors,
+  capacity,
+  normalizeLens,
+  roomMep,
+} from "./mep.js";
 import { TEMPLATE_ORDER, TEMPLATES } from "./templates.js";
 
 export const ICONS = {
@@ -68,6 +80,20 @@ export const ICONS = {
   planeMain: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4.5" y="5" width="15" height="14" rx="1"/><path d="M12 5 v14 M4.5 12 h15"/></svg>`,
   railClose: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14.5 6 9 12 l5.5 6"/></svg>`,
   railOpen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9.5 6 15 12 l-5.5 6"/></svg>`,
+  lensAll: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="7.2"/><path d="M12 4.8 v14.4 M4.8 12 h14.4"/></svg>`,
+  lensPower: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M13 3.5 7.5 13 h4.2 L11 20.5 16.8 11 h-4.2 z"/></svg>`,
+  lensData: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="2.1"/><path d="M12 5.2 v2.2 M12 16.6 v2.2 M5.2 12 h2.2 M16.6 12 h2.2"/><path d="M7.4 7.4 l1.6 1.6 M15 15 l1.6 1.6 M16.6 7.4 15 9 M9 15 l-1.6 1.6"/></svg>`,
+  lensWater: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3.8 C12 3.8 6.8 10 6.8 13.6 a5.2 5.2 0 0 0 10.4 0 C17.2 10 12 3.8 12 3.8z"/></svg>`,
+  lensAir: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 9.5 h11 a2.4 2.4 0 1 0-2.2-3.3"/><path d="M4 14.5 h13.2 a2.2 2.2 0 1 1-2 3.1"/><path d="M4 12 h8"/></svg>`,
+  mep: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7 h16 M4 12 h16 M4 17 h10"/><circle cx="18" cy="17" r="2.1"/></svg>`,
+};
+
+const LENS_ICON = {
+  all: "lensAll",
+  electrical: "lensPower",
+  network: "lensData",
+  plumbing: "lensWater",
+  hvac: "lensAir",
 };
 
 const PLANE_ICON = {
@@ -84,10 +110,16 @@ export function planRailHtml() {
       return `<button type="button" class="plan-rail-btn" data-plane="${plane.id}" title="${plane.hint}" aria-label="${plane.hint}" aria-pressed="${plane.id === "all" ? "true" : "false"}">${icon}<span>${plane.label}</span></button>`;
     })
     .join("");
+  const lensButtons = LENSES.map((id) => {
+    const info = LENS_INFO[id];
+    const icon = ICONS[LENS_ICON[id]] || ICONS.lensAll;
+    return `<button type="button" class="plan-rail-btn" data-lens="${id}" title="${info.hint}" aria-label="${info.hint}" aria-pressed="${id === "all" ? "true" : "false"}">${icon}<span>${info.label}</span></button>`;
+  }).join("");
   return `<div class="plan-rail" id="plan-rail" data-open="true">
         <button type="button" class="plan-rail-toggle" id="plan-rail-toggle" title="Hide plane tools" aria-label="Hide plane tools" aria-expanded="true" aria-controls="plan-rail-body">${ICONS.railClose}</button>
         <div class="plan-rail-body" id="plan-rail-body" role="toolbar" aria-label="Plan planes">${buttons}</div>
-      </div>`;
+      </div>
+      <div class="plan-lenses" id="plan-lenses" role="toolbar" aria-label="Utility lenses">${lensButtons}<button type="button" class="plan-rail-btn" id="mep-btn" title="MEP" aria-label="MEP">${ICONS.mep}<span>MEP</span></button></div>`;
 }
 
 function toolBtn(id, label, icon) {
@@ -1031,10 +1063,76 @@ export function kickerFor(sel, obj) {
   if (sel.kind === "cable") return CABLE[obj.type]?.label || "Cable";
   if (sel.kind === "fixture") return FIXTURE[obj.kind]?.label || "Fixture";
   if (sel.kind === "pipe") return PIPE[obj.type]?.label || "Pipe";
+  if (sel.kind === "mep") return NODE[obj.kind]?.label || "MEP";
   const type = obj.type === "tank" ? "Blue-tongue" : FURN[obj.type]?.label || furnLabel(obj);
   return obj.locked ? `${type} · Locked` : type;
 }
 
 export function roomAreaText(room) {
   return fmtArea(internalArea(room));
+}
+
+function gaugeHtml(id, label, gauge) {
+  const pct = Math.max(0, Math.min(100, Number(gauge?.pct) || 0));
+  const tone = pct > 100 ? "over" : pct > 80 ? "warn" : "ok";
+  return `<div class="mep-gauge" data-gauge="${id}">
+      <div class="mep-gauge-top"><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(gauge.used))} / ${escapeHtml(String(gauge.max))}</strong></div>
+      <div class="mep-gauge-bar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${escapeHtml(label)}"><span class="${tone}" style="width:${pct}%"></span></div>
+    </div>`;
+}
+
+export function mepResultHtml(plan) {
+  const caps = capacity(plan);
+  const notes = advisors(plan);
+  const advisor = notes.length
+    ? notes
+        .slice(0, 8)
+        .map((note) => `<button type="button" class="mep-advisor ${note.severity}" data-advisor="${escapeHtml(note.code)}">${escapeHtml(note.text)}</button>`)
+        .join("")
+    : `<p class="solar-note">No advisor warnings on this plan.</p>`;
+  return `<div id="mep-gauges">
+      ${gaugeHtml("msb", "Main switchboard 63 A", caps.msb)}
+      ${gaugeHtml("poe", "PoE+ switch 180 W", caps.poe)}
+      ${gaugeHtml("water", "Water / DWV fixtures", caps.water)}
+      ${gaugeHtml("hvac", "HVAC airflow 420 L/s", caps.hvac)}
+    </div>
+    <div id="mep-advisors" class="mep-advisors">${advisor}</div>
+    <p class="solar-note">${escapeHtml(MEP_NOTE)}</p>`;
+}
+
+export function roomMepHtml(plan, room) {
+  const info = roomMep(plan, room);
+  if (!info) return "";
+  const stamps = STAMPS.map(
+    (id) => `<button type="button" class="chip${info.stamp === id ? " active" : ""}" data-stamp="${id}">${escapeHtml(STAMP_INFO[id].label)}</button>`,
+  ).join("");
+  return `<div class="mep-room">
+      <p class="insp-read">Circuits ${escapeHtml(info.circuits.join(", ") || "none")}</p>
+      <p class="insp-read">Data drops ${info.data} · Air ${info.airflow} L/s${info.exhaust ? " · exhaust" : ""}</p>
+      <p class="insp-read">Plumbing ${escapeHtml(info.plumbing.join(", ") || "none")}</p>
+      <div class="chips">${stamps}</div>
+    </div>`;
+}
+
+export function mepFormHtml(plan, lens, showLabels) {
+  const active = normalizeLens(lens);
+  const lenses = LENSES.map((id) => {
+    const info = LENS_INFO[id];
+    return `<button type="button" class="chip${active === id ? " active" : ""}" data-lens="${id}">${escapeHtml(info.hint)}</button>`;
+  }).join("");
+  const stamps = STAMPS.map((id) => `<button type="button" class="chip" data-stamp="${id}">${escapeHtml(STAMP_INFO[id].label)}</button>`).join("");
+  return `<form class="pop-form" id="mep-form" autocomplete="off">
+    <p class="pop-title">MEP utilities</p>
+    <p class="solar-note">Lenses dim the architecture so flow paths, headends, and room outlets stand out. Keys 1–5 switch lenses when you are not typing.</p>
+    <div class="chips">${lenses}</div>
+    <label class="keep"><input type="checkbox" name="showLabels"${showLabels === false ? "" : " checked"} /> Flow and sizing labels</label>
+    <p class="solar-note">Select a room, then stamp it. Route rebuilds trunk-and-branch runs from the headends.</p>
+    <div class="chips">${stamps}</div>
+    <div class="solar-actions">
+      <button type="button" data-mep="stamp">Stamp selected room</button>
+      <button type="button" data-mep="route">Auto-route services</button>
+      <button type="button" data-mep="wet">Mark selected wall wet</button>
+    </div>
+    <div id="mep-result" class="solar-result">${mepResultHtml(plan)}</div>
+  </form>`;
 }

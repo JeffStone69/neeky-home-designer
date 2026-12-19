@@ -3,6 +3,15 @@ import { SNAP, SNAP_FINE, STORAGE_BACKUP_KEY, STORAGE_KEY } from "./constants.js
 import { fittingMountH } from "./au-standards.js";
 import { FITTING, cableType } from "./electrical.js";
 import { FIXTURE, pipeType } from "./plumbing.js";
+import {
+  LENS_INFO,
+  NODE,
+  applyRouteToPlan,
+  applyStampToPlan,
+  cloneMep,
+  normalizeLens,
+  snapToWetWall,
+} from "./mep.js";
 import { createCommands } from "./commands.js";
 import { normalizeDeck } from "./elements.js";
 import { FURN, cloneFurn, ensurePlants, furnLabel, furnMatches, moveFurniture, placeDefaultFurniture, placeFurniture, setFurnitureDim } from "./furniture.js";
@@ -52,6 +61,9 @@ import {
   electricalFormHtml,
   electricalResultHtml,
   plumbingFormHtml,
+  mepFormHtml,
+  mepResultHtml,
+  roomMepHtml,
   basementFormHtml,
   basementResultHtml,
   materialsFormHtml,
@@ -227,8 +239,10 @@ export function mount(root) {
     state.cables = (plan.cables || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b], type: cableType(c) }));
     state.fixtures = (plan.fixtures || []).map((f) => ({ ...f }));
     state.pipes = (plan.pipes || []).map((p) => ({ ...p, a: [...p.a], b: [...p.b], type: pipeType(p) }));
+    state.mep = cloneMep(plan.mep);
     state.showElectrical = true;
     state.showPlumbing = true;
+    state.utilityLens = "all";
     state.title = plan.title || "";
     if (plan.dimMode) state.dimMode = plan.dimMode;
     state.chain = null;
@@ -609,7 +623,8 @@ export function mount(root) {
       if (dragging?.type === "move-fixture") {
         const fixture = state.fixtures.find((f) => f.id === dragging.id);
         if (!fixture) return;
-        const p = snapPt(world, g);
+        const snapped = snapToWetWall(world, state, fixture.kind);
+        const p = snapped.snapped ? [snapped.x, snapped.z] : snapPt(world, g);
         fixture.x = p[0];
         fixture.z = p[1];
         render();
@@ -791,6 +806,8 @@ export function mount(root) {
     syncInspector();
     const electrical = pop.hidden ? null : pop.querySelector("#electrical-result");
     if (electrical) electrical.innerHTML = electricalResultHtml(state);
+    const mepResult = pop.hidden ? null : pop.querySelector("#mep-result");
+    if (mepResult) mepResult.innerHTML = mepResultHtml(state);
   }
 
   function updateStatus() {
@@ -839,6 +856,7 @@ export function mount(root) {
     if (state.showInsulation) extra += " · insulation";
     if (state.showBarriers) extra += " · barriers";
     if (normalizePlane(state.planPlane) !== "all") extra += ` · ${PLANE_INFO[normalizePlane(state.planPlane)].label.toLowerCase()}`;
+    if (normalizeLens(state.utilityLens) !== "all") extra += ` · ${LENS_INFO[normalizeLens(state.utilityLens)].hint.toLowerCase()}`;
     if (state.note) extra += ` · ${state.note}`;
     const summary = `${state.title ? `${state.title} · ` : ""}${state.rooms.length} rooms · net ${fmtArea(net)} · GFA ${fmtArea(gfa)}${extra}`;
     const toolName = {
@@ -971,6 +989,18 @@ export function mount(root) {
         btn.setAttribute("aria-pressed", on ? "true" : "false");
       });
     }
+    const lens = normalizeLens(state.utilityLens);
+    root.querySelectorAll("#plan-lenses [data-lens]").forEach((btn) => {
+      const on = btn.dataset.lens === lens;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    $("#mep-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#mep-form"));
+  }
+
+  function setUtilityLens(lens) {
+    state.utilityLens = normalizeLens(lens);
+    render();
   }
 
   function setPlanPlane(plane) {
@@ -1036,7 +1066,7 @@ export function mount(root) {
   function hidePop() {
     pop.hidden = true;
     pop.innerHTML = "";
-    pop.classList.remove("solar-open", "materials-open", "roof-open", "sun-open", "electrical-open", "plumbing-open", "basement-open");
+    pop.classList.remove("solar-open", "materials-open", "roof-open", "sun-open", "electrical-open", "plumbing-open", "basement-open", "mep-open");
     syncTools();
   }
 
@@ -1569,6 +1599,86 @@ export function mount(root) {
     syncTools();
   }
 
+  function selectedRoom() {
+    if (state.selection?.kind === "room") return state.rooms.find((room) => room.id === state.selection.id) || null;
+    return null;
+  }
+
+  function stampRoomNow(stampId) {
+    const room = selectedRoom();
+    if (!room) {
+      flash("Select a room to stamp");
+      return false;
+    }
+    checkpoint(state);
+    if (!applyStampToPlan(state, room, stampId || state.mepStamp)) {
+      state.past.pop();
+      flash("That room cannot take this stamp");
+      return false;
+    }
+    state.showElectrical = true;
+    state.showPlumbing = true;
+    commit();
+    flash(`${room.name} stamped`);
+    return true;
+  }
+
+  function routeMepNow() {
+    checkpoint(state);
+    applyRouteToPlan(state);
+    state.showElectrical = true;
+    state.showPlumbing = true;
+    commit();
+    flash("Services routed");
+  }
+
+  function markWetWall() {
+    if (state.selection?.kind !== "wall") {
+      flash("Select a wall to mark as wet");
+      return;
+    }
+    const wall = state.walls.find((w) => w.id === state.selection.id);
+    if (!wall) return;
+    checkpoint(state);
+    state.mep = cloneMep(state.mep);
+    state.mep.wetWalls.push({ a: [...wall.a], b: [...wall.b] });
+    commit();
+  }
+
+  function mepPopover(anchor) {
+    showPop(anchor, mepFormHtml(state, state.utilityLens, state.showFlowLabels !== false), 460);
+    pop.classList.add("mep-open");
+    const form = pop.querySelector("#mep-form");
+    form.addEventListener("submit", (e) => e.preventDefault());
+    form.elements.showLabels?.addEventListener("change", (e) => {
+      state.showFlowLabels = !!e.target.checked;
+      render();
+    });
+    form.addEventListener("click", (e) => {
+      const lens = e.target.closest("[data-lens]");
+      if (lens) {
+        setUtilityLens(lens.dataset.lens);
+        return;
+      }
+      const stamp = e.target.closest("[data-stamp]");
+      if (stamp) {
+        state.mepStamp = stamp.dataset.stamp;
+        stampRoomNow(stamp.dataset.stamp);
+        return;
+      }
+      const act = e.target.closest("[data-mep]");
+      if (!act) return;
+      if (act.dataset.mep === "stamp") stampRoomNow(state.mepStamp);
+      else if (act.dataset.mep === "route") routeMepNow();
+      else if (act.dataset.mep === "wet") markWetWall();
+    });
+    pop.querySelector("#mep-advisors")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-advisor]");
+      if (btn) flash(btn.textContent);
+    });
+    syncTools();
+  }
+
   function readRoof(form, prev) {
     const shape = form.querySelector("[data-shape].active")?.dataset.shape === "gable" ? "gable" : "skillion";
     const high = form.querySelector("[data-high].active")?.dataset.high || prev.high;
@@ -1803,7 +1913,7 @@ export function mount(root) {
     if (sel.kind === "furniture") return `f:${obj.id}:${obj.type}:${obj.locked ? 1 : 0}`;
     if (sel.kind === "opening") return `o:${obj.id}:${obj.type}`;
     if (sel.kind === "wall") return `w:${obj.id}`;
-    if (sel.kind === "room") return `r:${obj.id}`;
+    if (sel.kind === "room") return `r:${obj.id}:${(state.fittings || []).length}:${(state.fixtures || []).length}:${(state.mep?.nodes || []).length}`;
     if (sel.kind === "deck") return `deck:${obj.id}:${obj.kind}`;
     if (sel.kind === "steps") return `steps:${obj.id}`;
     if (sel.kind === "stump") return `stump:${obj.id}`;
@@ -1812,6 +1922,7 @@ export function mount(root) {
     if (sel.kind === "cable") return `cable:${obj.id}:${obj.type}:${dist(obj.a, obj.b).toFixed(2)}`;
     if (sel.kind === "fixture") return `fix:${obj.id}:${obj.kind}`;
     if (sel.kind === "pipe") return `pipe:${obj.id}:${obj.type}:${dist(obj.a, obj.b).toFixed(2)}`;
+    if (sel.kind === "mep") return `mep:${obj.id || obj.kind}:${obj.x}:${obj.z}`;
     if (sel.kind === "equipment") return `eq:${obj.id}:${obj.kind}:${obj.mount}`;
     return "";
   }
@@ -1980,7 +2091,7 @@ export function mount(root) {
       return bits.join("");
     }
     if (sel.kind === "room") {
-      return `${nameField(obj.name || "")}${coverField(roomCover(obj))}<p class="insp-read">${escapeHtml(roomAreaText(obj))}</p>`;
+      return `${nameField(obj.name || "")}${coverField(roomCover(obj))}<p class="insp-read">${escapeHtml(roomAreaText(obj))}</p>${roomMepHtml(state, obj)}${mepResultHtml(state)}`;
     }
     if (sel.kind === "deck") {
       return [nameField(obj.name || ""), inspField("w", "Width m", fieldValue(obj, "w")), inspField("d", "Depth m", fieldValue(obj, "d"))].join("");
@@ -2005,6 +2116,7 @@ export function mount(root) {
     if (sel.kind === "cable") return `<p class="insp-read">${escapeHtml(fmt(dist(obj.a, obj.b)))}</p>`;
     if (sel.kind === "fixture") return `<p class="insp-read">${escapeHtml(FIXTURE[obj.kind]?.label || "Fixture")}</p>`;
     if (sel.kind === "pipe") return `<p class="insp-read">${escapeHtml(fmt(dist(obj.a, obj.b)))}</p>`;
+    if (sel.kind === "mep") return `<p class="insp-read">${escapeHtml(NODE[obj.kind]?.label || "MEP node")}</p>`;
     if (sel.kind === "equipment") {
       const bits = [nameField(obj.name || ""), inspField("w", "Width m", fieldValue(obj, "w")), inspField("d", "Depth m", fieldValue(obj, "d"))];
       if (obj.kind === "array") {
@@ -2266,6 +2378,12 @@ export function mount(root) {
     }
     const planeBtn = e.target.closest("[data-plane]");
     if (planeBtn) setPlanPlane(planeBtn.dataset.plane);
+    const lensBtn = e.target.closest("[data-lens]");
+    if (lensBtn) setUtilityLens(lensBtn.dataset.lens);
+    const stampBtn = e.target.closest("#inspector [data-stamp]");
+    if (stampBtn) stampRoomNow(stampBtn.dataset.stamp);
+    const advisorBtn = e.target.closest("#inspector [data-advisor]");
+    if (advisorBtn) flash(advisorBtn.textContent);
     if (e.target.closest("#gen-btn")) genPopover(e.target.closest("#gen-btn"));
     if (e.target.closest("#solar-btn")) solarPopover(e.target.closest("#solar-btn"));
     if (e.target.closest("#materials-btn")) materialsPopover(e.target.closest("#materials-btn"));
@@ -2274,6 +2392,7 @@ export function mount(root) {
     if (e.target.closest("#sun-btn")) sunPopover(e.target.closest("#sun-btn"));
     if (e.target.closest("#electrical-btn")) electricalPopover(e.target.closest("#electrical-btn"));
     if (e.target.closest("#plumbing-btn")) plumbingPopover(e.target.closest("#plumbing-btn"));
+    if (e.target.closest("#mep-btn")) mepPopover(e.target.closest("#mep-btn"));
     if (e.target.closest("#furnish-btn")) setTool(state.tool === "furnish" ? "select" : "furnish");
     const furnCatBtn = e.target.closest("[data-furn-cat]");
     if (furnCatBtn) {
@@ -2517,11 +2636,17 @@ export function mount(root) {
     }
     const map = { v: "select", w: "wall", d: "door", n: "window" };
     if (map[e.key.toLowerCase()] && !e.metaKey && !e.ctrlKey) setTool(map[e.key.toLowerCase()]);
+    const lensKeys = { 1: "all", 2: "electrical", 3: "network", 4: "plumbing", 5: "hvac" };
+    if (lensKeys[e.key] && !e.metaKey && !e.ctrlKey && !e.altKey) setUtilityLens(lensKeys[e.key]);
+    if (e.key.toLowerCase() === "l" && !e.metaKey && !e.ctrlKey) {
+      state.showFlowLabels = state.showFlowLabels === false;
+      render();
+    }
   }
 
   document.addEventListener("pointerdown", (e) => {
     if (fileMenu && !fileMenu.hidden && !fileMenu.contains(e.target) && !e.target.closest("#file-btn")) closeFileMenu();
-    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #basement-btn, #roof-btn, #sun-btn, #electrical-btn, #plumbing-btn, #file-btn, [data-tool=room]")) hidePop();
+    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #basement-btn, #roof-btn, #sun-btn, #electrical-btn, #plumbing-btn, #mep-btn, #file-btn, [data-tool=room]")) hidePop();
     const menu = $("#ctx-menu");
     if (menu && !menu.hidden && !menu.contains(e.target) && !e.target.closest("#insp-more")) hideMenu();
   });

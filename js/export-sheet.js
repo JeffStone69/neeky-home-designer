@@ -328,10 +328,10 @@ export function layoutSheet(state, opts = {}) {
   }
   for (const e of entities) {
     if (e.kind === "line" && String(e.layer).startsWith("CABLE")) {
-      stroke([map(e.a), map(e.b)], e.color || "#c45c26", 0.45, e.dash);
+      stroke([map(e.a), map(e.b)], e.color || "#FBBF24", 0.45, e.dash);
     }
     if (e.kind === "line" && String(e.layer).startsWith("PIPE")) {
-      stroke([map(e.a), map(e.b)], e.color || "#1d6a9a", 0.5, e.dash);
+      stroke([map(e.a), map(e.b)], e.color || "#06B6D4", 0.5, e.dash);
     }
   }
   for (const e of entities) {
@@ -343,7 +343,7 @@ export function layoutSheet(state, opts = {}) {
     if (e.kind === "poly" && e.layer === "PLUMBING") {
       const pts = e.pts.map(map);
       fill(pts, "#f7f4ec");
-      strokeClosed(pts, "#1d6a9a", 0.4);
+      strokeClosed(pts, "#06B6D4", 0.4);
     }
   }
   for (const e of entities) {

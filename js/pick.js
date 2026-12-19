@@ -1,4 +1,5 @@
 import { nearestCable } from "./electrical.js";
+import { nearestNode } from "./mep.js";
 import { nearestPipe } from "./plumbing.js";
 import { containsPoint } from "./furniture.js";
 import { nearestWall, pointInPoly, wallLen } from "./geom.js";
@@ -23,6 +24,7 @@ export function selectedObj(state) {
   if (sel.kind === "cable") return (state.cables || []).find((c) => c.id === sel.id) || null;
   if (sel.kind === "fixture") return (state.fixtures || []).find((f) => f.id === sel.id) || null;
   if (sel.kind === "pipe") return (state.pipes || []).find((p) => p.id === sel.id) || null;
+  if (sel.kind === "mep") return (state.mep?.nodes || []).find((n, i) => (n.id || `mep-${i}`) === sel.id) || null;
   return null;
 }
 
@@ -40,6 +42,7 @@ export function objectBy(state, kind, id) {
   if (kind === "cable") return (state.cables || []).find((c) => c.id === id) || null;
   if (kind === "fixture") return (state.fixtures || []).find((f) => f.id === id) || null;
   if (kind === "pipe") return (state.pipes || []).find((p) => p.id === id) || null;
+  if (kind === "mep") return (state.mep?.nodes || []).find((n, i) => (n.id || `mep-${i}`) === id) || null;
   return null;
 }
 
@@ -114,6 +117,10 @@ export function pickHit(state, world, screen, view) {
     }
     const pipeHit = nearestPipe(world, state.pipes, coarse ? 0.34 : 0.2);
     if (pipeHit) return { kind: "pipe", id: pipeHit.pipe.id };
+  }
+  if (sees("mep")) {
+    const nodeHit = nearestNode(world, state.mep?.nodes, coarse ? 0.34 : 0.22);
+    if (nodeHit) return { kind: "mep", id: nodeHit.node.id || `mep-${(state.mep.nodes || []).indexOf(nodeHit.node)}` };
   }
   if (sees("steps")) {
     for (const step of state.steps || []) {

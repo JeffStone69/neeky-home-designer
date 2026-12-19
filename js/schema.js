@@ -15,6 +15,7 @@ import { COVERINGS } from "./finish.js";
 import { normalizeColour, readWallPaint, writeWallPaint } from "./paint.js";
 import { EQUIP_KINDS, MOUNTS, cleanEquipment, clonePower, defaultPower } from "./power.js";
 import { CABLE_TYPES, FITTING_KINDS, cableType } from "./electrical.js";
+import { DUCT_KINDS, NODE_KINDS, cloneMep } from "./mep.js";
 import { FIXTURE_KINDS, PIPE_TYPES, pipeType } from "./plumbing.js";
 import { ROOF_HIGHS, ROOF_SHAPES, cloneRoof, defaultRoof } from "./roof.js";
 import {
@@ -349,6 +350,40 @@ export function validatePlan(data) {
       }
     });
   }
+  if (data.mep != null && (typeof data.mep !== "object" || Array.isArray(data.mep))) {
+    errors.push("MEP settings must be an object.");
+  } else if (data.mep) {
+    if (data.mep.wetWalls != null && !Array.isArray(data.mep.wetWalls)) errors.push("Wet walls must be a list.");
+    if (data.mep.ducts != null && !Array.isArray(data.mep.ducts)) errors.push("Ducts must be a list.");
+    if (data.mep.nodes != null && !Array.isArray(data.mep.nodes)) errors.push("MEP nodes must be a list.");
+    (Array.isArray(data.mep.wetWalls) ? data.mep.wetWalls : []).forEach((wall, i) => {
+      if (!wall || !finitePair(wall.a) || !finitePair(wall.b)) {
+        errors.push(`Wet wall ${i + 1} has a coordinate that is not a finite number.`);
+      }
+    });
+    (Array.isArray(data.mep.ducts) ? data.mep.ducts : []).forEach((duct, i) => {
+      if (!duct || !finitePair(duct.a) || !finitePair(duct.b)) {
+        errors.push(`Duct ${i + 1} has a coordinate that is not a finite number.`);
+        return;
+      }
+      if (duct.kind != null && !DUCT_KINDS.includes(duct.kind)) {
+        errors.push(`Duct ${i + 1} must be supply, return, exhaust, or refrigerant.`);
+      }
+      if (duct.size != null && !Number.isFinite(Number(duct.size))) {
+        errors.push(`Duct ${i + 1} has a size that is not a finite number.`);
+      }
+    });
+    (Array.isArray(data.mep.nodes) ? data.mep.nodes : []).forEach((node, i) => {
+      if (!node || typeof node !== "object") {
+        errors.push(`MEP node ${i + 1} is not an object.`);
+        return;
+      }
+      if (!NODE_KINDS.includes(node.kind)) errors.push(`MEP node ${i + 1} is not a known headend or outlet.`);
+      if (!Number.isFinite(Number(node.x)) || !Number.isFinite(Number(node.z))) {
+        errors.push(`MEP node ${i + 1} has a coordinate that is not a finite number.`);
+      }
+    });
+  }
   if (data.sun != null && (typeof data.sun !== "object" || Array.isArray(data.sun))) {
     errors.push("Sun settings must be an object.");
   } else if (data.sun) {
@@ -605,6 +640,9 @@ export function serializePlan(state) {
         b: [p.b[0], p.b[1]],
       })),
     },
+    ...(cloneMep(state.mep).wetWalls.length || cloneMep(state.mep).ducts.length || cloneMep(state.mep).nodes.length
+      ? { mep: cloneMep(state.mep) }
+      : {}),
     equipment: (state.equipment || []).map((e) => {
       const item = cleanEquipment(e);
       if (!item) return null;
@@ -748,6 +786,7 @@ export function deserializePlan(data) {
     fixtures,
     pipes,
     equipment,
+    mep: cloneMep(data.mep),
   };
 }
 
