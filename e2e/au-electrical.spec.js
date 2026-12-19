@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
+import { clickFromMenu } from "./ui.js";
 
 function watch(page) {
   const errors = [];
@@ -35,7 +36,7 @@ test("the services plan shows AU compliance checks, clearance overlays, and sche
   await expect(page.locator("#status")).toContainText("Services demonstration");
 
   await page.click('[data-view="plan"]');
-  await page.click("#electrical-btn");
+  await clickFromMenu(page, "#design-btn", "#electrical-btn");
   const electrical = page.locator("#electrical-result");
   await expect(electrical).toContainText("Australian standards design aid");
   await expect(electrical).toContainText("AS/NZS 3000");
@@ -122,7 +123,7 @@ test("an older schema 7 fitting without mountH still opens and uses the AU defau
   await page.mouse.click(gpo.x, gpo.y);
   await expect(page.locator(".insp-kicker")).toHaveText("Power point");
   await expect(page.locator('[data-field="mountH"]')).toHaveValue("0.30");
-  await page.click("#electrical-btn");
+  await clickFromMenu(page, "#design-btn", "#electrical-btn");
   await expect(page.locator("#electrical-result")).toContainText("Australian standards design aid");
   await page.click("#file-btn");
   const savePromise = page.waitForEvent("download");

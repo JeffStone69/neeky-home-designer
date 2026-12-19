@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
+import { clickFromMenu } from "./ui.js";
 
 const planPath = "plans/belli-park-6x9-plan.json";
 
@@ -78,7 +79,7 @@ test("wall faces take a paint colour and Materials lists the area", async ({ pag
 
   await page.click('[data-view="model"]');
   await page.waitForTimeout(400);
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   const glbPromise = page.waitForEvent("download");
   await page.locator('[data-f="glb"]').click();
   const glb = fs.readFileSync(await (await glbPromise).path());
@@ -86,7 +87,7 @@ test("wall faces take a paint colour and Materials lists the area", async ({ pag
   expect(hasColour(materials, "#c45c26")).toBe(true);
   expect(hasColour(materials, "#2f5d50")).toBe(true);
 
-  await page.click("#materials-btn");
+  await clickFromMenu(page, "#design-btn", "#materials-btn");
   const result = page.locator("#materials-result");
   await expect(result).toContainText("Paint");
   await expect(result).toContainText("#c45c26");

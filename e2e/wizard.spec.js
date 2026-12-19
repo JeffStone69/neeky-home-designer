@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
+import { clickFromMenu } from "./ui.js";
 
 function watch(page) {
   const errors = [];
@@ -91,7 +92,7 @@ test("starting the wizard saves a sloped site and lists the stump heights", asyn
   expect(Math.max(...stumpHeights)).toBeGreaterThan(Math.min(...stumpHeights) + 0.5);
 
   await page.click('[data-view="plan"]');
-  await page.click("#materials-btn");
+  await clickFromMenu(page, "#design-btn", "#materials-btn");
   const result = page.locator("#materials-result");
   await expect(result).toBeVisible();
   await expect(result).toContainText("Stumps");

@@ -155,6 +155,14 @@ function toolBtn(id, label, icon) {
   return `<button type="button" class="tool" data-tool="${id}" title="${label}" aria-label="${label}">${icon}</button>`;
 }
 
+function menuBtn(id, menuId, label) {
+  return `<button type="button" class="menu-btn" id="${id}" role="menuitem" aria-haspopup="menu" aria-expanded="false" aria-controls="${menuId}">${label}</button>`;
+}
+
+function menuAction(id, label, extra = "") {
+  return `<button type="button" role="menuitem" id="${id}" ${extra}>${label}</button>`;
+}
+
 export function shellHtml() {
   return `
   <div class="app">
@@ -167,11 +175,14 @@ export function shellHtml() {
           <span class="tagline">...a plant in every corner</span>
         </div>
       </div>
-      <nav class="menubar" aria-label="Application">
-        <button type="button" class="menu-btn" id="file-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="file-menu">File</button>
+      <nav class="menubar" role="menubar" aria-label="Application">
+        ${menuBtn("file-btn", "file-menu", "File")}
+        ${menuBtn("export-btn", "export-menu", "Export")}
+        ${menuBtn("design-btn", "design-menu", "Design")}
+        ${menuBtn("view-btn", "view-menu", "View")}
       </nav>
       <div class="cluster tools-cluster">
-        <div class="group">
+        <div class="group" role="toolbar" aria-label="Drawing tools">
           ${toolBtn("select", "Select", ICONS.select)}
           ${toolBtn("wall", "Wall", ICONS.wall)}
           ${toolBtn("door", "Door", ICONS.door)}
@@ -182,30 +193,18 @@ export function shellHtml() {
           ${toolBtn("steps", "Steps", ICONS.steps)}
           ${toolBtn("stumps", "Stumps", ICONS.stumps)}
         </div>
-        <button type="button" class="tool" id="furnish-btn" title="Furnish">${ICONS.furnish}<span>Furnish</span></button>
-        <button type="button" class="tool" id="solar-btn" title="Solar">${ICONS.solar}<span>Solar</span></button>
-        <button type="button" class="tool" id="materials-btn" title="Materials">${ICONS.materials}<span>Materials</span></button>
-        <button type="button" class="tool" id="basement-btn" title="Basement">${ICONS.basement}<span>Basement</span></button>
-        <button type="button" class="tool" id="roof-btn" title="Roof">${ICONS.roof}<span>Roof</span></button>
-        <button type="button" class="tool" id="sun-btn" title="Sun">${ICONS.sun}<span>Sun</span></button>
-        <button type="button" class="tool" id="electrical-btn" title="Electrical">${ICONS.electrical}<span>Electrical</span></button>
-        <button type="button" class="tool" id="plumbing-btn" title="Plumbing">${ICONS.plumbing}<span>Plumbing</span></button>
-        <button type="button" class="tool" id="gen-btn" title="Generate">${ICONS.gen}<span>Generate</span></button>
+        <button type="button" class="tool" id="furnish-btn" title="Furnish" aria-label="Furnish">${ICONS.furnish}<span>Furnish</span></button>
       </div>
       <div class="cluster view-cluster">
-        <div class="group view-group">
-          <button type="button" class="tool" data-view="split">Split</button>
-          <button type="button" class="tool" data-view="plan">Plan</button>
-          <button type="button" class="tool" data-view="model">3D</button>
-          <button type="button" class="tool" data-view="top">Top</button>
-          <button type="button" class="tool" id="framing-btn" title="Framing view" aria-pressed="false">Frame</button>
-          <button type="button" class="tool" id="insulation-btn" title="Insulation layer" aria-pressed="false">Insul</button>
-          <button type="button" class="tool" id="barrier-btn" title="Weather and moisture barriers" aria-pressed="false">Wrap</button>
-          <button type="button" class="tool" id="basement-view-btn" title="Basement overlay" aria-pressed="true">Below</button>
+        <div class="group view-group" role="toolbar" aria-label="View modes">
+          <button type="button" class="tool" data-view="split" aria-pressed="true">Split</button>
+          <button type="button" class="tool" data-view="plan" aria-pressed="false">Plan</button>
+          <button type="button" class="tool" data-view="model" aria-pressed="false">3D</button>
+          <button type="button" class="tool" data-view="top" aria-pressed="false">Top</button>
         </div>
         <div class="group">
-          <button type="button" class="tool" id="undo-btn" title="Undo">${ICONS.undo}</button>
-          <button type="button" class="tool" id="redo-btn" title="Redo">${ICONS.redo}</button>
+          <button type="button" class="tool" id="undo-btn" title="Undo" aria-label="Undo">${ICONS.undo}</button>
+          <button type="button" class="tool" id="redo-btn" title="Redo" aria-label="Redo">${ICONS.redo}</button>
         </div>
       </div>
     </header>
@@ -226,13 +225,18 @@ export function shellHtml() {
     <div id="toast" class="toast" hidden></div>
     <div id="inspector" class="inspector" hidden></div>
     <div id="ctx-menu" class="ctx-menu" hidden role="menu"></div>
-    <div id="file-menu" class="file-menu" role="menu" aria-labelledby="file-btn" hidden>
+    <div id="file-menu" class="app-menu file-menu" role="menu" aria-labelledby="file-btn" hidden>
       <button type="button" role="menuitem" data-f="new">New</button>
       <button type="button" role="menuitem" data-f="open">Load</button>
       <button type="button" role="menuitem" data-f="save">Save</button>
+      <div class="file-sep" role="separator"></div>
       <button type="button" role="menuitem" data-f="wizard">Setup wizard</button>
       <button type="button" role="menuitem" data-f="services">Services demonstration</button>
       <div class="file-sep" role="separator"></div>
+      <button type="button" role="menuitem" data-f="stumps">Stump grid under house</button>
+      <button type="button" role="menuitem" data-f="ground">Ground section</button>
+    </div>
+    <div id="export-menu" class="app-menu" role="menu" aria-labelledby="export-btn" hidden>
       <button type="button" role="menuitem" data-f="glb">Download .glb</button>
       <p class="file-label">Sheet</p>
       <button type="button" role="menuitem" data-f="svg" data-scale="50">Plan SVG 1:50</button>
@@ -243,9 +247,29 @@ export function shellHtml() {
       <p class="file-label">Materials</p>
       <button type="button" role="menuitem" data-f="materials-json">Export JSON</button>
       <button type="button" role="menuitem" data-f="materials-csv">Export CSV</button>
+    </div>
+    <div id="design-menu" class="app-menu" role="menu" aria-labelledby="design-btn" hidden>
+      <button type="button" role="menuitem" id="furnish-menu-btn">Furnish</button>
+      ${menuAction("gen-btn", "Generate")}
+      ${menuAction("solar-btn", "Solar")}
+      ${menuAction("materials-btn", "Materials")}
+      ${menuAction("roof-btn", "Roof")}
+      ${menuAction("sun-btn", "Sun")}
+      ${menuAction("basement-btn", "Basement")}
       <div class="file-sep" role="separator"></div>
-      <button type="button" role="menuitem" data-f="stumps">Stump grid under house</button>
-      <button type="button" role="menuitem" data-f="ground">Ground section</button>
+      ${menuAction("electrical-btn", "Electrical")}
+      ${menuAction("plumbing-btn", "Plumbing")}
+    </div>
+    <div id="view-menu" class="app-menu" role="menu" aria-labelledby="view-btn" hidden>
+      <button type="button" role="menuitem" data-view-menu="split">Split</button>
+      <button type="button" role="menuitem" data-view-menu="plan">Plan</button>
+      <button type="button" role="menuitem" data-view-menu="model">3D</button>
+      <button type="button" role="menuitem" data-view-menu="top">Top</button>
+      <div class="file-sep" role="separator"></div>
+      ${menuAction("framing-btn", "Framing view", `title="Framing view" aria-pressed="false"`)}
+      ${menuAction("insulation-btn", "Insulation layer", `title="Insulation layer" aria-pressed="false"`)}
+      ${menuAction("barrier-btn", "Weather and moisture barriers", `title="Weather and moisture barriers" aria-pressed="false"`)}
+      ${menuAction("basement-view-btn", "Basement overlay", `title="Basement overlay" aria-pressed="true"`)}
     </div>
     <div id="popover" class="popover" hidden></div>
     <div id="setup-wizard" class="setup-wizard" role="dialog" aria-modal="true" aria-labelledby="setup-title" hidden></div>

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { clickFromMenu } from "./ui.js";
 
 const planPath = "plans/belli-park-6x9-plan.json";
 
@@ -25,7 +26,7 @@ test("the insulation layer toggles and Materials lists the area", async ({ page 
   await page.click('[data-view="plan"]');
   const insul = page.locator("#insulation-btn");
   await expect(insul).toHaveAttribute("aria-pressed", "false");
-  await page.click("#insulation-btn");
+  await clickFromMenu(page, "#view-btn", "#insulation-btn");
   await expect(insul).toHaveAttribute("aria-pressed", "true");
   await expect(insul).toHaveClass(/active/);
   await expect(page.locator("#status")).toContainText("insulation");
@@ -33,7 +34,7 @@ test("the insulation layer toggles and Materials lists the area", async ({ page 
   await page.waitForTimeout(400);
   await expect(insul).toHaveAttribute("aria-pressed", "true");
 
-  await page.click("#materials-btn");
+  await clickFromMenu(page, "#design-btn", "#materials-btn");
   const result = page.locator("#materials-result");
   await expect(result).toContainText("Insulation Glass wool R2.5");
   await expect(result).toContainText(/Insulation\s+[1-9]/);
@@ -50,7 +51,7 @@ test("the insulation layer toggles and Materials lists the area", async ({ page 
   expect(saved.insulation.rValue).toBe(4.1);
   expect(saved.showInsulation).toBeUndefined();
 
-  await page.click("#insulation-btn");
+  await clickFromMenu(page, "#view-btn", "#insulation-btn");
   await expect(insul).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("#status")).not.toContainText("insulation");
   expect(errors, errors.join("\n")).toEqual([]);
