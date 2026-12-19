@@ -39,7 +39,6 @@ import {
   rafterMat,
   rampMat,
   retainMat,
-  roofGlass,
   roofMat,
   serviceMat,
   sarkingMat,
@@ -48,7 +47,6 @@ import {
   stumpMat,
   timber,
   wallMat,
-  wallReveal,
   wallSel,
   wetMat,
   wrapMat,
@@ -116,6 +114,7 @@ export function buildHouse(plan, selectedRoomId = null) {
 
     const tag = (m) => {
       m.userData.openingId = op.id;
+      m.userData.wallId = wall.id;
       return m;
     };
 
@@ -200,7 +199,7 @@ export function buildHouse(plan, selectedRoomId = null) {
     house.add(mesh);
   }
 
-  function wallMesh(wall, openings, selected, reveal, walls) {
+  function wallMesh(wall, openings, selected, walls) {
     const dx = wall.b[0] - wall.a[0];
     const dz = wall.b[1] - wall.a[1];
     const len = Math.hypot(dx, dz);
@@ -213,9 +212,9 @@ export function buildHouse(plan, selectedRoomId = null) {
       steps: 1,
     });
     geo.translate(0, 0, -WALL_THICK / 2);
-    const mesh = new THREE.Mesh(geo, selected ? wallSel : reveal ? wallReveal : wallMat);
+    const mesh = new THREE.Mesh(geo, selected ? wallSel : wallMat);
     mesh.name = "wall";
-    mesh.castShadow = !reveal;
+    mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.rotation.y = -ang;
     mesh.position.set(wall.a[0], 0, wall.a[1]);
@@ -226,8 +225,8 @@ export function buildHouse(plan, selectedRoomId = null) {
       const signs = faceSigns(wall, walls);
       const inside = wallFacePaint(wall.inside);
       const outside = wallFacePaint(wall.outside);
-      if (inside) addPaintFace(wall, shape, ang, signs.inside, inside.colour, reveal);
-      if (outside) addPaintFace(wall, shape, ang, signs.outside, outside.colour, reveal);
+      if (inside) addPaintFace(wall, shape, ang, signs.inside, inside.colour, false);
+      if (outside) addPaintFace(wall, shape, ang, signs.outside, outside.colour, false);
     }
 
     for (const op of openings) decorateOpening(wall, op, ang, len);
@@ -299,6 +298,7 @@ export function buildHouse(plan, selectedRoomId = null) {
       mesh.receiveShadow = true;
       mesh.rotation.y = -ang;
       mesh.position.set(wall.a[0], 0, wall.a[1]);
+      mesh.userData.wallId = wall.id;
       mesh.raycast = () => {};
       house.add(mesh);
     }
@@ -349,6 +349,7 @@ export function buildHouse(plan, selectedRoomId = null) {
       const signs = faceSigns(wall, modelPlan.walls);
       const off = signs.outside * (WALL_THICK / 2 + 0.02);
       mesh.position.set((wall.a[0] + wall.b[0]) / 2 + nx * off, WALL_HEIGHT / 2, (wall.a[1] + wall.b[1]) / 2 + nz * off);
+      mesh.userData.wallId = wall.id;
       mesh.raycast = () => {};
       house.add(mesh);
     }
@@ -381,12 +382,11 @@ export function buildHouse(plan, selectedRoomId = null) {
     }
   }
 
-  function addRoof(modelPlan, glass) {
+  function addRoof(modelPlan) {
     const model = roofModel(modelPlan.walls, modelPlan.roof);
     if (!model) return;
     const yOf = (x, z) => model.height(x, z);
-    const surface = glass ? roofGlass : roofMat;
-    for (const quad of model.quads) addPoly(quad.map(([x, z]) => [x, yOf(x, z), z]), surface, "roof", !glass);
+    for (const quad of model.quads) addPoly(quad.map(([x, z]) => [x, yOf(x, z), z]), roofMat, "roof", true);
     if (!model.fillWalls) return;
     const { box } = model;
     const base = WALL_HEIGHT;
@@ -953,16 +953,10 @@ export function buildHouse(plan, selectedRoomId = null) {
 
   const stumps = plan.stumps || [];
   const drop = stumpDrop(plan);
-  const reveal =
-    (plan.showElectrical === true && ((plan.fittings || []).length > 0 || (plan.cables || []).length > 0)) ||
-    (plan.showPlumbing === true && ((plan.fixtures || []).length > 0 || (plan.pipes || []).length > 0)) ||
-    ((plan.mep?.nodes || []).length > 0 || (plan.mep?.ducts || []).length > 0) ||
-    plan.showInsulation === true ||
-    plan.showBarriers === true;
   addBasement();
   if (stumps.length) addStumps(stumps);
   for (const deck of plan.decks || []) addDeck(deck, drop);
-  if (!plan.framing) addRoof(plan, reveal);
+  if (!plan.framing) addRoof(plan);
   for (const step of plan.steps || []) addSteps(step);
   if (plan.framing) {
     addFrame(plan);
@@ -974,7 +968,7 @@ export function buildHouse(plan, selectedRoomId = null) {
   const selRoom = plan.selection?.kind === "room" ? plan.selection.id : selectedRoomId;
   for (const w of plan.walls) {
     const ops = plan.openings.filter((o) => o.wallId === w.id);
-    wallMesh(w, ops, w.id === selWall, reveal, plan.walls);
+    wallMesh(w, ops, w.id === selWall, plan.walls);
   }
   addInsulation(plan);
   addBarriers(plan);

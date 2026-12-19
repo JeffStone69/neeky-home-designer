@@ -119,7 +119,10 @@ test("MEP runs stay on the utility palette as shaded cached tubes", () => {
     assert.equal(serviceMat(mesh.material.color.getHex()), mesh.material);
   }
   assert.ok(seen.size >= 2);
-  const ghost = meshes(house).filter((m) => m.name === "wall" && m.material.transparent);
-  assert.ok(ghost.length >= 1);
-  for (const mesh of ghost) assert.equal(mesh.castShadow, false);
+  const walls = meshes(house).filter((m) => m.name === "wall");
+  assert.ok(walls.length >= 1);
+  for (const mesh of walls) {
+    assert.equal(mesh.material.transparent, false);
+    assert.equal(mesh.castShadow, true);
+  }
 });

@@ -130,6 +130,18 @@ export function paintMat(colour, reveal) {
   });
 }
 
+export function ghostMat(source, opacity) {
+  const src = source?.uuid || "none";
+  return cached(`ghost:${src}:${opacity}`, () => {
+    const mat = source.clone();
+    mat.transparent = true;
+    mat.opacity = opacity;
+    mat.depthWrite = false;
+    mat.side = THREE.DoubleSide;
+    return mat;
+  });
+}
+
 export const wallMat = pbr(
   "wall",
   withBump(
@@ -228,6 +240,15 @@ export const glassMat = pbr("glass", {
   transparent: true,
   opacity: LOOK.glass.opacity,
   depthWrite: false,
+});
+export const glassGhost = pbr("glassGhost", {
+  color: LOOK.glass.color,
+  roughness: LOOK.glass.roughness,
+  metalness: LOOK.glass.metalness,
+  transparent: true,
+  opacity: 0.1,
+  depthWrite: false,
+  side: THREE.DoubleSide,
 });
 export const timber = pbr(
   "timber",
