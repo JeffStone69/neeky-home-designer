@@ -50,6 +50,8 @@
   overflow-x: auto;
   overflow-y: hidden;
   flex-shrink: 0;
+  position: relative;
+  z-index: 50;
 }
 
 .cluster {
@@ -69,6 +71,8 @@
 
 .menubar {
   display: flex;
+  align-items: center;
+  gap: 2px;
   flex-shrink: 0;
 }
 
@@ -85,11 +89,18 @@
 }
 
 .menu-btn:hover,
-.menu-btn[aria-expanded="true"] {
+.menu-btn[aria-expanded="true"],
+.menu-btn.active {
   background: rgb(232 226 214 / 0.14);
   color: #fff;
 }
 
+.menu-btn:focus-visible {
+  outline: 2px solid var(--linen);
+  outline-offset: 1px;
+}
+
+.app-menu,
 .file-menu {
   position: fixed;
   z-index: 60;
@@ -104,10 +115,12 @@
   box-shadow: var(--shadow);
 }
 
+.app-menu[hidden],
 .file-menu[hidden] {
   display: none;
 }
 
+.app-menu button,
 .file-menu button {
   display: block;
   width: 100%;
@@ -122,10 +135,18 @@
   cursor: pointer;
 }
 
+.app-menu button:hover,
+.app-menu button:focus-visible,
 .file-menu button:hover,
 .file-menu button:focus-visible {
   background: var(--linen);
   outline: none;
+}
+
+.app-menu button.active,
+.app-menu button[aria-pressed="true"] {
+  background: var(--linen);
+  font-weight: 600;
 }
 
 .file-label {
@@ -235,24 +256,12 @@
   cursor: default;
 }
 
-#gen-btn span,
-#solar-btn span,
-#materials-btn span,
-#basement-btn span,
-#furnish-btn span,
-#electrical-btn span,
-#plumbing-btn span {
+#furnish-btn span {
   display: none;
 }
 
 @media (min-width: 960px) {
-  #gen-btn span,
-  #solar-btn span,
-  #materials-btn span,
-  #basement-btn span,
-  #furnish-btn span,
-  #electrical-btn span,
-  #plumbing-btn span {
+  #furnish-btn span {
     display: inline;
   }
 }
@@ -1079,8 +1088,13 @@
   }
   .tools-cluster {
     flex: 1 0 100%;
-    overflow-x: auto;
+    flex-wrap: wrap;
+    overflow-x: visible;
     padding-bottom: 2px;
+  }
+  .tools-cluster .group {
+    flex-wrap: wrap;
+    max-width: 100%;
   }
   .tool {
     min-width: 44px;
@@ -1096,8 +1110,14 @@
   .menu-btn {
     height: 44px;
   }
+  .app-menu button,
   .file-menu button {
     min-height: 44px;
+  }
+  .menubar {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
   }
   .snap-btn {
     min-height: 32px;

@@ -25,6 +25,8 @@ test("the File menu loads, saves, and opens the setup wizard", async ({ page }) 
   await expect(menu.locator('[data-f="open"]')).toHaveText("Load");
   await expect(menu.locator('[data-f="save"]')).toHaveText("Save");
   await expect(menu.locator('[data-f="wizard"]')).toHaveText("Setup wizard");
+  await expect(menu.locator('[data-f="svg"]')).toHaveCount(0);
+  await expect(page.locator("#export-btn")).toHaveText("Export");
 
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();

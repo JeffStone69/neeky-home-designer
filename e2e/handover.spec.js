@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { clickFromMenu } from "./ui.js";
 
 const planPath = "plans/belli-park-6x9-plan.json";
 
@@ -43,7 +44,7 @@ test("barriers, finishes, trim, and HVAC show on the plan, in 3D, and in Materia
 
   const wrap = page.locator("#barrier-btn");
   await expect(wrap).toHaveAttribute("aria-pressed", "false");
-  await page.click("#barrier-btn");
+  await clickFromMenu(page, "#view-btn", "#barrier-btn");
   await expect(wrap).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#status")).toContainText("barriers");
   await page.click('[data-view="model"]');
@@ -66,7 +67,7 @@ test("barriers, finishes, trim, and HVAC show on the plan, in 3D, and in Materia
   const splitAt = await planPoint(page, 6.5, 1.5);
   await page.mouse.click(splitAt.x, splitAt.y);
 
-  await page.click("#materials-btn");
+  await clickFromMenu(page, "#design-btn", "#materials-btn");
   const materials = page.locator("#materials-result");
   await expect(materials).toContainText("Wall wrap");
   await expect(materials).toContainText("Roof sarking");
@@ -79,7 +80,7 @@ test("barriers, finishes, trim, and HVAC show on the plan, in 3D, and in Materia
   await expect(materials).toContainText("HVAC");
   await expect(materials).toContainText("Exhaust fan");
 
-  await page.click("#electrical-btn");
+  await clickFromMenu(page, "#design-btn", "#electrical-btn");
   const electrical = page.locator("#electrical-result");
   await expect(electrical).toContainText("HVAC");
   await expect(electrical).toContainText("Split-system indoor");

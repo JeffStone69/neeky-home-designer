@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
+import { clickFromMenu } from "./ui.js";
 
 function watch(page) {
   const errors = [];
@@ -20,7 +21,7 @@ test("the services demonstration opens with cabling and plumbing", async ({ page
   await expect(page.locator("#status")).toContainText("Services demonstration");
 
   await page.click('[data-view="plan"]');
-  await page.click("#electrical-btn");
+  await clickFromMenu(page, "#design-btn", "#electrical-btn");
   const electrical = page.locator("#electrical-result");
   await expect(electrical).toContainText("Power cable");
   await expect(electrical).toContainText("Lighting cable");
@@ -32,7 +33,7 @@ test("the services demonstration opens with cabling and plumbing", async ({ page
   await page.locator('#electrical-form [data-cable="lighting"]').click();
   await expect(page.locator("#status")).toContainText("Cable");
 
-  await page.click("#plumbing-btn");
+  await clickFromMenu(page, "#design-btn", "#plumbing-btn");
   const plumbing = page.locator("#plumbing-result");
   await expect(plumbing).toContainText("Kitchen sinks 1");
   await expect(plumbing).toContainText("Cold supply");
@@ -42,14 +43,14 @@ test("the services demonstration opens with cabling and plumbing", async ({ page
   await expect(plumbing).toContainText("licensed plumber");
   await expect(page.locator('#plumbing-form input[name="showLayer"]')).toBeChecked();
 
-  await page.click("#materials-btn");
+  await clickFromMenu(page, "#design-btn", "#materials-btn");
   const materials = page.locator("#materials-result");
   await expect(materials).toContainText(/Power cable\s+[1-9]/);
   await expect(materials).toContainText(/Cold supply\s+[1-9]/);
   await expect(materials).toContainText("licensed electrician");
   await expect(materials).toContainText("licensed plumber");
 
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   const jsonPromise = page.waitForEvent("download");
   await page.locator('[data-f="materials-json"]').click();
   const bill = JSON.parse(fs.readFileSync(await (await jsonPromise).path(), "utf8"));
@@ -69,7 +70,7 @@ test("the services demonstration opens with cabling and plumbing", async ({ page
   expect(item("plumbing", "pipe-waste").quantity).toBeGreaterThan(0);
   expect(item("plumbing", "pipe-storm").quantity).toBeGreaterThan(0);
 
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   const csvPromise = page.waitForEvent("download");
   await page.locator('[data-f="materials-csv"]').click();
   const csv = fs.readFileSync(await (await csvPromise).path(), "utf8");
@@ -77,7 +78,7 @@ test("the services demonstration opens with cabling and plumbing", async ({ page
   expect(csv).toContain("pipe-storm");
   expect(csv).toContain("licensed plumber");
 
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   const svgPromise = page.waitForEvent("download");
   await page.locator('[data-f="svg"][data-scale="50"]').click();
   const svg = fs.readFileSync(await (await svgPromise).path(), "utf8");
@@ -86,7 +87,7 @@ test("the services demonstration opens with cabling and plumbing", async ({ page
   expect(svg).toContain("licensed plumber");
   expect(svg).toContain("EV");
 
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   const dxfPromise = page.waitForEvent("download");
   await page.locator('[data-f="dxf"]').click();
   const dxf = fs.readFileSync(await (await dxfPromise).path(), "utf8");
@@ -135,10 +136,10 @@ test("an older schema 7 save without plumbing still opens", async ({ page }) => 
     buffer: Buffer.from(JSON.stringify(older)),
   });
   await expect(page.locator("#status")).toContainText("Older seven");
-  await page.click("#electrical-btn");
+  await clickFromMenu(page, "#design-btn", "#electrical-btn");
   await expect(page.locator("#electrical-result")).toContainText("Power points 1");
   await expect(page.locator("#electrical-result")).toContainText(/Power cable\s+2\.00 m/);
-  await page.click("#plumbing-btn");
+  await clickFromMenu(page, "#design-btn", "#plumbing-btn");
   await expect(page.locator("#plumbing-result")).toContainText("Kitchen sinks 0");
   await page.click("#file-btn");
   const savePromise = page.waitForEvent("download");

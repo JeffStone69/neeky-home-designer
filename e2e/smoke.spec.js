@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
+import { clickFromMenu } from "./ui.js";
 
 const planPath = "plans/belli-park-6x9-plan.json";
 
@@ -35,7 +36,7 @@ test("Belli Park loads in the source app without console errors", async ({ page 
   expect(inline).toBe("");
   await page.click('[data-view="model"]');
   await page.waitForTimeout(400);
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-f="svg"][data-scale="50"]').click();
   const download = await downloadPromise;
@@ -61,7 +62,7 @@ test("Belli Park loads from the single-file build", async ({ page }) => {
   const canvas = await page.locator("#plan-canvas").boundingBox();
   const pane = await page.locator(".plan-pane").boundingBox();
   expect(Math.abs(canvas.width - pane.width)).toBeLessThan(2);
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-f="glb"]').click();
   const glb = fs.readFileSync(await (await downloadPromise).path());
@@ -76,7 +77,7 @@ test("Belli Park loads from the single-file build", async ({ page }) => {
 test("Belli Park downloads a glTF model of the house", async ({ page }) => {
   const errors = watch(page);
   await openPlan(page, "/");
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   await expect(page.locator('[data-f="glb"]')).toHaveText("Download .glb");
   const glbPromise = page.waitForEvent("download");
   await page.locator('[data-f="glb"]').click();
@@ -105,7 +106,7 @@ test("Belli Park can take a solar array and a battery", async ({ page }) => {
   await openPlan(page, "/");
   await page.click('[data-view="plan"]');
   await page.waitForTimeout(120);
-  await page.click("#solar-btn");
+  await clickFromMenu(page, "#design-btn", "#solar-btn");
   await expect(page.locator("#solar-form")).toBeVisible();
   await expect(page.locator("#solar-result")).toContainText("Planning estimate only");
   await expect(page.locator("#solar-result")).toContainText("CEC-accredited designer");
@@ -116,11 +117,11 @@ test("Belli Park can take a solar array and a battery", async ({ page }) => {
   await page.mouse.move(box.x + 430, box.y + box.height - 210, { steps: 12 });
   await page.mouse.up();
   await expect(page.locator(".insp-kicker")).toHaveText(/Solar array/);
-  await page.click("#solar-btn");
+  await clickFromMenu(page, "#design-btn", "#solar-btn");
   await page.locator('[data-place="battery"]').click();
   await page.mouse.click(box.x + box.width - 140, box.y + 120);
   await expect(page.locator(".insp-kicker")).toHaveText(/Battery/);
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-f="svg"][data-scale="50"]').click();
   const download = await downloadPromise;
@@ -135,7 +136,7 @@ test("solar panel sizes the lowest-sun month and an hourly peak", async ({ page 
   const errors = watch(page);
   await openPlan(page, "/");
   await page.click('[data-view="plan"]');
-  await page.click("#solar-btn");
+  await clickFromMenu(page, "#design-btn", "#solar-btn");
   const solar = page.locator("#solar-result");
   await expect(solar).toContainText("Annual average");
   await expect(solar).toContainText("4.8 peak sun hours");
@@ -165,7 +166,7 @@ test("solar panel sizes the lowest-sun month and an hourly peak", async ({ page 
   expect(await solar.innerText()).not.toBe(before);
   await page.locator('#solar-form input[name="lowSunHours"]').fill("2");
   await expect(solar).toContainText("2.0 peak sun hours");
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-f="svg"][data-scale="50"]').click();
   const svg = fs.readFileSync(await (await downloadPromise).path(), "utf8");
@@ -181,7 +182,7 @@ test("Belli Park shows a materials list", async ({ page }) => {
   const errors = watch(page);
   await openPlan(page, "/");
   await page.click('[data-view="plan"]');
-  await page.click("#materials-btn");
+  await clickFromMenu(page, "#design-btn", "#materials-btn");
   const result = page.locator("#materials-result");
   await expect(result).toBeVisible();
   await expect(result).toContainText("Planning estimate only");
@@ -197,7 +198,7 @@ test("Belli Park shows a materials list", async ({ page }) => {
   const after = Number((await result.innerText()).match(/Studs\s+(\d+)/)?.[1]);
   expect(after).toBeGreaterThan(0);
   expect(after).toBeLessThan(studs);
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-f="svg"][data-scale="50"]').click();
   const svg = fs.readFileSync(await (await downloadPromise).path(), "utf8");
@@ -212,7 +213,7 @@ test("Belli Park roof shape and pitch update the panel, the plan and the solar c
   const errors = watch(page);
   await openPlan(page, "/");
   await page.click('[data-view="plan"]');
-  await page.click("#solar-btn");
+  await clickFromMenu(page, "#design-btn", "#solar-btn");
   await page.locator('#solar-form input[name="availableArea"]').fill("500");
   await page.locator('#solar-form input[name="dailyKwh"]').fill("80");
   const solar = page.locator("#solar-result");
@@ -223,7 +224,7 @@ test("Belli Park roof shape and pitch update the panel, the plan and the solar c
   const before = await fit();
   expect(before).toBeGreaterThan(0);
 
-  await page.click("#roof-btn");
+  await clickFromMenu(page, "#design-btn", "#roof-btn");
   const result = page.locator("#roof-result");
   await expect(result).toBeVisible();
   await expect(result).toContainText("Skillion");
@@ -236,7 +237,7 @@ test("Belli Park roof shape and pitch update the panel, the plan and the solar c
   await expect(result).toContainText("22");
   expect(await result.innerText()).not.toBe(roofBefore);
 
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-f="svg"][data-scale="50"]').click();
   const svg = fs.readFileSync(await (await downloadPromise).path(), "utf8");
@@ -244,7 +245,7 @@ test("Belli Park roof shape and pitch update the panel, the plan and the solar c
   expect(svg).toContain("Roof");
   expect(svg).toContain("Planning estimate only");
 
-  await page.click("#solar-btn");
+  await clickFromMenu(page, "#design-btn", "#solar-btn");
   await expect(solar).toContainText("Roof fits");
   await expect(solar).toContainText("caps the array");
   const after = await fit();
@@ -258,7 +259,7 @@ test("Belli Park can place electrical fittings and a cable run", async ({ page }
   await openPlan(page, "/");
   await page.click('[data-view="plan"]');
   await page.waitForTimeout(120);
-  await page.click("#electrical-btn");
+  await clickFromMenu(page, "#design-btn", "#electrical-btn");
   const result = page.locator("#electrical-result");
   await expect(result).toBeVisible();
   await expect(result).toContainText("Planning estimate only");
@@ -267,23 +268,23 @@ test("Belli Park can place electrical fittings and a cable run", async ({ page }
   await page.locator('[data-place="point"]').click();
   await page.mouse.click(box.x + box.width * 0.46, box.y + box.height * 0.58);
   await expect(page.locator(".insp-kicker")).toHaveText(/Power point/);
-  await page.click("#electrical-btn");
+  await clickFromMenu(page, "#design-btn", "#electrical-btn");
   await page.locator('[data-place="light"]').click();
   await page.mouse.click(box.x + box.width * 0.58, box.y + box.height * 0.42);
   await expect(page.locator(".insp-kicker")).toHaveText(/Light/);
-  await page.click("#electrical-btn");
+  await clickFromMenu(page, "#design-btn", "#electrical-btn");
   await page.locator('[data-place="switch"]').click();
   await page.mouse.click(box.x + box.width * 0.36, box.y + box.height * 0.64);
   await expect(page.locator(".insp-kicker")).toHaveText(/Switch/);
-  await page.click("#electrical-btn");
+  await clickFromMenu(page, "#design-btn", "#electrical-btn");
   await page.locator('[data-place="board"]').click();
   await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.36);
   await expect(page.locator(".insp-kicker")).toHaveText(/Switchboard/);
-  await page.click("#electrical-btn");
+  await clickFromMenu(page, "#design-btn", "#electrical-btn");
   await page.locator('[data-place="cable"]').click();
   await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.36);
   await page.mouse.click(box.x + box.width * 0.7, box.y + box.height * 0.36);
-  await page.click("#materials-btn");
+  await clickFromMenu(page, "#design-btn", "#materials-btn");
   const materials = page.locator("#materials-result");
   await expect(materials).toContainText("Power points 1");
   await expect(materials).toContainText("Lights 1");
@@ -293,7 +294,7 @@ test("Belli Park can place electrical fittings and a cable run", async ({ page }
   await expect(materials).toContainText("licensed electrician");
   await expect(materials).toContainText("Planning estimate only");
   await expect(materials).toContainText("CEC-accredited designer");
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-f="svg"][data-scale="50"]').click();
   const svg = fs.readFileSync(await (await downloadPromise).path(), "utf8");
@@ -310,7 +311,7 @@ test("Belli Park shows the sun and the shadow it casts", async ({ page }) => {
   await openPlan(page, "/");
   await page.click('[data-view="plan"]');
   await page.waitForTimeout(120);
-  await page.click("#sun-btn");
+  await clickFromMenu(page, "#design-btn", "#sun-btn");
   const result = page.locator("#sun-result");
   await expect(result).toBeVisible();
   await expect(result).toContainText("Altitude");
@@ -336,7 +337,7 @@ test("Belli Park shows the sun and the shadow it casts", async ({ page }) => {
   await expect(result).toContainText("Altitude");
   await page.click('[data-view="model"]');
   await page.waitForTimeout(400);
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-f="svg"][data-scale="50"]').click();
   const svg = fs.readFileSync(await (await downloadPromise).path(), "utf8");
@@ -417,7 +418,7 @@ test("the framing view toggles on the plan and in 3D without saving", async ({ p
   await page.waitForTimeout(80);
   const frame = page.locator("#framing-btn");
   await expect(frame).toHaveAttribute("aria-pressed", "false");
-  await page.click("#framing-btn");
+  await clickFromMenu(page, "#view-btn", "#framing-btn");
   await expect(frame).toHaveAttribute("aria-pressed", "true");
   await expect(frame).toHaveClass(/active/);
   await expect(page.locator("#status")).toContainText("framing");
@@ -430,7 +431,7 @@ test("the framing view toggles on the plan and in 3D without saving", async ({ p
   await page.click('[data-view="model"]');
   await page.waitForTimeout(400);
   await expect(frame).toHaveAttribute("aria-pressed", "true");
-  await page.click("#framing-btn");
+  await clickFromMenu(page, "#view-btn", "#framing-btn");
   await expect(frame).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("#status")).not.toContainText("framing");
   expect(errors, errors.join("\n")).toEqual([]);
@@ -440,32 +441,32 @@ test("Belli Park fill walls are counted and can be turned off", async ({ page })
   const errors = watch(page);
   await openPlan(page, "/");
   await page.click('[data-view="plan"]');
-  await page.click("#roof-btn");
+  await clickFromMenu(page, "#design-btn", "#roof-btn");
   const result = page.locator("#roof-result");
   await expect(page.locator('#roof-form input[name="fillWalls"]')).toBeChecked();
   await expect(result).toContainText(/Fill walls\s+[1-9]/);
   await page.locator('#roof-form input[name="fillWalls"]').uncheck();
   await expect(result).toContainText(/Fill walls\s+0/);
 
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   const offPromise = page.waitForEvent("download");
   await page.locator('[data-f="glb"]').click();
   const offGlb = fs.readFileSync(await (await offPromise).path());
   const offRoofs = (gltfJson(offGlb).nodes || []).filter((node) => node.name === "roof").length;
 
-  await page.click("#roof-btn");
+  await clickFromMenu(page, "#design-btn", "#roof-btn");
   await page.locator('#roof-form input[name="fillWalls"]').check();
   await expect(page.locator("#roof-result")).toContainText(/Fill walls\s+[1-9]/);
-  await page.click("#materials-btn");
+  await clickFromMenu(page, "#design-btn", "#materials-btn");
   await expect(page.locator("#materials-result")).toContainText(/Fill walls\s+[1-9]/);
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   const onPromise = page.waitForEvent("download");
   await page.locator('[data-f="glb"]').click();
   const onGlb = fs.readFileSync(await (await onPromise).path());
   const onRoofs = (gltfJson(onGlb).nodes || []).filter((node) => node.name === "roof").length;
   expect(onRoofs).toBeGreaterThan(offRoofs);
 
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   const svgPromise = page.waitForEvent("download");
   await page.locator('[data-f="svg"][data-scale="50"]').click();
   const svg = fs.readFileSync(await (await svgPromise).path(), "utf8");
@@ -599,9 +600,9 @@ test("popovers close, replace each other, and can be dragged off the drawing", a
   const errors = watch(page);
   await openPlan(page, "/");
   await page.click('[data-view="plan"]');
-  await page.click("#solar-btn");
+  await clickFromMenu(page, "#design-btn", "#solar-btn");
   await expect(page.locator("#solar-form")).toBeVisible();
-  await page.click("#roof-btn");
+  await clickFromMenu(page, "#design-btn", "#roof-btn");
   await expect(page.locator("#solar-form")).toHaveCount(0);
   await expect(page.locator("#roof-form")).toBeVisible();
   const pop = page.locator("#popover");
@@ -620,11 +621,11 @@ test("popovers close, replace each other, and can be dragged off the drawing", a
   expect(coversCenter).toBe(false);
   await page.locator("[data-pop-close]").click();
   await expect(pop).toBeHidden();
-  await page.click("#materials-btn");
+  await clickFromMenu(page, "#design-btn", "#materials-btn");
   await expect(page.locator("#materials-form")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(pop).toBeHidden();
-  await page.click("#sun-btn");
+  await clickFromMenu(page, "#design-btn", "#sun-btn");
   await expect(page.locator("#popover")).toBeVisible();
   await page.mouse.click(canvas.x + 24, canvas.y + 24);
   await expect(pop).toBeHidden();

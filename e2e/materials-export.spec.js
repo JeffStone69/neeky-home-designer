@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
+import { clickFromMenu } from "./ui.js";
 
 const planPath = "plans/belli-park-6x9-plan.json";
 const CSV_COLUMNS = [
@@ -85,7 +86,7 @@ test("Belli Park exports the materials bill as JSON and CSV", async ({ page }) =
   const errors = watch(page);
   await openPlan(page);
   await page.click('[data-view="plan"]');
-  await page.click("#materials-btn");
+  await clickFromMenu(page, "#design-btn", "#materials-btn");
   const panel = page.locator("#materials-form");
   await expect(panel.locator('[data-export="json"]')).toHaveText("Export JSON");
   await expect(panel.locator('[data-export="csv"]')).toHaveText("Export CSV");
@@ -140,8 +141,8 @@ test("Belli Park exports the materials bill as JSON and CSV", async ({ page }) =
   expect(limit[2]).toContain(",");
   expect(csv).toContain(`"${limit[2]}"`);
 
-  await page.click("#file-btn");
-  const menu = page.locator("#file-menu");
+  await page.click("#export-btn");
+  const menu = page.locator("#export-menu");
   await expect(menu.locator('[data-f="materials-json"]')).toHaveText("Export JSON");
   await expect(menu.locator('[data-f="materials-csv"]')).toHaveText("Export CSV");
   const fromMenu = JSON.parse(await downloadText(page, '[data-f="materials-json"]'));

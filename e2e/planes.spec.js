@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
+import { clickFromMenu } from "./ui.js";
 
 const planPath = "plans/belli-park-6x9-plan.json";
 
@@ -48,7 +49,7 @@ test("plan rail isolates subfloor, main, and roof, then collapses", async ({ pag
   await expect(page.locator('#plan-rail [data-plane="all"]')).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#plan-canvas")).toHaveAttribute("data-plan-plane", "all");
 
-  await page.click("#basement-btn");
+  await clickFromMenu(page, "#design-btn", "#basement-btn");
   await page.locator('#basement-form input[name="on"]').check();
   await page.locator("[data-pop-close]").click();
   await expect(page.locator("#popover")).toBeHidden();

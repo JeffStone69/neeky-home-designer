@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
+import { clickFromMenu } from "./ui.js";
 
 function watch(page) {
   const errors = [];
@@ -62,7 +63,7 @@ test("basement overlay, ramp, stairs, and the materials bill", async ({ page }) 
   }, JSON.stringify(oldPlan));
   await page.goto("/", { waitUntil: "networkidle" });
   await page.locator("#plan-canvas").waitFor();
-  await page.click("#basement-btn");
+  await clickFromMenu(page, "#design-btn", "#basement-btn");
   const form = page.locator("#basement-form");
   await expect(form).toBeVisible();
   await form.locator('input[name="on"]').check();
@@ -81,7 +82,7 @@ test("basement overlay, ramp, stairs, and the materials bill", async ({ page }) 
   expect(saved.stumps.map((s) => s.height)).toEqual([0.45, 0.45]);
 
   await page.click('[data-view="plan"]');
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   const svgPromise = page.waitForEvent("download");
   await page.locator('[data-f="svg"][data-scale="100"]').click();
   const svg = fs.readFileSync(await (await svgPromise).path(), "utf8");
@@ -89,7 +90,7 @@ test("basement overlay, ramp, stairs, and the materials bill", async ({ page }) 
   expect(svg).toContain("Ramp");
   expect(svg).toContain("stroke-dasharray");
 
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   const dxfPromise = page.waitForEvent("download");
   await page.locator('[data-f="dxf"]').click();
   const dxf = fs.readFileSync(await (await dxfPromise).path(), "utf8");
@@ -98,7 +99,7 @@ test("basement overlay, ramp, stairs, and the materials bill", async ({ page }) 
   expect(dxf).toContain("BAY");
   expect(dxf).toContain("STAIR");
 
-  await page.click("#materials-btn");
+  await clickFromMenu(page, "#design-btn", "#materials-btn");
   const materials = page.locator("#materials-result");
   await expect(materials).toContainText("Basement floor");
   await expect(materials).toContainText("Basement walls");
@@ -118,11 +119,11 @@ test("basement overlay, ramp, stairs, and the materials bill", async ({ page }) 
   expect(csv).toContain("basement,floor,Basement floor");
   expect(csv).toContain("basement,bay,Parking bay");
 
-  await page.click("#basement-view-btn");
+  await clickFromMenu(page, "#view-btn", "#basement-view-btn");
   await expect(page.locator("#basement-view-btn")).toHaveAttribute("aria-pressed", "false");
   await page.click('[data-view="model"]');
   await page.waitForTimeout(500);
-  await page.click("#file-btn");
+  await page.click("#export-btn");
   const glbPromise = page.waitForEvent("download");
   await page.locator('[data-f="glb"]').click();
   const glb = fs.readFileSync(await (await glbPromise).path());

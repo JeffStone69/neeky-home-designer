@@ -928,26 +928,35 @@ export function mount(root) {
     root.querySelectorAll("[data-tool]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tool === state.tool);
     });
-    root.querySelectorAll("[data-view]").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.view === state.view);
+    root.querySelectorAll("button[data-view]").forEach((btn) => {
+      const on = btn.dataset.view === state.view;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    root.querySelectorAll("[data-view-menu]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.viewMenu === state.view);
     });
     $("#furnish-btn")?.classList.toggle("active", state.tool === "furnish");
-    $("#solar-btn")?.classList.toggle(
-      "active",
-      ["array", "battery", "inverter", "charger", "generator"].includes(state.tool) || (!pop.hidden && !!pop.querySelector("#solar-form")),
-    );
-    $("#materials-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#materials-form"));
-    $("#basement-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#basement-form"));
-    $("#roof-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#roof-form"));
-    $("#sun-btn")?.classList.toggle("active", !pop.hidden && !!pop.querySelector("#sun-form"));
-    $("#electrical-btn")?.classList.toggle(
-      "active",
-      !!FITTING[state.tool] || state.tool === "cable" || (!pop.hidden && !!pop.querySelector("#electrical-form")),
-    );
-    $("#plumbing-btn")?.classList.toggle(
-      "active",
-      !!FIXTURE[state.tool] || state.tool === "pipe" || (!pop.hidden && !!pop.querySelector("#plumbing-form")),
-    );
+    $("#furnish-menu-btn")?.classList.toggle("active", state.tool === "furnish");
+    const solarOn =
+      ["array", "battery", "inverter", "charger", "generator"].includes(state.tool) || (!pop.hidden && !!pop.querySelector("#solar-form"));
+    const materialsOn = !pop.hidden && !!pop.querySelector("#materials-form");
+    const basementOn = !pop.hidden && !!pop.querySelector("#basement-form");
+    const roofOn = !pop.hidden && !!pop.querySelector("#roof-form");
+    const sunOn = !pop.hidden && !!pop.querySelector("#sun-form");
+    const electricalOn =
+      !!FITTING[state.tool] || state.tool === "cable" || (!pop.hidden && !!pop.querySelector("#electrical-form"));
+    const plumbingOn = !!FIXTURE[state.tool] || state.tool === "pipe" || (!pop.hidden && !!pop.querySelector("#plumbing-form"));
+    const genOn = !pop.hidden && !!pop.querySelector("#gen-form");
+    $("#solar-btn")?.classList.toggle("active", solarOn);
+    $("#materials-btn")?.classList.toggle("active", materialsOn);
+    $("#basement-btn")?.classList.toggle("active", basementOn);
+    $("#roof-btn")?.classList.toggle("active", roofOn);
+    $("#sun-btn")?.classList.toggle("active", sunOn);
+    $("#electrical-btn")?.classList.toggle("active", electricalOn);
+    $("#plumbing-btn")?.classList.toggle("active", plumbingOn);
+    $("#gen-btn")?.classList.toggle("active", genOn);
+    $("#design-btn")?.classList.toggle("active", solarOn || materialsOn || basementOn || roofOn || sunOn || electricalOn || plumbingOn || genOn);
     root.querySelectorAll("[data-furn]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.furn === state.furnish);
     });
@@ -1114,7 +1123,9 @@ export function mount(root) {
   }
 
   function showPop(anchor, html, width = 320) {
-    closeFileMenu();
+    const fromMenu = !!anchor?.closest?.(".app-menu");
+    const r = anchor.getBoundingClientRect();
+    closeMenus();
     hideMenu();
     delete pop.dataset.userPos;
     pop.innerHTML = popoverChrome(html);
@@ -1123,18 +1134,20 @@ export function mount(root) {
       e.stopPropagation();
       hidePop();
     });
-    const r = anchor.getBoundingClientRect();
     const rootR = root.getBoundingClientRect();
     const maxW = Math.min(width, rootR.width - 16);
     pop.style.width = `${maxW}px`;
-    const left = Math.max(8, Math.min(r.left - rootR.left, rootR.width - maxW - 8));
+    const left = fromMenu
+      ? Math.max(8, rootR.width - maxW - 16)
+      : Math.max(8, Math.min(r.left - rootR.left, rootR.width - maxW - 8));
+    const barBottom = ($(".toolbar")?.getBoundingClientRect().bottom || r.bottom) - rootR.top;
     pop.style.left = `${left}px`;
-    pop.style.top = `${r.bottom - rootR.top + 8}px`;
+    pop.style.top = `${Math.max(barBottom + 8, r.bottom - rootR.top + 8)}px`;
     requestAnimationFrame(() => {
       if (pop.hidden || pop.dataset.userPos) return;
       const ph = pop.offsetHeight;
-      let top = r.bottom - rootR.top + 8;
-      if (top + ph > rootR.height - 8) top = Math.max(8, rootR.height - ph - 8);
+      let top = Math.max(barBottom + 8, r.bottom - rootR.top + 8);
+      if (top + ph > rootR.height - 8) top = Math.max(barBottom + 8, rootR.height - ph - 8);
       pop.style.top = `${top}px`;
     });
   }
@@ -1832,44 +1845,70 @@ export function mount(root) {
     return clamp(n, 0, 100) / 100;
   }
 
+  const menus = [
+    { btn: $("#file-btn"), menu: $("#file-menu") },
+    { btn: $("#export-btn"), menu: $("#export-menu") },
+    { btn: $("#design-btn"), menu: $("#design-menu") },
+    { btn: $("#view-btn"), menu: $("#view-menu") },
+  ].filter((entry) => entry.btn && entry.menu);
   const fileMenu = $("#file-menu");
-  const fileBtn = $("#file-btn");
+  const exportMenu = $("#export-menu");
 
-  function closeFileMenu(restoreFocus = false) {
-    if (!fileMenu || fileMenu.hidden) return;
-    fileMenu.hidden = true;
-    fileBtn.setAttribute("aria-expanded", "false");
-    if (restoreFocus) fileBtn.focus();
+  function menuItems(menu) {
+    return [...menu.querySelectorAll("[role=menuitem]")];
   }
 
-  function openFileMenu() {
+  function openMenuEntry() {
+    return menus.find((entry) => !entry.menu.hidden) || null;
+  }
+
+  function closeMenus(restoreFocus = false) {
+    const open = openMenuEntry();
+    for (const entry of menus) {
+      entry.menu.hidden = true;
+      entry.btn.setAttribute("aria-expanded", "false");
+    }
+    if (restoreFocus) open?.btn.focus();
+  }
+
+  function placeMenu(btn, menu) {
+    const r = btn.getBoundingClientRect();
+    const width = menu.offsetWidth || 220;
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+    menu.style.left = `${left}px`;
+    menu.style.top = `${r.bottom + 6}px`;
+  }
+
+  function openAppMenu(entry, focusItem = true) {
     hidePop();
     hideMenu();
-    fileMenu.hidden = false;
-    fileBtn.setAttribute("aria-expanded", "true");
-    const r = fileBtn.getBoundingClientRect();
-    const width = fileMenu.offsetWidth || 220;
-    const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
-    fileMenu.style.left = `${left}px`;
-    fileMenu.style.top = `${r.bottom + 6}px`;
-    fileMenu.querySelector("[role=menuitem]")?.focus();
+    closeMenus();
+    entry.menu.hidden = false;
+    entry.btn.setAttribute("aria-expanded", "true");
+    placeMenu(entry.btn, entry.menu);
+    if (focusItem) menuItems(entry.menu)[0]?.focus();
   }
 
-  function toggleFileMenu() {
-    if (fileMenu.hidden) openFileMenu();
-    else closeFileMenu();
+  function toggleAppMenu(entry) {
+    if (entry.menu.hidden) openAppMenu(entry);
+    else closeMenus();
+  }
+
+  function visibleAnchor(el, fallbackSel) {
+    if (el && el.getClientRects().length) return el;
+    return $(fallbackSel) || el;
   }
 
   fileMenu.querySelector("[data-f=new]").onclick = () => {
-    closeFileMenu();
+    closeMenus();
     loadPlan({ walls: [], openings: [], labels: [], furniture: [], decks: [], steps: [], stumps: [] }, true);
   };
   fileMenu.querySelector("[data-f=wizard]").onclick = () => {
-    closeFileMenu();
+    closeMenus();
     openWizard();
   };
   fileMenu.querySelector("[data-f=services]").onclick = () => {
-    closeFileMenu();
+    closeMenus();
     try {
       loadPlan(servicesDemoPlan(), true);
     } catch (err) {
@@ -1877,15 +1916,15 @@ export function mount(root) {
     }
   };
   fileMenu.querySelector("[data-f=open]").onclick = () => {
-    closeFileMenu();
+    closeMenus();
     $("#file-in").click();
   };
   fileMenu.querySelector("[data-f=save]").onclick = () => {
-    closeFileMenu();
+    closeMenus();
     downloadText("neeky-plan.json", JSON.stringify(serializePlan(state), null, 2), "application/json");
   };
-  fileMenu.querySelector("[data-f=glb]").onclick = async () => {
-    closeFileMenu();
+  exportMenu.querySelector("[data-f=glb]").onclick = async () => {
+    closeMenus();
     try {
       const bin = await houseGlb(state);
       downloadBlob("neeky-house.glb", new Blob([bin], { type: "model/gltf-binary" }));
@@ -1893,28 +1932,28 @@ export function mount(root) {
       showError("The 3D model could not be exported.");
     }
   };
-  fileMenu.querySelectorAll("[data-f=svg], [data-f=pdf], [data-f=dxf]").forEach((btn) => {
+  exportMenu.querySelectorAll("[data-f=svg], [data-f=pdf], [data-f=dxf]").forEach((btn) => {
     btn.onclick = () => {
-      closeFileMenu();
+      closeMenus();
       const kind = btn.dataset.f;
       const file = exportSheet(state, kind === "dxf" ? "dxf" : kind, Number(btn.dataset.scale || 50));
       downloadBlob(file.name, file.blob);
     };
   });
   fileMenu.querySelector("[data-f=stumps]").onclick = () => {
-    closeFileMenu();
+    closeMenus();
     commands.edit(() => commands.fillStumps());
   };
   fileMenu.querySelector("[data-f=ground]").onclick = () => {
-    closeFileMenu();
+    closeMenus();
     setTool("ground");
   };
-  fileMenu.querySelector("[data-f=materials-json]").onclick = () => {
-    closeFileMenu();
+  exportMenu.querySelector("[data-f=materials-json]").onclick = () => {
+    closeMenus();
     exportMaterials("json");
   };
-  fileMenu.querySelector("[data-f=materials-csv]").onclick = () => {
-    closeFileMenu();
+  exportMenu.querySelector("[data-f=materials-csv]").onclick = () => {
+    closeMenus();
     exportMaterials("csv");
   };
 
@@ -2399,20 +2438,29 @@ export function mount(root) {
     if (tool) setTool(tool.dataset.tool);
     const view = e.target.closest("button[data-view]");
     if (view) setView(view.dataset.view);
+    const viewMenu = e.target.closest("button[data-view-menu]");
+    if (viewMenu) {
+      closeMenus();
+      setView(viewMenu.dataset.viewMenu);
+    }
     if (e.target.closest("#framing-btn")) {
       state.framing = !state.framing;
+      closeMenus();
       render();
     }
     if (e.target.closest("#insulation-btn")) {
       state.showInsulation = !state.showInsulation;
+      closeMenus();
       render();
     }
     if (e.target.closest("#barrier-btn")) {
       state.showBarriers = !state.showBarriers;
+      closeMenus();
       render();
     }
     if (e.target.closest("#basement-view-btn")) {
       state.showBasement = state.showBasement === false;
+      closeMenus();
       render();
     }
     if (e.target.closest("#plan-rail-toggle")) {
@@ -2447,16 +2495,19 @@ export function mount(root) {
     if (stampBtn) stampRoomNow(stampBtn.dataset.stamp);
     const advisorBtn = e.target.closest("#inspector [data-advisor]");
     if (advisorBtn) flash(advisorBtn.textContent);
-    if (e.target.closest("#gen-btn")) genPopover(e.target.closest("#gen-btn"));
-    if (e.target.closest("#solar-btn")) solarPopover(e.target.closest("#solar-btn"));
-    if (e.target.closest("#materials-btn")) materialsPopover(e.target.closest("#materials-btn"));
-    if (e.target.closest("#basement-btn")) basementPopover(e.target.closest("#basement-btn"));
-    if (e.target.closest("#roof-btn")) roofPopover(e.target.closest("#roof-btn"));
-    if (e.target.closest("#sun-btn")) sunPopover(e.target.closest("#sun-btn"));
-    if (e.target.closest("#electrical-btn")) electricalPopover(e.target.closest("#electrical-btn"));
-    if (e.target.closest("#plumbing-btn")) plumbingPopover(e.target.closest("#plumbing-btn"));
+    if (e.target.closest("#gen-btn")) genPopover(visibleAnchor(e.target.closest("#gen-btn"), "#design-btn"));
+    if (e.target.closest("#solar-btn")) solarPopover(visibleAnchor(e.target.closest("#solar-btn"), "#design-btn"));
+    if (e.target.closest("#materials-btn")) materialsPopover(visibleAnchor(e.target.closest("#materials-btn"), "#design-btn"));
+    if (e.target.closest("#basement-btn")) basementPopover(visibleAnchor(e.target.closest("#basement-btn"), "#design-btn"));
+    if (e.target.closest("#roof-btn")) roofPopover(visibleAnchor(e.target.closest("#roof-btn"), "#design-btn"));
+    if (e.target.closest("#sun-btn")) sunPopover(visibleAnchor(e.target.closest("#sun-btn"), "#design-btn"));
+    if (e.target.closest("#electrical-btn")) electricalPopover(visibleAnchor(e.target.closest("#electrical-btn"), "#design-btn"));
+    if (e.target.closest("#plumbing-btn")) plumbingPopover(visibleAnchor(e.target.closest("#plumbing-btn"), "#design-btn"));
     if (e.target.closest("#mep-btn")) mepPopover(e.target.closest("#mep-btn"));
-    if (e.target.closest("#furnish-btn")) setTool(state.tool === "furnish" ? "select" : "furnish");
+    if (e.target.closest("#furnish-btn, #furnish-menu-btn")) {
+      closeMenus();
+      setTool(state.tool === "furnish" ? "select" : "furnish");
+    }
     const furnCatBtn = e.target.closest("[data-furn-cat]");
     if (furnCatBtn) {
       furnCat = furnCatBtn.dataset.furnCat;
@@ -2475,7 +2526,11 @@ export function mount(root) {
       for (const f of state.furniture) if (f.type === "plant") f.hidden = visible;
       commit();
     }
-    if (e.target.closest("#file-btn")) toggleFileMenu();
+    const menuBtn = e.target.closest(".menubar .menu-btn");
+    if (menuBtn) {
+      const entry = menus.find((item) => item.btn === menuBtn);
+      if (entry) toggleAppMenu(entry);
+    }
     if (e.target.closest("#undo-btn")) undo();
     if (e.target.closest("#redo-btn")) redo();
   });
@@ -2567,35 +2622,69 @@ export function mount(root) {
   }
 
   function onKey(e) {
-    if (fileMenu && !fileMenu.hidden) {
+    const openMenu = openMenuEntry();
+    const menuBarBtn = e.target instanceof Element ? e.target.closest(".menubar .menu-btn") : null;
+    if (openMenu || menuBarBtn) {
       if (e.type !== "keydown") return;
-      const items = [...fileMenu.querySelectorAll("[role=menuitem]")];
-      const index = items.indexOf(document.activeElement);
-      if (e.key === "Escape") {
+      const barIndex = menus.findIndex((entry) => entry.btn === (menuBarBtn || openMenu?.btn));
+      if (e.key === "Escape" && openMenu) {
         e.preventDefault();
-        closeFileMenu(true);
+        closeMenus(true);
         return;
       }
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        items[(index + 1) % items.length]?.focus();
-        return;
+      if (openMenu) {
+        const items = menuItems(openMenu.menu);
+        const index = items.indexOf(document.activeElement);
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          items[(index + 1) % items.length]?.focus();
+          return;
+        }
+        if (e.key === "ArrowUp") {
+          e.preventDefault();
+          items[(index <= 0 ? items.length - 1 : index - 1)]?.focus();
+          return;
+        }
+        if (e.key === "Home") {
+          e.preventDefault();
+          items[0]?.focus();
+          return;
+        }
+        if (e.key === "End") {
+          e.preventDefault();
+          items.at(-1)?.focus();
+          return;
+        }
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          const next = e.key === "ArrowRight" ? (barIndex + 1) % menus.length : (barIndex <= 0 ? menus.length - 1 : barIndex - 1);
+          openAppMenu(menus[next]);
+          return;
+        }
+      } else if (menuBarBtn) {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          const next = e.key === "ArrowRight" ? (barIndex + 1) % menus.length : (barIndex <= 0 ? menus.length - 1 : barIndex - 1);
+          menus[next].btn.focus();
+          return;
+        }
+        if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openAppMenu(menus[barIndex]);
+          return;
+        }
+        if (e.key === "Home") {
+          e.preventDefault();
+          menus[0].btn.focus();
+          return;
+        }
+        if (e.key === "End") {
+          e.preventDefault();
+          menus.at(-1).btn.focus();
+          return;
+        }
       }
-      if (e.key === "ArrowUp") {
-        e.preventDefault();
-        items[(index <= 0 ? items.length - 1 : index - 1)]?.focus();
-        return;
-      }
-      if (e.key === "Home") {
-        e.preventDefault();
-        items[0]?.focus();
-        return;
-      }
-      if (e.key === "End") {
-        e.preventDefault();
-        items.at(-1)?.focus();
-        return;
-      }
+      if (openMenu) return;
     }
     if (!$("#setup-wizard").hidden) {
       if (e.type === "keydown" && e.key === "Escape") {
@@ -2708,8 +2797,9 @@ export function mount(root) {
   }
 
   document.addEventListener("pointerdown", (e) => {
-    if (fileMenu && !fileMenu.hidden && !fileMenu.contains(e.target) && !e.target.closest("#file-btn")) closeFileMenu();
-    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #basement-btn, #roof-btn, #sun-btn, #electrical-btn, #plumbing-btn, #mep-btn, #file-btn, [data-tool=room]")) hidePop();
+    const open = openMenuEntry();
+    if (open && !open.menu.contains(e.target) && !e.target.closest(".menubar .menu-btn")) closeMenus();
+    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #basement-btn, #roof-btn, #sun-btn, #electrical-btn, #plumbing-btn, #mep-btn, #design-btn, #file-btn, #export-btn, #view-btn, [data-tool=room]")) hidePop();
     const menu = $("#ctx-menu");
     if (menu && !menu.hidden && !menu.contains(e.target) && !e.target.closest("#insp-more")) hideMenu();
   });
