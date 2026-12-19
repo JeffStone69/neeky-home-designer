@@ -5,6 +5,7 @@ import { nearestWall, pointInPoly, wallLen } from "./geom.js";
 import { pointInDeck, pointInStep } from "./elements.js";
 import { onPlane } from "./planes.js";
 import { pointInEquipment } from "./power.js";
+import { pointInSection } from "./site.js";
 
 export function selectedObj(state) {
   const sel = state.selection;
@@ -16,6 +17,7 @@ export function selectedObj(state) {
   if (sel.kind === "deck") return (state.decks || []).find((d) => d.id === sel.id) || null;
   if (sel.kind === "steps") return (state.steps || []).find((s) => s.id === sel.id) || null;
   if (sel.kind === "stump") return (state.stumps || []).find((s) => s.id === sel.id) || null;
+  if (sel.kind === "ground") return (state.site?.sections || []).find((s) => s.id === sel.id) || null;
   if (sel.kind === "equipment") return (state.equipment || []).find((e) => e.id === sel.id) || null;
   if (sel.kind === "fitting") return (state.fittings || []).find((f) => f.id === sel.id) || null;
   if (sel.kind === "cable") return (state.cables || []).find((c) => c.id === sel.id) || null;
@@ -32,6 +34,7 @@ export function objectBy(state, kind, id) {
   if (kind === "deck") return (state.decks || []).find((d) => d.id === id) || null;
   if (kind === "steps") return (state.steps || []).find((s) => s.id === id) || null;
   if (kind === "stump") return (state.stumps || []).find((s) => s.id === id) || null;
+  if (kind === "ground") return (state.site?.sections || []).find((s) => s.id === id) || null;
   if (kind === "equipment") return (state.equipment || []).find((e) => e.id === id) || null;
   if (kind === "fitting") return (state.fittings || []).find((f) => f.id === id) || null;
   if (kind === "cable") return (state.cables || []).find((c) => c.id === id) || null;
@@ -135,6 +138,12 @@ export function pickHit(state, world, screen, view) {
   if (sees("room")) {
     const room = state.rooms.find((r) => pointInPoly(world, r.points));
     if (room) return { kind: "room", id: room.id };
+  }
+  if (sees("ground")) {
+    const sections = state.site?.sections || [];
+    for (let i = sections.length - 1; i >= 0; i--) {
+      if (pointInSection(world, sections[i])) return { kind: "ground", id: sections[i].id };
+    }
   }
   return null;
 }

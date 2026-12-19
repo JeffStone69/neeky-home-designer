@@ -36,6 +36,7 @@ import {
   applianceRowHtml,
   escapeHtml,
   colourField,
+  fallField,
   inspField,
   inspectorHtml,
   kickerFor,
@@ -134,7 +135,7 @@ export function mount(root) {
     state.pins = norm.pins;
     state.rooms = norm.rooms;
     state.labels = norm.labels;
-    if (state.site) state.stumps = stampStumpHeights(state.stumps, state.site);
+    if (state.site) state.stumps = stampStumpHeights(state.stumps, state.site, state);
     persist.release();
     persist.persist();
     render();
@@ -306,6 +307,10 @@ export function mount(root) {
       state.camera2d = c;
       plan2d.draw();
     },
+    mouseLook(dx, dy) {
+      if (state.view === "plan") setView("split");
+      view3d?.mouseLook(dx, dy);
+    },
     pointerDown(world, screen) {
       hideMenu();
       const g = state.alt ? SNAP_FINE : state.snap;
@@ -320,6 +325,13 @@ export function mount(root) {
         const p = snapPt(world, g);
         state.draft = { type: "deck", kind: "deck", name: "Deck", x: p[0], z: p[1], w: 0, d: 0 };
         dragging = { type: "deck" };
+        render();
+        return;
+      }
+      if (state.tool === "ground") {
+        const p = snapPt(world, g);
+        state.draft = { type: "ground", name: "Pad", x: p[0], z: p[1], w: 0, d: 0, elevation: 0, grade: 0, fall: "south" };
+        dragging = { type: "ground" };
         render();
         return;
       }
@@ -457,6 +469,14 @@ export function mount(root) {
         render();
         return;
       }
+      if (hit?.kind === "ground") {
+        const section = (state.site?.sections || []).find((s) => s.id === hit.id);
+        state.selection = { kind: "ground", id: hit.id };
+        checkpoint(state);
+        dragging = { type: "move-ground", id: hit.id, dx: world[0] - section.x, dz: world[1] - section.z };
+        render();
+        return;
+      }
       if (hit?.kind === "steps") {
         const step = state.steps.find((s) => s.id === hit.id);
         state.selection = { kind: "steps", id: hit.id };
@@ -537,7 +557,7 @@ export function mount(root) {
         updateStatus();
         return;
       }
-      if (dragging?.type === "deck" && state.draft) {
+      if ((dragging?.type === "deck" || dragging?.type === "ground") && state.draft) {
         const p = snapPt(world, g);
         state.draft.w = p[0] - state.draft.x;
         state.draft.d = p[1] - state.draft.z;
@@ -649,6 +669,15 @@ export function mount(root) {
         render();
         return;
       }
+      if (dragging?.type === "move-ground") {
+        const section = (state.site?.sections || []).find((s) => s.id === dragging.id);
+        if (!section) return;
+        const p = snapPt([world[0] - dragging.dx, world[1] - dragging.dz], g);
+        section.x = p[0];
+        section.z = p[1];
+        render();
+        return;
+      }
       if (dragging?.type === "move-steps") {
         const step = state.steps.find((s) => s.id === dragging.id);
         if (!step) return;
@@ -675,6 +704,17 @@ export function mount(root) {
         if (draft && Math.abs(draft.w) >= 0.4 && Math.abs(draft.d) >= 0.4) {
           checkpoint(state);
           commands.placeDeck(draft);
+          commit();
+        } else render();
+        return;
+      }
+      if (dragging?.type === "ground") {
+        const draft = state.draft;
+        state.draft = null;
+        dragging = null;
+        if (draft && Math.abs(draft.w) >= 0.4 && Math.abs(draft.d) >= 0.4) {
+          checkpoint(state);
+          commands.placeSection(draft);
           commit();
         } else render();
         return;
@@ -782,6 +822,7 @@ export function mount(root) {
     } else if (state.tool === "furnish") {
       extra = ` · ${FURN[state.furnish]?.label || "Furnish"} — drag to place`;
     } else if (state.tool === "deck") extra = " · drag a deck rectangle";
+    else if (state.tool === "ground") extra = " · drag a ground section";
     else if (state.tool === "steps") extra = " · click to place steps";
     else if (state.tool === "stumps") extra = " · click to place a stump";
     else if (FITTING[state.tool]) extra = ` · click to place a ${FITTING[state.tool].label.toLowerCase()}`;
@@ -811,6 +852,7 @@ export function mount(root) {
       deck: "Deck",
       steps: "Steps",
       stumps: "Stumps",
+      ground: "Ground",
       point: "Power point",
       light: "Light",
       switch: "Switch",
@@ -1710,6 +1752,10 @@ export function mount(root) {
     closeFileMenu();
     commands.edit(() => commands.fillStumps());
   };
+  fileMenu.querySelector("[data-f=ground]").onclick = () => {
+    closeFileMenu();
+    setTool("ground");
+  };
   fileMenu.querySelector("[data-f=materials-json]").onclick = () => {
     closeFileMenu();
     exportMaterials("json");
@@ -1739,7 +1785,7 @@ export function mount(root) {
     if (sel.kind === "furniture") return [obj.x, obj.z];
     if (sel.kind === "stump" || sel.kind === "steps" || sel.kind === "fitting" || sel.kind === "fixture") return [obj.x, obj.z];
     if (sel.kind === "cable" || sel.kind === "pipe") return [(obj.a[0] + obj.b[0]) / 2, (obj.a[1] + obj.b[1]) / 2];
-    if (sel.kind === "deck" || sel.kind === "equipment") {
+    if (sel.kind === "deck" || sel.kind === "equipment" || sel.kind === "ground") {
       const d = sel.kind === "deck" ? normalizeDeck(obj) : obj;
       return [d.x + Math.abs(d.w) / 2, d.z + Math.abs(d.d) / 2];
     }
@@ -1761,6 +1807,7 @@ export function mount(root) {
     if (sel.kind === "deck") return `deck:${obj.id}:${obj.kind}`;
     if (sel.kind === "steps") return `steps:${obj.id}`;
     if (sel.kind === "stump") return `stump:${obj.id}`;
+    if (sel.kind === "ground") return `ground:${obj.id}:${obj.grade}:${obj.fall}`;
     if (sel.kind === "fitting") return `fit:${obj.id}:${obj.kind}:${fittingMountH(obj)}`;
     if (sel.kind === "cable") return `cable:${obj.id}:${obj.type}:${dist(obj.a, obj.b).toFixed(2)}`;
     if (sel.kind === "fixture") return `fix:${obj.id}:${obj.kind}`;
@@ -1772,7 +1819,7 @@ export function mount(root) {
   function fieldValue(obj, field) {
     const sel = state.selection;
     if (field === "name") {
-      if (sel?.kind === "room" || sel?.kind === "deck" || sel?.kind === "equipment") return obj.name || "";
+      if (sel?.kind === "room" || sel?.kind === "deck" || sel?.kind === "equipment" || sel?.kind === "ground") return obj.name || "";
       return obj.name || (obj.type === "tank" ? "Blue-tongue" : FURN[obj.type]?.label || "");
     }
     if (field === "len") return fmtNum(wallLen(obj));
@@ -1790,6 +1837,9 @@ export function mount(root) {
     if (field === "count") return String(obj.count || 0);
     if (field === "going") return fmtNum(obj.going);
     if (field === "size") return fmtNum(obj.size);
+    if (field === "elevation") return fmtNum(obj.elevation || 0);
+    if (field === "grade") return String(Math.round((Number(obj.grade) || 0) * 10) / 10);
+    if (field === "fall") return obj.fall || "south";
     if (field === "mountH") return fmtNum(fittingMountH(obj));
     if (field === "tilt" || field === "azimuth") return String(Math.round(Number(obj[field]) || 0));
     if (field === "mount") return obj.mount || "ground";
@@ -1808,6 +1858,10 @@ export function mount(root) {
         obj.name = text || (obj.kind === "veranda" ? "Veranda" : "Deck");
         return;
       }
+      if (kind === "ground") {
+        obj.name = text || "Pad";
+        return;
+      }
       if (kind === "equipment") {
         obj.name = text || EQUIP[obj.kind]?.label || "Equipment";
         return;
@@ -1818,6 +1872,10 @@ export function mount(root) {
     }
     if (kind === "equipment" && field === "mount") {
       if (MOUNTS.includes(raw)) obj.mount = raw;
+      return;
+    }
+    if (kind === "ground" && field === "fall") {
+      if (["north", "south", "east", "west"].includes(raw)) obj.fall = raw;
       return;
     }
     if (kind === "room" && field === "cover") {
@@ -1882,6 +1940,12 @@ export function mount(root) {
       obj.size = clamp(n, 0.08, 0.45);
       return;
     }
+    if (kind === "ground") {
+      if (field === "w" || field === "d") obj[field] = clamp(n, 0.4, 80);
+      else if (field === "elevation") obj.elevation = clamp(n, -8, 8);
+      else if (field === "grade") obj.grade = clamp(n, 0, 25);
+      return;
+    }
     if (kind === "fitting" && field === "mountH") {
       obj.mountH = clamp(n, 0, 2.7);
       return;
@@ -1925,6 +1989,16 @@ export function mount(root) {
       return [inspField("width", "Width m", fieldValue(obj, "width")), inspField("count", "Risers", fieldValue(obj, "count")), inspField("going", "Going m", fieldValue(obj, "going"), true)].join("");
     }
     if (sel.kind === "stump") return inspField("size", "Size m", fieldValue(obj, "size"), true);
+    if (sel.kind === "ground") {
+      return [
+        nameField(obj.name || "Pad"),
+        inspField("elevation", "Elevation (m)", fieldValue(obj, "elevation"), true),
+        inspField("grade", "Grade °", fieldValue(obj, "grade")),
+        fallField(obj.fall || "south"),
+        inspField("w", "Width m", fieldValue(obj, "w")),
+        inspField("d", "Depth m", fieldValue(obj, "d")),
+      ].join("");
+    }
     if (sel.kind === "fitting") {
       return `<p class="insp-read">${escapeHtml(FITTING[obj.kind]?.label || "Fitting")}</p>${inspField("mountH", "Height m AFFL", fieldValue(obj, "mountH"), true)}`;
     }
@@ -2437,7 +2511,7 @@ export function mount(root) {
         checkpoint(state);
         commands.removeFurniture(state.selection.id);
         commit();
-      } else if (["deck", "steps", "stump", "equipment", "fitting", "cable", "fixture", "pipe"].includes(state.selection?.kind)) {
+      } else if (["deck", "steps", "stump", "ground", "equipment", "fitting", "cable", "fixture", "pipe"].includes(state.selection?.kind)) {
         commands.deleteHit(state.selection);
       }
     }

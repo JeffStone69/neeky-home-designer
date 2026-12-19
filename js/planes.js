@@ -14,6 +14,7 @@ export const PLANE_INFO = {
 const KIND_PLANE = {
   stump: "subfloor",
   basement: "subfloor",
+  ground: "subfloor",
   wall: "main",
   opening: "main",
   room: "main",
@@ -62,7 +63,7 @@ export function framingPartOnPlane(plane, part) {
 }
 
 export function toolPlane(tool) {
-  if (tool === "stumps") return "subfloor";
+  if (tool === "stumps" || tool === "ground") return "subfloor";
   if (tool === "select" || tool === "delete") return null;
   return "main";
 }

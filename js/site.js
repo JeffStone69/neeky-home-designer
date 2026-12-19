@@ -14,6 +14,8 @@ export const SITE_FALLS = ["north", "south", "east", "west"];
 export const SITE_FOUNDATIONS = ["stumps", "piers", "slab", "skids"];
 export const SITE_GRADE_MAX = 25;
 export const DEFAULT_CLEARANCE = STUMP_HEIGHT;
+export const SECTION_ELEV_MAX = 8;
+export const SECTION_LIMIT = 24;
 
 const FALL_VECTOR = {
   north: [0, 1],
@@ -43,6 +45,55 @@ export function defaultSite() {
   };
 }
 
+export function normalizeSection(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  let x = Number(raw.x);
+  let z = Number(raw.z);
+  let w = Number(raw.w);
+  let d = Number(raw.d);
+  if (![x, z, w, d].every(Number.isFinite)) return null;
+  if (w < 0) {
+    x += w;
+    w = -w;
+  }
+  if (d < 0) {
+    z += d;
+    d = -d;
+  }
+  if (w < 0.4 || d < 0.4) return null;
+  let elevation = Number(raw.elevation);
+  if (!Number.isFinite(elevation)) elevation = 0;
+  elevation = Math.min(SECTION_ELEV_MAX, Math.max(-SECTION_ELEV_MAX, elevation));
+  elevation = roundMm(elevation);
+  let grade = Number(raw.grade);
+  if (!Number.isFinite(grade)) grade = 0;
+  grade = Math.min(SITE_GRADE_MAX, Math.max(0, grade));
+  grade = Math.round(grade * 10) / 10;
+  const section = {
+    name: typeof raw.name === "string" && raw.name.trim() ? raw.name.trim().slice(0, 32) : "Pad",
+    x: roundMm(x),
+    z: roundMm(z),
+    w: roundMm(w),
+    d: roundMm(d),
+    elevation,
+    grade,
+    fall: SITE_FALLS.includes(raw.fall) ? raw.fall : "south",
+  };
+  if (raw.id) section.id = String(raw.id);
+  return section;
+}
+
+export function normalizeSections(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw) {
+    const section = normalizeSection(item);
+    if (section) out.push(section);
+    if (out.length >= SECTION_LIMIT) break;
+  }
+  return out;
+}
+
 export function normalizeSite(raw) {
   const d = defaultSite();
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return d;
@@ -54,13 +105,16 @@ export function normalizeSite(raw) {
   if (!Number.isFinite(clearance)) clearance = d.clearance;
   clearance = Math.min(3, Math.max(0, clearance));
   clearance = roundMm(clearance);
-  return {
+  const site = {
     grade,
     fall: SITE_FALLS.includes(raw.fall) ? raw.fall : d.fall,
     clearance,
     access: SITE_FALLS.includes(raw.access) ? raw.access : d.access,
     foundation: SITE_FOUNDATIONS.includes(raw.foundation) ? raw.foundation : d.foundation,
   };
+  const sections = normalizeSections(raw.sections);
+  if (sections.length) site.sections = sections;
+  return site;
 }
 
 export function cloneSite(raw) {
@@ -78,6 +132,36 @@ export function hasSlope(site) {
   return Number.isFinite(grade) && grade > 0;
 }
 
+export function hasSections(site) {
+  return Array.isArray(site?.sections) && site.sections.length > 0;
+}
+
+export function hasRelief(plan) {
+  return hasSlope(plan?.site) || hasSections(plan?.site);
+}
+
+export function pointInSection(p, section) {
+  if (!section) return false;
+  const x = Number(p?.[0]);
+  const z = Number(p?.[1]);
+  return (
+    Number.isFinite(x) &&
+    Number.isFinite(z) &&
+    x >= section.x - 1e-6 &&
+    x <= section.x + section.w + 1e-6 &&
+    z >= section.z - 1e-6 &&
+    z <= section.z + section.d + 1e-6
+  );
+}
+
+export function sectionAt(x, z, site) {
+  const list = site?.sections || [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (pointInSection([x, z], list[i])) return list[i];
+  }
+  return null;
+}
+
 export function stumpHeightAt(x, z, site, samples) {
   const s = normalizeSite(site);
   const slope = Math.tan((s.grade * Math.PI) / 180);
@@ -92,9 +176,16 @@ export function stumpHeightAt(x, z, site, samples) {
   return roundMm(s.clearance + drop);
 }
 
-export function stampStumpHeights(stumps, site) {
+export function stampStumpHeights(stumps, site, plan) {
   const list = stumps || [];
   if (!site || !list.length) return list.map((s) => ({ ...s }));
+  if (hasSections(site)) {
+    const host = { ...(plan || {}), site, stumps: list, walls: plan?.walls || [] };
+    return list.map((s) => ({
+      ...s,
+      height: roundMm(Math.max(0.05, -groundHeight(Number(s.x), Number(s.z), host))),
+    }));
+  }
   const samples = list.map((s) => [Number(s.x), Number(s.z)]);
   return list.map((s) => ({
     ...s,
@@ -120,12 +211,25 @@ export function groundSamples(plan) {
   ];
 }
 
-export function groundHeight(x, z, plan) {
+export function baseGroundHeight(x, z, plan) {
   return -stumpHeightAt(x, z, plan?.site, groundSamples(plan));
 }
 
+export function groundHeight(x, z, plan) {
+  const section = sectionAt(x, z, plan?.site);
+  if (!section) return baseGroundHeight(x, z, plan);
+  const cx = section.x + section.w / 2;
+  const cz = section.z + section.d / 2;
+  const y0 = baseGroundHeight(cx, cz, plan) + section.elevation;
+  if (!(section.grade > 0)) return roundMm(y0);
+  const slope = Math.tan((section.grade * Math.PI) / 180);
+  const [fx, fz] = FALL_VECTOR[section.fall] || FALL_VECTOR.south;
+  const drop = ((x - cx) * fx + (z - cz) * fz) * slope;
+  return roundMm(y0 - drop);
+}
+
 export function slopeGridY(x, z, plan) {
-  if (!hasSlope(plan?.site)) return 0.001;
+  if (!hasRelief(plan)) return 0.001;
   return groundHeight(x, z, plan) + 0.02;
 }
 
@@ -143,7 +247,7 @@ export function stepFlight(step, plan) {
   const going = Number(step?.going) > 0 ? Number(step.going) : STEP_GOING;
   const raw = Number(step?.count);
   const count = raw > 0 ? raw : STEP_COUNT;
-  if (!hasSlope(plan?.site)) return { rise, going, count };
+  if (!hasRelief(plan)) return { rise, going, count };
   const needed = treadsToGrade(step, plan);
   const n = Math.min(MAX_TREADS, Math.max(Math.ceil(count - 1e-9), needed));
   return { rise, going, count: n };
@@ -152,7 +256,7 @@ export function stepFlight(step, plan) {
 // How many saved risers it takes for this flight to meet the ground.
 // Zero when the start is already at grade. The run direction is the step's rot.
 export function treadsToGrade(step, plan) {
-  if (!hasSlope(plan?.site)) return 0;
+  if (!hasRelief(plan)) return 0;
   const rise = Number(step?.rise) > 0 ? Number(step.rise) : STEP_RISE;
   const going = Number(step?.going) > 0 ? Number(step.going) : STEP_GOING;
   const x0 = Number.isFinite(Number(step?.x)) ? Number(step.x) : 0;

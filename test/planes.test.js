@@ -50,6 +50,8 @@ test("onPlane isolates subfloor, main, and roof kinds", () => {
   assert.equal(onPlane("all", "roof"), true);
   assert.equal(onPlane("subfloor", "stump"), true);
   assert.equal(onPlane("subfloor", "basement"), true);
+  assert.equal(onPlane("subfloor", "ground"), true);
+  assert.equal(onPlane("main", "ground"), false);
   assert.equal(onPlane("subfloor", "wall"), false);
   assert.equal(onPlane("subfloor", "furniture"), false);
   assert.equal(onPlane("main", "wall"), true);
@@ -82,6 +84,7 @@ test("framing parts follow the isolated plane", () => {
 
 test("toolPlane sends stump placement to subfloor and drawing tools to main", () => {
   assert.equal(toolPlane("stumps"), "subfloor");
+  assert.equal(toolPlane("ground"), "subfloor");
   assert.equal(toolPlane("wall"), "main");
   assert.equal(toolPlane("furnish"), "main");
   assert.equal(toolPlane("select"), null);
@@ -107,6 +110,14 @@ test("pickHit ignores hidden planes", () => {
   assert.equal(pickHit(main, [2, 0], screen, view)?.kind, "wall");
   assert.equal(pickHit(main, [0, 0], screen, view)?.kind, "wall");
   assert.equal(pickHit(main, [2, 1.5], screen, view)?.kind, "furniture");
+
+  const pad = { id: "g1", name: "Pad", x: 5, z: 4, w: 2, d: 2, elevation: 0.4, grade: 0, fall: "south" };
+  const subPad = rectState("subfloor");
+  subPad.site = { sections: [pad] };
+  assert.equal(pickHit(subPad, [6, 5], screen, view)?.kind, "ground");
+  const mainPad = rectState("main");
+  mainPad.site = { sections: [pad] };
+  assert.equal(pickHit(mainPad, [6, 5], screen, view), null);
 });
 
 test("selectionOnPlane drops a hit that the isolated plane hides", () => {

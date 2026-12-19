@@ -48,6 +48,8 @@ The status strip switches dimensions between **outside** faces, **inside** faces
 
 The first visit, when this browser has no saved plan, opens the Setup Wizard. It asks for the slope (0° to 25°), which way the ground falls, the minimum clearance under the floor (0.45 m), the access side, and the foundation (stumps, piers, a slab, or skids). Then it starts from the Belli Park 9 m × 6 m plan, a 60 m² McCarrs Creek skillion with a cantilevered deck, a 60 m² Castello split-level, or a 50 m² Fabshack of four 2.4 m bays. **Skip** leaves the Family plan. **File → Setup wizard** runs it again. The floor stays level. Stump heights follow the slope, and the 3D view draws the ground and the floor grid on that same plane. The front and deck face downhill. The entry is on the uphill side, with only enough steps to meet the ground there.
 
+**File → Ground section** drags a terrain section on the plan. Select it to set **Elevation (m)** — vertical height, Three.js Y — and, if needed, the pad grade and fall. A level pad can sit beside a steeper slope. Stumps and steps follow the local ground. Middle-mouse drag looks around in 3D, and from the plan it opens Split and starts that 3D look. **Plan** returns to the 2D drawing. Left-drag still draws or orbits, and right-drag still pans in 3D.
+
 ## Generate
 
 **Generate** is local and deterministic. Type a brief (`2 bedroom apartment, 75 m², open living kitchen`) or pick Studio / Two-bed / Family. Tick **Plants, Sofa, Bed, Table, Blue-tongue** to place those pieces. Skip on the first visit loads the Family 160 m² plan.
@@ -72,7 +74,7 @@ The plan SVG and PDF include the estimate. It is a planning figure only. A licen
 
 ## Basement
 
-The plan view has a collapsible plane rail on the left. **All** draws the whole plan. **Subfloor** keeps stumps, the basement, and the ground grid. **Main** keeps walls, rooms, openings, furniture, decks, steps, and the electrical, plumbing, and HVAC pieces on the floor. **Roof** keeps the roof outline, eaves, and ridge. Switching planes does not change the saved file. A click only hits what that plane draws. Collapse the rail when you want the full canvas.
+The plan view has a collapsible plane rail on the left. **All** draws the whole plan. **Subfloor** keeps stumps, the basement, ground sections, and the ground grid. **Main** keeps walls, rooms, openings, furniture, decks, steps, and the electrical, plumbing, and HVAC pieces on the floor. **Roof** keeps the roof outline, eaves, and ridge. Switching planes does not change the saved file. A click only hits what that plane draws. Collapse the rail when you want the full canvas.
 
 **Basement** adds an under-yard level. Width, depth, and an X/Z offset place the rectangle, or a compass extension fits it to the house and hangs the spare past the walls. The clear height starts at 2.4 m. A garage ramp drops in at 1:5 on the side you pick, meeting a sloping site or the yard on a flat one, with a door on that wall. Parking bays are marked at 2.4 m by 5.4 m. An internal stair runs up to the ground floor. **Below** ghosts that overlay on the plan. The same lines are on the SVG, PDF, and DXF. The materials list and the JSON and CSV bill add the floor, slab, walls, ramp, yard, stair opening, and bay count. Those areas are net. There is no price. An old plan with no basement is unchanged.
 

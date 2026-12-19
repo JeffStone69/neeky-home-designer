@@ -22,7 +22,7 @@ import {
   BASEMENT_RAMPS,
   cloneBasement,
 } from "./basement.js";
-import { SITE_FALLS, SITE_FOUNDATIONS, SITE_GRADE_MAX, cloneSite } from "./site.js";
+import { SECTION_ELEV_MAX, SECTION_LIMIT, SITE_FALLS, SITE_FOUNDATIONS, SITE_GRADE_MAX, cloneSite } from "./site.js";
 import { canonicalTime, cloneSun, defaultSun, sunDateOk } from "./sun.js";
 
 export class PlanError extends Error {
@@ -384,6 +384,38 @@ export function validatePlan(data) {
         errors.push("Site clearance must be from 0 to 3 m.");
       }
     }
+    if (data.site.sections != null && !Array.isArray(data.site.sections)) {
+      errors.push("Site sections must be a list.");
+    }
+    (Array.isArray(data.site.sections) ? data.site.sections : []).forEach((section, i) => {
+      if (!section || typeof section !== "object" || Array.isArray(section)) {
+        errors.push(`Site section ${i + 1} is not an object.`);
+        return;
+      }
+      for (const key of ["x", "z", "w", "d"]) {
+        if (!Number.isFinite(Number(section[key]))) {
+          errors.push(`Site section ${i + 1} has a ${key} that is not a finite number.`);
+        }
+      }
+      if (section.elevation != null) {
+        const elevation = Number(section.elevation);
+        if (!Number.isFinite(elevation) || elevation < -SECTION_ELEV_MAX || elevation > SECTION_ELEV_MAX) {
+          errors.push(`Site section ${i + 1} elevation must be from -${SECTION_ELEV_MAX} to ${SECTION_ELEV_MAX} m.`);
+        }
+      }
+      if (section.grade != null) {
+        const grade = Number(section.grade);
+        if (!Number.isFinite(grade) || grade < 0 || grade > SITE_GRADE_MAX) {
+          errors.push(`Site section ${i + 1} grade must be from 0 to ${SITE_GRADE_MAX} degrees.`);
+        }
+      }
+      if (section.fall != null && !SITE_FALLS.includes(section.fall)) {
+        errors.push(`Site section ${i + 1} fall must be north, south, east, or west.`);
+      }
+    });
+    if (Array.isArray(data.site.sections) && data.site.sections.length > SECTION_LIMIT) {
+      errors.push(`Site sections must be ${SECTION_LIMIT} or fewer.`);
+    }
   }
   if (data.basement != null && (typeof data.basement !== "object" || Array.isArray(data.basement))) {
     errors.push("Basement must be an object.");
@@ -452,6 +484,18 @@ export function validatePlan(data) {
   });
   if (data.walls != null && !Array.isArray(data.walls)) errors.push("Walls must be a list.");
   return errors;
+}
+
+function savedSite(raw) {
+  const site = cloneSite(raw);
+  if (site?.sections) site.sections = site.sections.map(({ id, ...section }) => section);
+  return site;
+}
+
+function loadedSite(raw) {
+  const site = cloneSite(raw);
+  if (site?.sections) site.sections = site.sections.map((section) => ({ ...section, id: uid("pad") }));
+  return site;
 }
 
 export function serializePlan(state) {
@@ -530,7 +574,7 @@ export function serializePlan(state) {
     insulation: cloneInsulation(state.insulation),
     roof: cloneRoof(state.roof),
     sun: cloneSun(state.sun),
-    ...(state.site ? { site: cloneSite(state.site) } : {}),
+    ...(state.site ? { site: savedSite(state.site) } : {}),
     ...(state.basement ? { basement: cloneBasement(state.basement) } : {}),
     electrical: {
       fittings: (state.fittings || []).map((f) => {
@@ -697,7 +741,7 @@ export function deserializePlan(data) {
     insulation: cloneInsulation(data.insulation),
     roof: cloneRoof(data.roof),
     sun: cloneSun(data.sun),
-    site: data.site ? cloneSite(data.site) : null,
+    site: data.site ? loadedSite(data.site) : null,
     basement: data.basement ? cloneBasement(data.basement) : null,
     fittings,
     cables,
