@@ -31,6 +31,7 @@ import {
   sunPosition,
   SUN_LIMIT,
 } from "./sun.js";
+import { availablePlanes } from "./planes.js";
 import { TEMPLATE_ORDER, TEMPLATES } from "./templates.js";
 
 export const ICONS = {
@@ -63,7 +64,31 @@ export const ICONS = {
   robe: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="4" width="14" height="16" rx="1"/><path d="M12 4 v16"/></svg>`,
   wc: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><ellipse cx="12" cy="14" rx="4" ry="5"/><rect x="8" y="4" width="8" height="4" rx="1"/></svg>`,
   lizard: `<svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="12" cy="13.5" rx="3" ry="6.2"/><circle cx="12" cy="6.2" r="2.1"/><ellipse cx="6.8" cy="10.5" rx="2.4" ry="1"/><ellipse cx="17.2" cy="10.5" rx="2.4" ry="1"/><ellipse cx="7.2" cy="16.5" rx="2.2" ry="0.9"/><ellipse cx="16.8" cy="16.5" rx="2.2" ry="0.9"/><rect x="11.2" y="3.2" width="1.6" height="1.4" rx="0.4" fill="#2f6aa0"/></svg>`,
+  planeAll: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 8.2 12 4.5 20 8.2 12 11.9 Z"/><path d="M4 12.2 12 15.9 20 12.2"/><path d="M4 16.2 12 19.9 20 16.2"/></svg>`,
+  planeMain: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4.5" y="5" width="15" height="14" rx="1"/><path d="M12 5 v14 M4.5 12 h15"/></svg>`,
+  railClose: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14.5 6 9 12 l5.5 6"/></svg>`,
+  railOpen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9.5 6 15 12 l-5.5 6"/></svg>`,
 };
+
+const PLANE_ICON = {
+  all: "planeAll",
+  subfloor: "basement",
+  main: "planeMain",
+  roof: "roof",
+};
+
+export function planRailHtml() {
+  const buttons = availablePlanes()
+    .map((plane) => {
+      const icon = ICONS[PLANE_ICON[plane.id]] || ICONS.planeAll;
+      return `<button type="button" class="plan-rail-btn" data-plane="${plane.id}" title="${plane.hint}" aria-label="${plane.hint}" aria-pressed="${plane.id === "all" ? "true" : "false"}">${icon}<span>${plane.label}</span></button>`;
+    })
+    .join("");
+  return `<div class="plan-rail" id="plan-rail" data-open="true">
+        <button type="button" class="plan-rail-toggle" id="plan-rail-toggle" title="Hide plane tools" aria-label="Hide plane tools" aria-expanded="true" aria-controls="plan-rail-body">${ICONS.railClose}</button>
+        <div class="plan-rail-body" id="plan-rail-body" role="toolbar" aria-label="Plan planes">${buttons}</div>
+      </div>`;
+}
 
 function toolBtn(id, label, icon) {
   return `<button type="button" class="tool" data-tool="${id}" title="${label}" aria-label="${label}">${icon}</button>`;
@@ -132,6 +157,7 @@ export function shellHtml() {
     <div class="stage">
       <div class="pane plan-pane">
         <canvas id="plan-canvas"></canvas>
+        ${planRailHtml()}
       </div>
       <div class="pane view-pane"><canvas id="view-canvas"></canvas></div>
     </div>

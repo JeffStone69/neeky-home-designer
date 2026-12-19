@@ -31,7 +31,7 @@ test("the File menu loads, saves, and opens the setup wizard", async ({ page }) 
   await expect(fileBtn).toHaveAttribute("aria-expanded", "false");
 
   await fileBtn.click();
-  await page.locator("#plan-canvas").click({ position: { x: 30, y: 30 } });
+  await page.locator("#plan-canvas").click({ position: { x: 480, y: 640 } });
   await expect(menu).toBeHidden();
 
   await fileBtn.click();

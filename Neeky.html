@@ -320,6 +320,89 @@
   border-right: 1px solid var(--border);
 }
 
+.plan-rail {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: max-content;
+  padding: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.plan-rail-toggle,
+.plan-rail-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font: 500 12px var(--font);
+}
+
+.plan-rail-toggle svg,
+.plan-rail-btn svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.plan-rail-toggle:hover,
+.plan-rail-btn:hover {
+  background: var(--linen);
+}
+
+.plan-rail-btn.active {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.plan-rail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.plan-rail[data-open="false"] .plan-rail-body {
+  display: none;
+}
+
+.plan-rail[data-open="false"] .plan-rail-btn span,
+.plan-rail-btn span {
+  display: none;
+}
+
+@media (min-width: 720px) {
+  .plan-rail-toggle {
+    width: 100%;
+  }
+  .plan-rail[data-open="true"] .plan-rail-btn {
+    justify-content: flex-start;
+    min-width: 108px;
+  }
+  .plan-rail[data-open="true"] .plan-rail-btn span {
+    display: inline;
+  }
+}
+
+.app[data-view="model"] .plan-rail {
+  display: none;
+}
+
 .pane canvas {
   display: block;
   width: 100%;
@@ -936,6 +1019,11 @@
     padding-bottom: 2px;
   }
   .tool {
+    min-width: 44px;
+    height: 44px;
+  }
+  .plan-rail-toggle,
+  .plan-rail-btn {
     min-width: 44px;
     height: 44px;
   }
@@ -40713,8 +40801,73 @@ init_plumbing();
 init_furniture();
 init_geom();
 init_elements();
-init_site();
+
+// js/planes.js
+var PLANES = ["all", "subfloor", "main", "roof"];
+var PLANE_INFO = {
+  all: { label: "All", hint: "All planes" },
+  subfloor: { label: "Subfloor", hint: "Subfloor / Basement" },
+  main: { label: "Main", hint: "Main / Floor" },
+  roof: { label: "Roof", hint: "Roof" }
+};
+var KIND_PLANE = {
+  stump: "subfloor",
+  basement: "subfloor",
+  ground: "subfloor",
+  wall: "main",
+  opening: "main",
+  room: "main",
+  furniture: "main",
+  deck: "main",
+  steps: "main",
+  equipment: "main",
+  fitting: "main",
+  cable: "main",
+  fixture: "main",
+  pipe: "main",
+  insulation: "main",
+  barrier: "main",
+  roof: "roof"
+};
+var FRAME_PLANE = {
+  bearers: "subfloor",
+  studs: "main",
+  plates: "main",
+  rafters: "roof"
+};
+var ALWAYS = /* @__PURE__ */ new Set(["grid", "north", "dims", "sun"]);
+function normalizePlane(value) {
+  return PLANES.includes(value) ? value : "all";
+}
+function availablePlanes() {
+  return PLANES.map((id) => ({ id, ...PLANE_INFO[id] }));
+}
+function onPlane(plane, kind) {
+  const active = normalizePlane(plane);
+  if (ALWAYS.has(kind)) return true;
+  if (kind === "shadow") return active === "all";
+  if (active === "all") return true;
+  return KIND_PLANE[kind] === active;
+}
+function framingPartOnPlane(plane, part) {
+  const active = normalizePlane(plane);
+  if (active === "all") return true;
+  return FRAME_PLANE[part] === active;
+}
+function toolPlane(tool) {
+  if (tool === "stumps" || tool === "ground") return "subfloor";
+  if (tool === "select" || tool === "delete") return null;
+  return "main";
+}
+function selectionOnPlane(plane, selection) {
+  if (!selection) return true;
+  const kind = selection.kind === "handle" ? "wall" : selection.kind;
+  return onPlane(plane, kind);
+}
+
+// js/pick.js
 init_power();
+init_site();
 function selectedObj(state) {
   const sel = state.selection;
   if (!sel) return null;
@@ -40756,7 +40909,9 @@ function pickHit(state, world, screen, view) {
   const wallTol = coarse ? 0.45 : 0.28;
   const openTol = coarse ? 0.4 : 0.25;
   const o = { x: (view?.width || 1) / 2, y: (view?.height || 1) / 2 };
-  if (state.selection?.kind === "wall") {
+  const plane = state.planPlane;
+  const sees = (kind) => onPlane(plane, kind);
+  if (sees("wall") && state.selection?.kind === "wall") {
     const wall = state.walls.find((w) => w.id === state.selection.id);
     if (wall) {
       for (const which of ["a", "b"]) {
@@ -40767,10 +40922,12 @@ function pickHit(state, world, screen, view) {
       }
     }
   }
-  for (const f of state.furniture) {
-    if (containsPoint(f, world, furnPad)) return { kind: "furniture", id: f.id };
+  if (sees("furniture")) {
+    for (const f of state.furniture) {
+      if (containsPoint(f, world, furnPad)) return { kind: "furniture", id: f.id };
+    }
   }
-  for (const op of state.openings) {
+  for (const op of sees("opening") ? state.openings : []) {
     const wall = state.walls.find((w) => w.id === op.wallId);
     if (!wall) continue;
     const L = wallLen(wall);
@@ -40789,15 +40946,19 @@ function pickHit(state, world, screen, view) {
     const q = [a[0] + dx * t, a[1] + dz * t];
     if (Math.hypot(world[0] - q[0], world[1] - q[1]) < openTol) return { kind: "opening", id: op.id };
   }
-  for (const eq of state.equipment || []) {
-    if (eq.kind === "array") continue;
-    if (pointInEquipment(world, eq)) return { kind: "equipment", id: eq.id };
+  if (sees("equipment")) {
+    for (const eq of state.equipment || []) {
+      if (eq.kind === "array") continue;
+      if (pointInEquipment(world, eq)) return { kind: "equipment", id: eq.id };
+    }
   }
-  for (const s of state.stumps || []) {
-    const r = Math.max(0.12, (s.size || 0.15) / 2) + (coarse ? 0.12 : 0.04);
-    if (Math.hypot(world[0] - s.x, world[1] - s.z) <= r) return { kind: "stump", id: s.id };
+  if (sees("stump")) {
+    for (const s of state.stumps || []) {
+      const r = Math.max(0.12, (s.size || 0.15) / 2) + (coarse ? 0.12 : 0.04);
+      if (Math.hypot(world[0] - s.x, world[1] - s.z) <= r) return { kind: "stump", id: s.id };
+    }
   }
-  if (state.showElectrical !== false) {
+  if (sees("fitting") && state.showElectrical !== false) {
     for (const f of state.fittings || []) {
       const r = (f.kind === "board" || f.kind === "ev" ? 0.28 : 0.2) + (coarse ? 0.1 : 0);
       if (Math.hypot(world[0] - f.x, world[1] - f.z) <= r) return { kind: "fitting", id: f.id };
@@ -40805,7 +40966,7 @@ function pickHit(state, world, screen, view) {
     const cableHit = nearestCable(world, state.cables, coarse ? 0.34 : 0.2);
     if (cableHit) return { kind: "cable", id: cableHit.cable.id };
   }
-  if (state.showPlumbing !== false) {
+  if (sees("fixture") && state.showPlumbing !== false) {
     for (const f of state.fixtures || []) {
       const r = (f.kind === "tank" ? 0.4 : f.kind === "shower" || f.kind === "hwu" ? 0.28 : 0.2) + (coarse ? 0.1 : 0);
       if (Math.hypot(world[0] - f.x, world[1] - f.z) <= r) return { kind: "fixture", id: f.id };
@@ -40813,23 +40974,35 @@ function pickHit(state, world, screen, view) {
     const pipeHit = nearestPipe(world, state.pipes, coarse ? 0.34 : 0.2);
     if (pipeHit) return { kind: "pipe", id: pipeHit.pipe.id };
   }
-  for (const step of state.steps || []) {
-    if (pointInStep(world, step)) return { kind: "steps", id: step.id };
+  if (sees("steps")) {
+    for (const step of state.steps || []) {
+      if (pointInStep(world, step)) return { kind: "steps", id: step.id };
+    }
   }
-  const nw = nearestWall(world, state.walls, wallTol);
-  if (nw) return { kind: "wall", id: nw.wall.id };
-  for (const eq of state.equipment || []) {
-    if (eq.kind !== "array") continue;
-    if (pointInEquipment(world, eq)) return { kind: "equipment", id: eq.id };
+  if (sees("wall")) {
+    const nw = nearestWall(world, state.walls, wallTol);
+    if (nw) return { kind: "wall", id: nw.wall.id };
   }
-  for (const d of state.decks || []) {
-    if (pointInDeck(world, d)) return { kind: "deck", id: d.id };
+  if (sees("equipment")) {
+    for (const eq of state.equipment || []) {
+      if (eq.kind !== "array") continue;
+      if (pointInEquipment(world, eq)) return { kind: "equipment", id: eq.id };
+    }
   }
-  const room2 = state.rooms.find((r) => pointInPoly(world, r.points));
-  if (room2) return { kind: "room", id: room2.id };
-  const sections = state.site?.sections || [];
-  for (let i = sections.length - 1; i >= 0; i--) {
-    if (pointInSection(world, sections[i])) return { kind: "ground", id: sections[i].id };
+  if (sees("deck")) {
+    for (const d of state.decks || []) {
+      if (pointInDeck(world, d)) return { kind: "deck", id: d.id };
+    }
+  }
+  if (sees("room")) {
+    const room2 = state.rooms.find((r) => pointInPoly(world, r.points));
+    if (room2) return { kind: "room", id: room2.id };
+  }
+  if (sees("ground")) {
+    const sections = state.site?.sections || [];
+    for (let i = sections.length - 1; i >= 0; i--) {
+      if (pointInSection(world, sections[i])) return { kind: "ground", id: sections[i].id };
+    }
   }
   return null;
 }
@@ -46600,23 +46773,33 @@ function createPlan2D(canvas, getState, actions) {
     ];
   }
   function drawFraming(cam) {
-    const frame = framingMembers(getState());
+    const s = getState();
+    const plane = normalizePlane(s.planPlane);
+    const frame = framingMembers(s);
     ctx.lineCap = "butt";
-    ctx.strokeStyle = "#6b5344";
-    ctx.lineWidth = Math.max(2, 0.07 * cam.zoom);
-    for (const run of frame.bearers) strokeSeg(run.a, run.b, cam);
-    ctx.strokeStyle = "#8a6844";
-    ctx.lineWidth = Math.max(1, 0.03 * cam.zoom);
-    for (const rafter of frame.rafters) strokeSeg(rafter.a, rafter.b, cam);
-    ctx.strokeStyle = "#c4a574";
-    ctx.lineWidth = Math.max(1.25, 0.04 * cam.zoom);
-    for (const plate of frame.plates) {
-      const [a, b] = shiftSeg(plate.a, plate.b, plate.role === "top" ? 0.035 : -0.035);
-      strokeSeg(a, b, cam);
+    if (framingPartOnPlane(plane, "bearers")) {
+      ctx.strokeStyle = "#6b5344";
+      ctx.lineWidth = Math.max(2, 0.07 * cam.zoom);
+      for (const run of frame.bearers) strokeSeg(run.a, run.b, cam);
     }
-    ctx.strokeStyle = "#5c4636";
-    ctx.lineWidth = Math.max(2, 0.09 * cam.zoom);
-    for (const stud of frame.studs) strokeSeg(stud.a, stud.b, cam);
+    if (framingPartOnPlane(plane, "rafters")) {
+      ctx.strokeStyle = "#8a6844";
+      ctx.lineWidth = Math.max(1, 0.03 * cam.zoom);
+      for (const rafter of frame.rafters) strokeSeg(rafter.a, rafter.b, cam);
+    }
+    if (framingPartOnPlane(plane, "plates")) {
+      ctx.strokeStyle = "#c4a574";
+      ctx.lineWidth = Math.max(1.25, 0.04 * cam.zoom);
+      for (const plate of frame.plates) {
+        const [a, b] = shiftSeg(plate.a, plate.b, plate.role === "top" ? 0.035 : -0.035);
+        strokeSeg(a, b, cam);
+      }
+    }
+    if (framingPartOnPlane(plane, "studs")) {
+      ctx.strokeStyle = "#5c4636";
+      ctx.lineWidth = Math.max(2, 0.09 * cam.zoom);
+      for (const stud of frame.studs) strokeSeg(stud.a, stud.b, cam);
+    }
   }
   function drawRoof(cam) {
     const model = roofModel(getState().walls, getState().roof);
@@ -46644,69 +46827,84 @@ function createPlan2D(canvas, getState, actions) {
     ctx.fillStyle = COLORS.paper;
     ctx.fillRect(0, 0, w, h);
     const cam = s.camera2d;
+    const plane = normalizePlane(s.planPlane);
+    const sees = (kind) => onPlane(plane, kind);
     canvas.dataset.zoom = String(Math.round(cam.zoom * 10) / 10);
     canvas.dataset.camX = String(cam.x);
     canvas.dataset.camZ = String(cam.z);
+    canvas.dataset.planPlane = plane;
     drawGrid(cam);
-    drawShadow(cam);
-    if (s.showBasement !== false) drawBasement(cam);
-    if (!s.framing) drawRoof(cam);
-    for (const section of s.site?.sections || []) {
-      const on = s.selection?.kind === "ground" && s.selection.id === section.id;
-      drawSection(section, cam, false);
-      if (on) {
-        const r = normalizeSection(section);
-        if (r) {
-          polyScreen(
-            [
-              [r.x, r.z],
-              [r.x + r.w, r.z],
-              [r.x + r.w, r.z + r.d],
-              [r.x, r.z + r.d]
-            ],
-            cam
-          );
+    if (sees("shadow")) drawShadow(cam);
+    if (sees("basement") && (plane === "subfloor" || s.showBasement !== false)) drawBasement(cam);
+    if (sees("roof") && (!s.framing || plane === "roof")) drawRoof(cam);
+    if (sees("ground")) {
+      for (const section of s.site?.sections || []) {
+        const on = s.selection?.kind === "ground" && s.selection.id === section.id;
+        drawSection(section, cam, false);
+        if (on) {
+          const r = normalizeSection(section);
+          if (r) {
+            polyScreen(
+              [
+                [r.x, r.z],
+                [r.x + r.w, r.z],
+                [r.x + r.w, r.z + r.d],
+                [r.x, r.z + r.d]
+              ],
+              cam
+            );
+            ctx.strokeStyle = COLORS.accent;
+            ctx.lineWidth = 2;
+            ctx.setLineDash([]);
+            ctx.stroke();
+          }
+        }
+      }
+      if (s.draft?.type === "ground") drawSection(s.draft, cam, true);
+    }
+    if (sees("deck")) {
+      for (const d of s.decks || []) {
+        const on = s.selection?.kind === "deck" && s.selection.id === d.id;
+        drawDeck(d, cam, false);
+        if (on) {
+          polyScreen(deckCorners(d), cam);
           ctx.strokeStyle = COLORS.accent;
           ctx.lineWidth = 2;
           ctx.setLineDash([]);
           ctx.stroke();
         }
       }
+      if (s.draft?.type === "deck") drawDeck(s.draft, cam, true);
     }
-    if (s.draft?.type === "ground") drawSection(s.draft, cam, true);
-    for (const d of s.decks || []) {
-      const on = s.selection?.kind === "deck" && s.selection.id === d.id;
-      drawDeck(d, cam, false);
-      if (on) {
-        polyScreen(deckCorners(d), cam);
-        ctx.strokeStyle = COLORS.accent;
-        ctx.lineWidth = 2;
-        ctx.setLineDash([]);
-        ctx.stroke();
+    if (sees("equipment")) {
+      for (const eq of s.equipment || []) drawEquip(eq, cam, false);
+      if (s.draft?.type === "array") drawEquip(s.draft, cam, true);
+    }
+    if (sees("steps")) {
+      for (const step of s.steps || []) drawSteps(step, cam, false);
+      if (s.draft?.type === "steps") drawSteps(s.draft, cam, true);
+    }
+    if (sees("room")) {
+      for (const room2 of s.rooms) {
+        if (room2.points.length < 3) continue;
+        polyScreen(room2.points, cam);
+        const sel = s.selection?.kind === "room" && s.selection.id === room2.id;
+        ctx.fillStyle = sel ? "rgba(47,93,80,0.18)" : "rgba(28,25,23,0.045)";
+        ctx.fill();
       }
     }
-    if (s.draft?.type === "deck") drawDeck(s.draft, cam, true);
-    for (const eq of s.equipment || []) drawEquip(eq, cam, false);
-    if (s.draft?.type === "array") drawEquip(s.draft, cam, true);
-    for (const step of s.steps || []) drawSteps(step, cam, false);
-    if (s.draft?.type === "steps") drawSteps(s.draft, cam, true);
-    for (const room2 of s.rooms) {
-      if (room2.points.length < 3) continue;
-      polyScreen(room2.points, cam);
-      const sel = s.selection?.kind === "room" && s.selection.id === room2.id;
-      ctx.fillStyle = sel ? "rgba(47,93,80,0.18)" : "rgba(28,25,23,0.045)";
-      ctx.fill();
+    if (sees("furniture")) {
+      for (const f of s.furniture || []) {
+        if (f.hidden) continue;
+        drawFurniture2d(ctx, f, cam, toScreen, {
+          selected: s.selection?.kind === "furniture" && s.selection.id === f.id
+        });
+      }
+      if (s.ghost) {
+        drawFurniture2d(ctx, s.ghost, cam, toScreen, { ghost: true, invalid: s.ghost.valid === false });
+      }
     }
-    for (const f of s.furniture || []) {
-      if (f.hidden) continue;
-      drawFurniture2d(ctx, f, cam, toScreen, {
-        selected: s.selection?.kind === "furniture" && s.selection.id === f.id
-      });
-    }
-    if (s.ghost) {
-      drawFurniture2d(ctx, s.ghost, cam, toScreen, { ghost: true, invalid: s.ghost.valid === false });
-    }
-    if (!s.framing) {
+    if (sees("wall") && !s.framing) {
       for (const wall of s.walls) {
         const a = toScreen(wall.a, cam);
         const b = toScreen(wall.b, cam);
@@ -46720,7 +46918,7 @@ function createPlan2D(canvas, getState, actions) {
         ctx.stroke();
       }
     }
-    for (const op of s.openings) {
+    for (const op of sees("opening") ? s.openings : []) {
       const wall = s.walls.find((wn) => wn.id === op.wallId);
       if (!wall) continue;
       const L = wallLen(wall);
@@ -46751,13 +46949,13 @@ function createPlan2D(canvas, getState, actions) {
         ctx.strokeRect(Math.min(a.x, b.x) - 6, Math.min(a.y, b.y) - 6, Math.abs(b.x - a.x) + 12, Math.abs(b.y - a.y) + 12);
       }
     }
-    if (s.showInsulation) {
+    if (s.showInsulation && sees("insulation")) {
       ctx.lineCap = "butt";
       ctx.strokeStyle = "#d4a07a";
       ctx.lineWidth = Math.max(2, 0.1 * cam.zoom);
       for (const run of insulationRuns(s)) strokeSeg(run.a, run.b, cam);
     }
-    if (s.showBarriers) {
+    if (s.showBarriers && sees("barrier")) {
       ctx.lineCap = "butt";
       ctx.strokeStyle = "#3d6b8a";
       ctx.lineWidth = Math.max(2, 0.08 * cam.zoom);
@@ -46776,11 +46974,13 @@ function createPlan2D(canvas, getState, actions) {
       }
     }
     if (s.framing) drawFraming(cam);
-    for (const stump of s.stumps || []) {
-      drawStump(stump, cam, s.selection?.kind === "stump" && s.selection.id === stump.id);
+    if (sees("stump")) {
+      for (const stump of s.stumps || []) {
+        drawStump(stump, cam, s.selection?.kind === "stump" && s.selection.id === stump.id);
+      }
+      if (s.draft?.type === "stump") drawStump(s.draft, cam, true);
     }
-    if (s.draft?.type === "stump") drawStump(s.draft, cam, true);
-    if (s.chain?.length) {
+    if (s.chain?.length && (s.tool === "cable" || s.tool === "pipe" ? sees(s.tool === "pipe" ? "pipe" : "cable") : sees("wall"))) {
       const runStyle = s.tool === "pipe" ? PIPE[s.pipeType] || PIPE.cold : s.tool === "cable" ? CABLE[s.cableType] || CABLE.power : null;
       ctx.setLineDash(runStyle?.dash?.length ? runStyle.dash : [6, 4]);
       ctx.strokeStyle = runStyle?.color || COLORS.accent;
@@ -46807,7 +47007,7 @@ function createPlan2D(canvas, getState, actions) {
         ctx.fillText(fmt(d), mid.x, mid.y - 8);
       }
     }
-    for (const room2 of s.rooms) {
+    for (const room2 of sees("room") ? s.rooms : []) {
       const c = toScreen(room2.centroid, cam);
       const area2 = internalArea(room2);
       if (area2 * cam.zoom < 28) continue;
@@ -46839,28 +47039,28 @@ function createPlan2D(canvas, getState, actions) {
         ctx.fillText(areaText, c.x, nameW < boxW - 8 && boxH > 28 ? c.y + 9 : c.y);
       }
     }
-    if (s.showPlumbing !== false) {
+    if (s.showPlumbing !== false && sees("pipe")) {
       for (const pipe of s.pipes || []) {
         drawRun(pipe, cam, s.selection?.kind === "pipe" && s.selection.id === pipe.id, PIPE[pipeType(pipe)]);
       }
     }
-    if (s.showElectrical !== false) {
+    if (s.showElectrical !== false && sees("fitting")) {
       drawAuOverlays(s, cam);
       for (const cable of s.cables || []) {
         drawCable(cable, cam, s.selection?.kind === "cable" && s.selection.id === cable.id);
       }
     }
-    if (s.showPlumbing !== false) {
+    if (s.showPlumbing !== false && sees("fixture")) {
       for (const fixture of s.fixtures || []) {
         drawFixture(fixture, cam, s.selection?.kind === "fixture" && s.selection.id === fixture.id);
       }
     }
-    if (s.showElectrical !== false) {
+    if (s.showElectrical !== false && sees("fitting")) {
       for (const fitting of s.fittings || []) {
         drawFitting(fitting, cam, s.selection?.kind === "fitting" && s.selection.id === fitting.id);
       }
     }
-    if (s.selection?.kind === "wall") {
+    if (s.selection?.kind === "wall" && sees("wall")) {
       const wall = s.walls.find((wn) => wn.id === s.selection.id);
       if (wall) {
         const mid = toScreen([(wall.a[0] + wall.b[0]) / 2, (wall.a[1] + wall.b[1]) / 2], cam);
@@ -47105,7 +47305,7 @@ function createPlan2D(canvas, getState, actions) {
     const pt = local(e);
     const world = toWorld(pt, s.camera2d);
     if (actions.doubleClick?.(world, pt)) return;
-    const hit = nearestWall(world, s.walls, 0.3);
+    const hit = onPlane(s.planPlane, "wall") ? nearestWall(world, s.walls, 0.3) : null;
     if (!hit) fit();
   });
   canvas.addEventListener("contextmenu", (e) => {
@@ -48314,8 +48514,28 @@ var ICONS = {
   bench: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 10 h18"/><path d="M5 10 v7 M19 10 v7"/><path d="M4 17 h16"/></svg>`,
   robe: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="4" width="14" height="16" rx="1"/><path d="M12 4 v16"/></svg>`,
   wc: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><ellipse cx="12" cy="14" rx="4" ry="5"/><rect x="8" y="4" width="8" height="4" rx="1"/></svg>`,
-  lizard: `<svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="12" cy="13.5" rx="3" ry="6.2"/><circle cx="12" cy="6.2" r="2.1"/><ellipse cx="6.8" cy="10.5" rx="2.4" ry="1"/><ellipse cx="17.2" cy="10.5" rx="2.4" ry="1"/><ellipse cx="7.2" cy="16.5" rx="2.2" ry="0.9"/><ellipse cx="16.8" cy="16.5" rx="2.2" ry="0.9"/><rect x="11.2" y="3.2" width="1.6" height="1.4" rx="0.4" fill="#2f6aa0"/></svg>`
+  lizard: `<svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="12" cy="13.5" rx="3" ry="6.2"/><circle cx="12" cy="6.2" r="2.1"/><ellipse cx="6.8" cy="10.5" rx="2.4" ry="1"/><ellipse cx="17.2" cy="10.5" rx="2.4" ry="1"/><ellipse cx="7.2" cy="16.5" rx="2.2" ry="0.9"/><ellipse cx="16.8" cy="16.5" rx="2.2" ry="0.9"/><rect x="11.2" y="3.2" width="1.6" height="1.4" rx="0.4" fill="#2f6aa0"/></svg>`,
+  planeAll: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 8.2 12 4.5 20 8.2 12 11.9 Z"/><path d="M4 12.2 12 15.9 20 12.2"/><path d="M4 16.2 12 19.9 20 16.2"/></svg>`,
+  planeMain: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4.5" y="5" width="15" height="14" rx="1"/><path d="M12 5 v14 M4.5 12 h15"/></svg>`,
+  railClose: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14.5 6 9 12 l5.5 6"/></svg>`,
+  railOpen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9.5 6 15 12 l-5.5 6"/></svg>`
 };
+var PLANE_ICON = {
+  all: "planeAll",
+  subfloor: "basement",
+  main: "planeMain",
+  roof: "roof"
+};
+function planRailHtml() {
+  const buttons = availablePlanes().map((plane) => {
+    const icon = ICONS[PLANE_ICON[plane.id]] || ICONS.planeAll;
+    return `<button type="button" class="plan-rail-btn" data-plane="${plane.id}" title="${plane.hint}" aria-label="${plane.hint}" aria-pressed="${plane.id === "all" ? "true" : "false"}">${icon}<span>${plane.label}</span></button>`;
+  }).join("");
+  return `<div class="plan-rail" id="plan-rail" data-open="true">
+        <button type="button" class="plan-rail-toggle" id="plan-rail-toggle" title="Hide plane tools" aria-label="Hide plane tools" aria-expanded="true" aria-controls="plan-rail-body">${ICONS.railClose}</button>
+        <div class="plan-rail-body" id="plan-rail-body" role="toolbar" aria-label="Plan planes">${buttons}</div>
+      </div>`;
+}
 function toolBtn(id, label, icon) {
   return `<button type="button" class="tool" data-tool="${id}" title="${label}" aria-label="${label}">${icon}</button>`;
 }
@@ -48382,6 +48602,7 @@ function shellHtml() {
     <div class="stage">
       <div class="pane plan-pane">
         <canvas id="plan-canvas"></canvas>
+        ${planRailHtml()}
       </div>
       <div class="pane view-pane"><canvas id="view-canvas"></canvas></div>
     </div>
@@ -49201,6 +49422,8 @@ function createState() {
     showBarriers: false,
     showElectrical: true,
     showPlumbing: true,
+    planPlane: "all",
+    planRailOpen: true,
     cableType: "power",
     pipeType: "cold",
     snap: SNAP,
@@ -49471,6 +49694,7 @@ function mount(root) {
     state.menuAt = null;
     state.focusField = null;
     state.note = "";
+    state.planPlane = "all";
     ensurePlants(state);
     state.tool = "select";
     if (opts.hold) persist.hold();
@@ -50059,6 +50283,7 @@ function mount(root) {
     if (state.framing) extra += " · framing";
     if (state.showInsulation) extra += " · insulation";
     if (state.showBarriers) extra += " · barriers";
+    if (normalizePlane(state.planPlane) !== "all") extra += ` · ${PLANE_INFO[normalizePlane(state.planPlane)].label.toLowerCase()}`;
     if (state.note) extra += ` · ${state.note}`;
     const summary = `${state.title ? `${state.title} · ` : ""}${state.rooms.length} rooms · net ${fmtArea(net)} · GFA ${fmtArea(gfa)}${extra}`;
     const toolName = {
@@ -50172,6 +50397,34 @@ function mount(root) {
     }
     $("#undo-btn").disabled = state.past.length === 0;
     $("#redo-btn").disabled = state.future.length === 0;
+    const plane = normalizePlane(state.planPlane);
+    const rail = $("#plan-rail");
+    if (rail) {
+      const open = state.planRailOpen !== false;
+      rail.dataset.open = open ? "true" : "false";
+      const railToggle = $("#plan-rail-toggle");
+      if (railToggle) {
+        railToggle.setAttribute("aria-expanded", open ? "true" : "false");
+        railToggle.title = open ? "Hide plane tools" : "Show plane tools";
+        railToggle.setAttribute("aria-label", railToggle.title);
+        railToggle.innerHTML = open ? ICONS.railClose : ICONS.railOpen;
+      }
+      rail.querySelectorAll("[data-plane]").forEach((btn) => {
+        const on = btn.dataset.plane === plane;
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    }
+  }
+  function setPlanPlane(plane) {
+    state.planPlane = normalizePlane(plane);
+    if (!selectionOnPlane(state.planPlane, state.selection)) state.selection = null;
+    state.chain = null;
+    state.preview = null;
+    state.ghost = null;
+    state.draft = null;
+    hideMenu();
+    render();
   }
   function setTool(t) {
     state.tool = t;
@@ -50179,6 +50432,11 @@ function mount(root) {
     state.preview = null;
     state.draft = null;
     if (t !== "furnish") state.ghost = null;
+    const need = toolPlane(t);
+    if (need && normalizePlane(state.planPlane) !== "all" && normalizePlane(state.planPlane) !== need) {
+      state.planPlane = need;
+      if (!selectionOnPlane(state.planPlane, state.selection)) state.selection = null;
+    }
     hidePop();
     hideMenu();
     render();
@@ -51374,7 +51632,7 @@ function mount(root) {
   root.addEventListener("click", (e) => {
     const tool = e.target.closest("button[data-tool]");
     if (tool) setTool(tool.dataset.tool);
-    const view = e.target.closest("[data-view]");
+    const view = e.target.closest("button[data-view]");
     if (view) setView(view.dataset.view);
     if (e.target.closest("#framing-btn")) {
       state.framing = !state.framing;
@@ -51392,6 +51650,12 @@ function mount(root) {
       state.showBasement = state.showBasement === false;
       render();
     }
+    if (e.target.closest("#plan-rail-toggle")) {
+      state.planRailOpen = state.planRailOpen === false;
+      render();
+    }
+    const planeBtn = e.target.closest("[data-plane]");
+    if (planeBtn) setPlanPlane(planeBtn.dataset.plane);
     if (e.target.closest("#gen-btn")) genPopover(e.target.closest("#gen-btn"));
     if (e.target.closest("#solar-btn")) solarPopover(e.target.closest("#solar-btn"));
     if (e.target.closest("#materials-btn")) materialsPopover(e.target.closest("#materials-btn"));

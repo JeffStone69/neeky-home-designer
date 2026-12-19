@@ -74,6 +74,8 @@ The plan SVG and PDF include the estimate. It is a planning figure only. A licen
 
 ## Basement
 
+The plan view has a collapsible plane rail on the left. **All** draws the whole plan. **Subfloor** keeps stumps, the basement, ground sections, and the ground grid. **Main** keeps walls, rooms, openings, furniture, decks, steps, and the electrical, plumbing, and HVAC pieces on the floor. **Roof** keeps the roof outline, eaves, and ridge. Switching planes does not change the saved file. A click only hits what that plane draws. Collapse the rail when you want the full canvas.
+
 **Basement** adds an under-yard level. Width, depth, and an X/Z offset place the rectangle, or a compass extension fits it to the house and hangs the spare past the walls. The clear height starts at 2.4 m. A garage ramp drops in at 1:5 on the side you pick, meeting a sloping site or the yard on a flat one, with a door on that wall. Parking bays are marked at 2.4 m by 5.4 m. An internal stair runs up to the ground floor. **Below** ghosts that overlay on the plan. The same lines are on the SVG, PDF, and DXF. The materials list and the JSON and CSV bill add the floor, slab, walls, ramp, yard, stair opening, and bay count. Those areas are net. There is no price. An old plan with no basement is unchanged.
 
 ## Electrical

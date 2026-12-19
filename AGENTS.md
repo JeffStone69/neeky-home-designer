@@ -17,6 +17,7 @@ Version 1.3. The app is an offline metric floor-plan studio. There is no account
 | `js/geom.js` | Walls, rooms, snap, areas, `normalizePlan`. `nearestWall` hashes segments into a grid. |
 | `js/elements.js` | Decks, steps, stump grids. |
 | `js/plan2d.js`, `js/view3d.js` | Canvas views. 3D loads after first paint. |
+| `js/planes.js` | Plan-view plane filter (`all`, `subfloor`, `main`, `roof`). View only, not saved. No `document`. |
 | `js/house3d.js` | Solids the 3D view draws. The glTF export uses this group. |
 | `js/furniture.js`, `js/generate.js` | Categorised furniture and smart-device catalog, placement, 2D/3D pieces, and the local plan generator. |
 | `js/export-sheet.js` | SVG, PDF, and DXF sheets. |

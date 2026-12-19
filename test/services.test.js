@@ -237,4 +237,6 @@ test("the services demonstration is a schema 7 house with both layers routed", (
   assert.equal(turned.fixtures.length, plan.fixtures.length);
   assert.match(shellHtml(), /data-f="services"/);
   assert.match(shellHtml(), /id="plumbing-btn"/);
+  assert.match(shellHtml(), /id="plan-rail"/);
+  assert.match(shellHtml(), /data-plane="roof"/);
 });
