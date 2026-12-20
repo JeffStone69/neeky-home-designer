@@ -3524,6 +3524,14 @@ function cloneTerrain(raw) {
   if (!terrain) return null;
   return { ...terrain, heights: terrain.heights.slice() };
 }
+function offsetTerrain(raw, delta) {
+  const terrain = cloneTerrain(raw);
+  if (!terrain) return null;
+  const shift = Number(delta);
+  if (!Number.isFinite(shift) || shift === 0) return terrain;
+  terrain.heights = terrain.heights.map((h) => clampH(h + shift));
+  return terrain;
+}
 function normalizeWater(raw) {
   if (raw == null || raw === "") return null;
   const n = Number(raw);
@@ -4110,6 +4118,61 @@ function postsForFoundation(box, site) {
   if (s.foundation === "piers") return stumpGrid(box, { spacing: 3, size: 0.3, height: s.clearance });
   if (s.foundation === "skids") return skidPosts(box, s.clearance);
   return stumpGrid(box, { height: s.clearance });
+}
+function addFootprintSamples(pts, x, z, w, d) {
+  const x0 = w < 0 ? x + w : x;
+  const z0 = d < 0 ? z + d : z;
+  const ww = Math.abs(w);
+  const dd = Math.abs(d);
+  if (!(ww > 0) || !(dd > 0)) return;
+  const step = 0.5;
+  for (let px2 = x0; px2 <= x0 + ww + 1e-9; px2 += step) {
+    for (let pz2 = z0; pz2 <= z0 + dd + 1e-9; pz2 += step) pts.push([px2, pz2]);
+  }
+  pts.push([x0 + ww, z0], [x0, z0 + dd], [x0 + ww, z0 + dd]);
+}
+function footprintHigh(plan) {
+  const pts = [];
+  const box = bounds(plan?.walls || []);
+  if (box) addFootprintSamples(pts, box.minX, box.minZ, box.w, box.h);
+  for (const deck of plan?.decks || []) addFootprintSamples(pts, Number(deck.x), Number(deck.z), Number(deck.w), Number(deck.d));
+  for (const stump of plan?.stumps || []) {
+    const x = Number(stump.x);
+    const z = Number(stump.z);
+    if (Number.isFinite(x) && Number.isFinite(z)) pts.push([x, z]);
+  }
+  if (!pts.length) pts.push([0, 0]);
+  let high = -Infinity;
+  for (const [x, z] of pts) {
+    const sampled = hasTerrain(plan?.site) ? sampleTerrain(plan.site.terrain, x, z) : null;
+    const h = sampled != null ? sampled : groundHeight(x, z, plan);
+    if (Number.isFinite(h)) high = Math.max(high, h);
+  }
+  return high;
+}
+function seatTerrainUnderPlan(plan) {
+  if (!plan) return plan;
+  if (!hasTerrain(plan.site)) {
+    if (plan.site) plan.stumps = stampStumpHeights(plan.stumps || [], plan.site, plan);
+    return plan;
+  }
+  const site = plan.site;
+  const gap = site.foundation === "slab" ? 0 : Number(site.clearance);
+  const clearance = Number.isFinite(gap) ? gap : 0;
+  const high = footprintHigh(plan);
+  if (Number.isFinite(high)) {
+    const delta = roundMm2(-clearance - high);
+    if (Math.abs(delta) >= 1e-3) {
+      site.terrain = offsetTerrain(site.terrain, delta);
+      if (site.water != null) {
+        const water = normalizeWater(Number(site.water) + delta);
+        if (water != null) site.water = water;
+        else delete site.water;
+      }
+    }
+  }
+  plan.stumps = stampStumpHeights(plan.stumps || [], site, plan);
+  return plan;
 }
 var SITE_FALLS, SITE_FOUNDATIONS, SITE_GRADE_MAX, DEFAULT_CLEARANCE, SECTION_ELEV_MAX, SECTION_LIMIT, FALL_VECTOR, UPHILL, STEP_RISE, STEP_GOING, STEP_COUNT, MAX_TREADS;
 var init_site = __esm({
@@ -43790,6 +43853,16 @@ function createView3D(canvas) {
     addGrid(plan);
     const built = buildHouse(plan, selectedRoomId);
     while (built.children.length) house.add(built.children[0]);
+    let stumpCount = 0;
+    let stumpMin = Infinity;
+    house.traverse((obj) => {
+      if (obj.name !== "stump") return;
+      stumpCount += 1;
+      const h = obj.geometry?.parameters?.height;
+      if (Number.isFinite(h)) stumpMin = Math.min(stumpMin, h);
+    });
+    canvas.dataset.stumpCount = String(stumpCount);
+    canvas.dataset.stumpMin = stumpCount ? stumpMin.toFixed(3) : "0";
     placeSun(plan);
     applyPlanLayers(plan);
   }
@@ -52131,7 +52204,8 @@ function applySiteToPlan(plan, site, opts = {}) {
     plan.stumps = postsForFoundation(bounds(plan.walls || []), site);
   }
   plan.stumps = stampStumpHeights(plan.stumps || [], site, plan);
-  placeUphillEntry(plan, site);
+  seatTerrainUnderPlan(plan);
+  placeUphillEntry(plan, plan.site);
   return plan;
 }
 function applyWizard(input) {
@@ -52373,9 +52447,9 @@ function buildWizardPlan(draft) {
   if (draft.garage) addGarage(plan, site.access);
   spinPlan(plan, draft.turns || 0);
   if (draft.nudgeX || draft.nudgeZ) shiftPlan2(plan, Number(draft.nudgeX) || 0, Number(draft.nudgeZ) || 0);
-  plan.site = site;
-  plan.stumps = stampStumpHeights(plan.stumps || [], site, plan);
-  return plan;
+  plan.site = cloneSite(site);
+  plan.stumps = stampStumpHeights(plan.stumps || [], plan.site, plan);
+  return seatTerrainUnderPlan(plan);
 }
 function withPreservedSite(plan, site) {
   if (!site) return plan;
@@ -54180,6 +54254,12 @@ function wizardPreviewStep(draft, plan) {
   const rooms = (plan?.labels || []).map((label) => label.name).join(", ") || "No rooms yet";
   const terrain = hasTerrain(plan?.site) ? `${plan.site.terrain.cols} × ${plan.site.terrain.rows} cells` : "Flat or slope plane";
   const preview3d = draft.previewMode !== "2d";
+  const foundation = plan?.site?.foundation || draft.foundation || "stumps";
+  const foundationName = { stumps: "Stumps", piers: "Piers", slab: "Slab", skids: "Skids" }[foundation] || "Stumps";
+  const clearance = Number(plan?.site?.clearance ?? draft.clearance);
+  const posts = plan?.stumps || [];
+  const heights = posts.map((s) => Number(s.height)).filter((h) => Number.isFinite(h));
+  const postNote = foundation === "slab" ? "slab on the high ground" : heights.length ? `${posts.length} posts, ${Math.min(...heights).toFixed(2)}–${Math.max(...heights).toFixed(2)} m` : "no posts";
   return `
     <p class="wizard-lede">Check the home on the chosen terrain. Nudge or rotate, then commit to start designing.</p>
     <p class="wizard-label">Preview</p>
@@ -54194,6 +54274,7 @@ function wizardPreviewStep(draft, plan) {
     <p class="wizard-note">${preview3d ? "Drag rotate · Right/Shift-drag pan · Scroll zoom" : "Flat preview on the terrain. Switch to 3D to orbit."}</p>
     <p class="wizard-note">${escapeHtml(plan?.title || "Plan")} · ${escapeHtml(rooms)}</p>
     <p class="wizard-note">Terrain: ${escapeHtml(terrain)}${plan?.site?.water != null ? ` · water ${Number(plan.site.water).toFixed(2)} m` : ""}</p>
+    <p class="wizard-note">${escapeHtml(foundationName)} · clearance ${Number.isFinite(clearance) ? clearance.toFixed(2) : "0.45"} m · ${escapeHtml(postNote)}</p>
     <p class="wizard-label">Placement</p>
     <div class="chips">
       <button type="button" class="chip" data-nudge="x-" >West</button>
