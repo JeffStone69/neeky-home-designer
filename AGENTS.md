@@ -8,6 +8,8 @@ Version 1.3. The app is an offline metric floor-plan studio. There is no account
 | --- | --- |
 | `index.html`, `styles.css`, `fonts.css`, `fonts/` | Source shell, palette, IBM Plex (OFL). |
 | `js/main.js` | Boots `mount()` on `#neeky-root`. |
+| `js/splash.js` | Startup intro video, skip/mute, and the five post-intro actions. Preference key `neeky-home-designer-intro`. |
+| `assets/` | Locked splash intro video (H.264 MP4 plus a VP9 WebM playback copy) and dusk poster. The single-file build embeds the poster and loads the video from this folder when it is present. |
 | `js/app.js` | Wires tools, pointers, keyboard, and view switching. |
 | `js/store.js` | State shape, undo snapshots, debounced `localStorage`. |
 | `js/commands.js` | Undoable edits. Call `edit()` or `checkpoint` + `commit`. |
@@ -87,7 +89,7 @@ v1.3 layers, all optional:
 
 `localStorage` key `neeky-home-designer-v2` is the storage slot, not the schema version. Keep the key so existing browsers still open. A value that fails validation is copied to `neeky-home-designer-v2-unreadable` and left in place until the user edits or opens a file. Do not write the Family preset over it on startup.
 
-A first launch with no saved plan opens the Setup Wizard. Skip leaves the Family plan and saves it. **File → Setup wizard** opens it again. An unreadable autosave does not show the wizard and is not overwritten.
+On launch the studio plays the splash intro unless `?splash=0`, the `neeky-home-designer-intro` preference, or Playwright's `navigator.webdriver` skips it. `?splash=1` forces the intro. After the intro, Start Wizard, Import Recent Project, Continue, Reset, and Settings are offered. A first launch with no saved plan opens the Setup Wizard when the intro is skipped. Skip leaves the Family plan and saves it. **File → Setup wizard** opens it again. **File → Replay intro** plays the splash again. An unreadable autosave does not show the wizard and is not overwritten.
 
 Sheet export keeps the scale the user picked (1:50 or 1:100). The page is A3 when the drawing fits, and larger at that same scale when it does not. Do not shrink the drawing and relabel the scale.
 

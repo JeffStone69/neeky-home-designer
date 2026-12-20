@@ -22,6 +22,8 @@ export async function buildHtml() {
   const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8").replace(/\s+$/, "");
   const icon = fs.readFileSync(path.join(root, "favicon.svg"));
   const iconHref = `data:image/svg+xml;base64,${icon.toString("base64")}`;
+  const poster = fs.readFileSync(path.join(root, "assets/v3-kf3-dusk-complete.jpg"));
+  const posterHref = `data:image/jpeg;base64,${poster.toString("base64")}`;
   const result = await esbuild.build({
     absWorkingDir: root,
     entryPoints: ["js/main.js"],
@@ -53,6 +55,7 @@ ${styles}
   </head>
   <body>
     <div id="neeky-root"></div>
+    <script>window.__NEEKY_SPLASH_POSTER__=${JSON.stringify(posterHref)};</script>
     <script type="module">
 ${js}</script>
   </body>

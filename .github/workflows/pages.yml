@@ -30,7 +30,7 @@ jobs:
         run: |
           mkdir -p _site
           cp index.html styles.css fonts.css favicon.svg Neeky.html _site/
-          cp -R js fonts plans _site/
+          cp -R js fonts plans assets _site/
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

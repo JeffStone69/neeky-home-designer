@@ -19,6 +19,7 @@ test("the top menubar groups file, export, design, and view actions", () => {
   assert.match(file, /data-f="open"/);
   assert.match(file, /data-f="save"/);
   assert.match(file, /data-f="wizard"/);
+  assert.match(file, /data-f="intro"/);
   assert.match(file, /data-f="services"/);
   assert.match(file, /data-f="stumps"/);
   assert.match(file, /data-f="ground"/);

@@ -108,6 +108,7 @@ import { cloneSun, sunPosition } from "./sun.js";
 import { serializePlan } from "./schema.js";
 import { applyWizard, servicesDemoPlan } from "./templates.js";
 import { applySnapshot, checkpoint, createPersist, createState, keepUnreadableAutosave, readAutosave, snapshot } from "./store.js";
+import { mountSplash, shouldShowSplash, splashAssetUrls } from "./splash.js";
 
 const DIM_ORDER = ["centreline", "inside", "outside"];
 const DIM_LABEL = { centreline: "Centreline", inside: "Inside", outside: "Outside" };
@@ -135,6 +136,7 @@ export function mount(root) {
 
   const state = createState();
   const persist = createPersist(() => state);
+  let splash = null;
   let view3d = null;
   let dragging = null;
   let inspectorSig = "";
@@ -1907,6 +1909,10 @@ export function mount(root) {
     closeMenus();
     openWizard();
   };
+  fileMenu.querySelector("[data-f=intro]").onclick = () => {
+    closeMenus();
+    showSplash({ replay: true });
+  };
   fileMenu.querySelector("[data-f=services]").onclick = () => {
     closeMenus();
     try {
@@ -2546,8 +2552,11 @@ export function mount(root) {
     if (!file) return;
     try {
       loadPlan(readPlanText(await file.text()), true);
+      if (splash?.isOpen()) splash.close();
     } catch (err) {
-      showError(err.message || "Could not open that file");
+      const message = err.message || "Could not open that file";
+      if (splash?.isOpen()) splash.setStatus(message);
+      else showError(message);
     }
   });
 
@@ -2622,6 +2631,10 @@ export function mount(root) {
   }
 
   function onKey(e) {
+    if (splash?.isOpen()) {
+      splash.onKey(e);
+      return;
+    }
     const openMenu = openMenuEntry();
     const menuBarBtn = e.target instanceof Element ? e.target.closest(".menubar .menu-btn") : null;
     if (openMenu || menuBarBtn) {
@@ -2820,7 +2833,77 @@ export function mount(root) {
   if (startupError) keepUnreadableAutosave(rawSaved);
   if (saved?.walls?.length) loadPlan(saved, false);
   else loadPlan(familyPlan(), false, { hold: !!startupError });
-  if (!saved?.walls?.length && !startupError) openWizard();
+  const firstLaunch = !saved?.walls?.length && !startupError;
+  const splashWanted = shouldShowSplash({
+    search: globalThis.location?.search || "",
+    storage: globalThis.localStorage,
+    webdriver: !!globalThis.navigator?.webdriver,
+  });
+
+  function currentSavedPlan() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      const read = readAutosave(raw);
+      return read.ok ? read.plan : null;
+    } catch {
+      return saved;
+    }
+  }
+
+  function showSplash() {
+    splash?.close();
+    splash = mountSplash(root, {
+      storage: globalThis.localStorage,
+      assets: splashAssetUrls({ posterDataUri: globalThis.__NEEKY_SPLASH_POSTER__ }),
+      onClose() {
+        splash = null;
+      },
+      onAction(action, api) {
+        if (action === "start-wizard") {
+          api.close();
+          openWizard();
+          return;
+        }
+        if (action === "continue") {
+          api.close();
+          return;
+        }
+        if (action === "settings") {
+          api.close();
+          openAppMenu(menus.find((entry) => entry.btn.id === "design-btn"));
+          return;
+        }
+        if (action === "import-recent") {
+          const recent = currentSavedPlan();
+          if (recent?.walls?.length) {
+            loadPlan(recent, false);
+            api.close();
+            flash("Opened the project saved in this browser");
+            return;
+          }
+          api.setStatus("Choose a project JSON file to import.");
+          $("#file-in").click();
+          return;
+        }
+        if (action === "reset") {
+          const ok = globalThis.confirm?.(
+            "Reset to the Family starter plan? The project saved in this browser will be replaced.",
+          );
+          if (!ok) {
+            api.setStatus("Reset cancelled.");
+            return;
+          }
+          persist.release();
+          loadPlan(familyPlan(), true);
+          api.close();
+        }
+      },
+    });
+  }
+
+  if (splashWanted) showSplash();
+  else if (firstLaunch) openWizard();
   if (startupError) {
     showError(
       `Could not open the plan saved in this browser (${startupError}). That copy is kept under ${STORAGE_BACKUP_KEY} and will not be replaced until you edit or open another file.`,
@@ -2833,6 +2916,7 @@ export function mount(root) {
     clearTimeout(flashTimer);
     clearTimeout(toastTimer);
     persist.persistNow();
+    splash?.close();
     window.removeEventListener("keydown", onKey, true);
     window.removeEventListener("keyup", onKey, true);
     plan2d.dispose();
