@@ -340,6 +340,7 @@ test("the setup wizard offers skip and the four starters", () => {
   });
   assert.match(design, /Studio 45 m²/);
   assert.match(design, /Belli Park, 9 m × 6 m/);
+  assert.match(design, /Hilltop/);
   assert.match(design, /McCarrs Creek/);
   assert.match(design, /Castello/);
   assert.match(design, /Fabshack/);

@@ -245,6 +245,7 @@ export function shellHtml() {
       <button type="button" role="menuitem" data-f="wizard">Setup wizard</button>
       <button type="button" role="menuitem" data-f="intro">Replay intro</button>
       <button type="button" role="menuitem" data-f="services">Services demonstration</button>
+      <button type="button" role="menuitem" data-f="hilltop">Hilltop Off-Grid Retreat</button>
       <div class="file-sep" role="separator"></div>
       <button type="button" role="menuitem" data-f="stumps">Stump grid under house</button>
       <button type="button" role="menuitem" data-f="ground">Ground section</button>
