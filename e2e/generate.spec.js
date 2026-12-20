@@ -86,3 +86,24 @@ test("Generate plan uses the preset values after later option edits", async ({ p
   await expect(page.locator("#status")).toContainText("8 rooms");
   expect(errors, errors.join("\n")).toEqual([]);
 });
+
+test("Generate plan keeps the active terrain and water table", async ({ page }) => {
+  const errors = watch(page);
+  await page.goto("/", { waitUntil: "networkidle" });
+  await page.locator('[data-terrain-preset="coastal"]').click();
+  await page.locator('[data-setup="next"]').click();
+  await page.locator('[data-setup="next"]').click();
+  await page.locator('[data-setup="commit"]').click();
+  await expect(page.locator("#setup-wizard")).toBeHidden();
+  const before = await savedPlan(page);
+  expect(before.site.terrain.heights.length).toBeGreaterThan(4);
+  expect(before.site.water).toBe(-0.6);
+  await openGenerate(page);
+  await page.locator('[data-preset="studio"]').click();
+  await page.locator('#gen-form button[type="submit"]').click();
+  await expect(page.locator("#gen-form")).toHaveCount(0);
+  const saved = await savedPlan(page);
+  expect(saved.site.terrain.heights.length).toBe(before.site.terrain.heights.length);
+  expect(saved.site.water).toBe(-0.6);
+  expect(errors, errors.join("\n")).toEqual([]);
+});

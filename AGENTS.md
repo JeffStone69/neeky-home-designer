@@ -18,6 +18,7 @@ Version 1.3. The app is an offline metric floor-plan studio. There is no account
 | `js/schema.js` | JSON schema, migrations, validation. |
 | `js/geom.js` | Walls, rooms, snap, areas, `normalizePlan`. `nearestWall` hashes segments into a grid. |
 | `js/site.js`, `js/terrain.js` | Site slope, pads, sculpted heightmap, water table, `groundHeight`. No `document`. |
+| `js/terrain-import.js`, `js/wizard.js` | Offline terrain import (mesh, point cloud, heightmap) and the 3-step setup wizard draft. No `document`. |
 | `js/elements.js` | Decks, steps, stump grids. |
 | `js/plan2d.js`, `js/view3d.js` | Canvas views. 3D loads after first paint. |
 | `js/planes.js` | Plan-view plane filter (`all`, `subfloor`, `main`, `roof`). View only, not saved. No `document`. |
@@ -90,7 +91,7 @@ v1.3 layers, all optional:
 
 `localStorage` key `neeky-home-designer-v2` is the storage slot, not the schema version. Keep the key so existing browsers still open. A value that fails validation is copied to `neeky-home-designer-v2-unreadable` and left in place until the user edits or opens a file. Do not write the Family preset over it on startup.
 
-On launch the studio plays the splash intro unless `?splash=0`, the `neeky-home-designer-intro` preference, or Playwright's `navigator.webdriver` skips it. `?splash=1` forces the intro. After the intro, Start Wizard, Import Recent Project, Continue, Reset, and Settings are offered. A first launch with no saved plan opens the Setup Wizard when the intro is skipped. Skip leaves the Family plan and saves it. **File → Setup wizard** opens it again. **File → Replay intro** plays the splash again. An unreadable autosave does not show the wizard and is not overwritten.
+On launch the studio plays the splash intro unless `?splash=0`, the `neeky-home-designer-intro` preference, or Playwright's `navigator.webdriver` skips it. `?splash=1` forces the intro. After the intro, Start Wizard, Import Plans, Import Recent Project, Continue, Reset, and Settings are offered. **Import Plans** and **File → Import Plans** open a Neeky `.json` project, migrate schema 1→7, and keep any saved `site`. A first launch with no saved plan opens the Setup Wizard when the intro is skipped. The wizard is three steps: terrain (generate or import), a multiple-choice questionnaire, then preview and commit. Skip leaves the Family plan and saves it. Generating a plan keeps the active `site`, including `site.terrain` and `site.water`. **File → Setup wizard** opens it again. **File → Replay intro** plays the splash again. An unreadable autosave does not show the wizard and is not overwritten.
 
 Sheet export keeps the scale the user picked (1:50 or 1:100). The page is A3 when the drawing fits, and larger at that same scale when it does not. Do not shrink the drawing and relabel the scale.
 

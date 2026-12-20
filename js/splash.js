@@ -5,6 +5,7 @@ export const SPLASH_POSTER = "assets/v3-kf3-dusk-complete.jpg";
 
 export const SPLASH_ACTIONS = [
   { id: "start-wizard", label: "Start Wizard" },
+  { id: "import-plans", label: "Import Plans" },
   { id: "import-recent", label: "Import Recent Project" },
   { id: "continue", label: "Continue" },
   { id: "reset", label: "Reset" },
@@ -100,6 +101,7 @@ export function splashHtml({ video, videoWebm, poster } = splashAssetUrls()) {
       <p class="splash-prompt" id="splash-prompt">What would you like to do?</p>
       <div class="splash-actions" role="group" aria-labelledby="splash-prompt">
         <button class="splash-btn primary" type="button" data-splash="start-wizard" tabindex="-1">Start Wizard</button>
+        <button class="splash-btn" type="button" data-splash="import-plans" tabindex="-1">Import Plans</button>
         <button class="splash-btn" type="button" data-splash="import-recent" tabindex="-1">Import Recent Project</button>
         <button class="splash-btn" type="button" data-splash="continue" tabindex="-1">Continue</button>
         <button class="splash-btn" type="button" data-splash="reset" tabindex="-1">Reset</button>

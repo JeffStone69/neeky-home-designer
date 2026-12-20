@@ -1686,6 +1686,88 @@
   box-shadow: var(--shadow);
 }
 
+.setup-card.wizard-wide {
+  width: min(860px, 100%);
+  max-height: calc(100vh - 56px);
+  overflow: auto;
+}
+
+.wizard-steps {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.wizard-steps li {
+  flex: 1;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--linen);
+  color: var(--muted);
+  font: 600 12px var(--font);
+  text-align: center;
+}
+
+.wizard-steps li.active {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.wizard-preview {
+  display: block;
+  width: 100%;
+  height: 180px;
+  margin-top: 12px;
+  border-radius: 8px;
+  background: #d7e0d2;
+}
+
+.wizard-preview.tall {
+  height: 240px;
+}
+
+.wizard-import-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.wizard-import-row button,
+.wizard-link {
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--linen);
+  color: var(--ink);
+  font: 600 13px var(--font);
+  cursor: pointer;
+}
+
+.wizard-link {
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.wizard-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.wizard-warn {
+  margin: 8px 0 0;
+  color: #8a3b12;
+  font-size: 13px;
+}
+
 .setup-card h2 {
   margin: 0;
   font-size: 22px;
@@ -1797,6 +1879,10 @@
   justify-content: flex-end;
   gap: 8px;
   margin-top: 14px;
+  position: sticky;
+  bottom: 0;
+  padding-top: 10px;
+  background: var(--paper);
 }
 
 .wizard-actions button {
@@ -3662,7 +3748,36 @@ function hypoColour(h, min, max) {
 function isTerrainTool(tool) {
   return TERRAIN_TOOLS.includes(tool);
 }
-var TERRAIN_CELL, TERRAIN_PAD, TERRAIN_MAX_CELLS, TERRAIN_H_MIN, TERRAIN_H_MAX, WAND_TOL, TERRAIN_TOOLS, DEFAULT_WATER;
+function defaultTerrainExtent() {
+  return { x: -20, z: -20, cell: TERRAIN_CELL, cols: TERRAIN_MAX_CELLS, rows: TERRAIN_MAX_CELLS };
+}
+function terrainPreset(kind, opts = {}) {
+  const extent = opts.extent || defaultTerrainExtent();
+  const grade = Math.max(0, Number(opts.grade) || 0);
+  const fall = FALL_DIR[opts.fall] ? opts.fall : "south";
+  const [fx, fz] = FALL_DIR[fall];
+  const tan = Math.tan(grade * Math.PI / 180);
+  const cx = extent.x + extent.cols * extent.cell / 2;
+  const cz = extent.z + extent.rows * extent.cell / 2;
+  const sample = (x, z) => {
+    const dx = x - cx;
+    const dz = z - cz;
+    if (kind === "flat") return 0;
+    if (kind === "slope") return -(dx * fx + dz * fz) * tan;
+    if (kind === "hills") return 0.7 * Math.sin(x * 0.28) * Math.cos(z * 0.22) + 0.35 * Math.sin((x + z) * 0.16);
+    if (kind === "ridge") return 1.6 * Math.exp(-(dx * dx) / 48) - 0.15;
+    if (kind === "valley") return -1.5 * Math.exp(-(dx * dx) / 42) + 0.08 * Math.sin(z * 0.2);
+    if (kind === "coastal") {
+      const along3 = dx * fx + dz * fz;
+      return -along3 * Math.max(tan, Math.tan(8 * Math.PI / 180)) - (along3 > 8 ? 0.8 : 0);
+    }
+    return 0;
+  };
+  const terrain = makeTerrain(extent, sample);
+  const water = kind === "coastal" ? -0.6 : null;
+  return { terrain, water, grade: kind === "slope" || kind === "coastal" ? grade : 0, fall };
+}
+var TERRAIN_CELL, TERRAIN_PAD, TERRAIN_MAX_CELLS, TERRAIN_H_MIN, TERRAIN_H_MAX, WAND_TOL, TERRAIN_TOOLS, DEFAULT_WATER, FALL_DIR;
 var init_terrain = __esm({
   "js/terrain.js"() {
     init_geom();
@@ -3674,6 +3789,12 @@ var init_terrain = __esm({
     WAND_TOL = 0.12;
     TERRAIN_TOOLS = ["raise", "lower", "level", "smooth", "ramp", "wand"];
     DEFAULT_WATER = -0.8;
+    FALL_DIR = {
+      north: [0, 1],
+      south: [0, -1],
+      east: [1, 0],
+      west: [-1, 0]
+    };
   }
 });
 
@@ -40812,7 +40933,7 @@ function buildHouse(plan, selectedRoomId = null) {
       }
     }
   }
-  function addDeck(deck, drop2) {
+  function addDeck2(deck, drop2) {
     const r = normalizeDeck(deck);
     if (r.w < 0.05 || r.d < 0.05) return;
     const slab = new Mesh(new BoxGeometry(r.w, 0.08, r.d), timber);
@@ -41272,7 +41393,7 @@ function buildHouse(plan, selectedRoomId = null) {
   const drop = stumpDrop(plan);
   addBasement();
   if (stumps.length) addStumps(stumps);
-  for (const deck of plan.decks || []) addDeck(deck, drop);
+  for (const deck of plan.decks || []) addDeck2(deck, drop);
   if (!plan.framing) addRoof(plan);
   for (const step of plan.steps || []) addSteps(step);
   if (plan.framing) {
@@ -51435,26 +51556,1237 @@ var TEMPLATES = {
   fabshack: { id: "fabshack", name: "Fabshack", detail: "50 m², four 2.4 m bays", build: fabshackPlan }
 };
 var TEMPLATE_ORDER = ["baseline", "services", "mccarrs", "castello", "fabshack"];
+function siteFromWizard(input) {
+  const site = normalizeSite({
+    ...input?.site || {},
+    grade: input?.grade ?? input?.site?.grade,
+    fall: input?.fall ?? input?.site?.fall,
+    clearance: input?.clearance ?? input?.site?.clearance,
+    access: uphillSide(input?.fall ?? input?.site?.fall),
+    foundation: input?.foundation ?? input?.site?.foundation
+  });
+  if (input?.site?.terrain) site.terrain = input.site.terrain;
+  if (input?.site?.water != null) site.water = input.site.water;
+  site.access = uphillSide(site.fall);
+  return site;
+}
+function applySiteToPlan(plan, site, opts = {}) {
+  orientFrontToFall(plan, site.fall);
+  if (opts.castello) plan.roof = cloneRoof({ ...plan.roof || {}, shape: "skillion", high: uphillSide(site.fall) });
+  plan.site = site;
+  if (!(opts.keepStumps && site.foundation === "stumps")) {
+    plan.stumps = postsForFoundation(bounds(plan.walls || []), site);
+  }
+  plan.stumps = stampStumpHeights(plan.stumps || [], site, plan);
+  placeUphillEntry(plan, site);
+  return plan;
+}
 function applyWizard(input) {
   const key = TEMPLATES[input?.template] ? input.template : "baseline";
   const plan = TEMPLATES[key].build();
-  const site = normalizeSite({
-    grade: input?.grade,
-    fall: input?.fall,
-    clearance: input?.clearance,
-    access: uphillSide(input?.fall),
-    foundation: input?.foundation
-  });
-  site.access = uphillSide(site.fall);
-  orientFrontToFall(plan, site.fall);
-  if (key === "castello") plan.roof = cloneRoof({ ...plan.roof || {}, shape: "skillion", high: uphillSide(site.fall) });
-  plan.site = site;
-  if (!(key === "baseline" && site.foundation === "stumps")) {
-    plan.stumps = postsForFoundation(bounds(plan.walls || []), site);
+  const site = siteFromWizard(input);
+  return applySiteToPlan(plan, site, { castello: key === "castello", keepStumps: key === "baseline" });
+}
+
+// js/panels.js
+init_terrain();
+
+// js/wizard.js
+init_geom();
+init_site();
+init_terrain();
+var WIZARD_PRESETS = {
+  studio: { id: "studio", label: "Studio 45 m²", ...PRESETS.studio },
+  twoBed: { id: "twoBed", label: "Two-bed 85 m²", ...PRESETS.twoBed },
+  family: { id: "family", label: "Family 160 m²", ...PRESETS.family }
+};
+function defaultWizardDraft(site) {
+  const current = site ? normalizeSite(site) : defaultSite();
+  const keep = hasTerrain(current);
+  return {
+    step: 1,
+    hadTerrain: keep,
+    source: keep ? "keep" : "generate",
+    preset: keep ? "keep" : "flat",
+    grade: current.grade || 0,
+    fall: current.fall || "south",
+    upAxis: "y",
+    scale: "m",
+    customScale: 1,
+    center: true,
+    crop: "fit",
+    importName: "",
+    importWarning: "",
+    importError: "",
+    parsed: null,
+    site: keep ? cloneSite(current) : siteFromGenerate({ preset: "flat", grade: 0, fall: "south", current }),
+    sizePreset: "family",
+    bedrooms: 3,
+    bathrooms: 2,
+    targetArea: 160,
+    openKitchen: true,
+    stories: 1,
+    foundation: current.foundation || "stumps",
+    clearance: current.clearance ?? 0.45,
+    access: current.access || "north",
+    views: current.fall || "south",
+    deck: true,
+    garage: false,
+    services: false,
+    layout: "generate",
+    template: "baseline",
+    nudgeX: 0,
+    nudgeZ: 0,
+    turns: 0
+  };
+}
+function siteFromGenerate({ preset, grade, fall, current }) {
+  const base = current ? normalizeSite(current) : defaultSite();
+  if (preset === "keep" && hasTerrain(base)) return cloneSite(base);
+  if (preset === "flat") {
+    const next = { ...base, grade: 0, fall: fall || base.fall, terrain: void 0, water: void 0 };
+    delete next.terrain;
+    delete next.water;
+    return normalizeSite(next);
   }
-  plan.stumps = stampStumpHeights(plan.stumps || [], site);
-  placeUphillEntry(plan, site);
+  const built = terrainPreset(preset === "slope" ? "slope" : preset, { grade, fall });
+  const site = normalizeSite({
+    ...base,
+    grade: preset === "slope" ? grade : built.grade,
+    fall,
+    terrain: built.terrain,
+    water: built.water
+  });
+  if (built.water == null) delete site.water;
+  return site;
+}
+function applyImportToDraft(draft, result) {
+  const site = normalizeSite({
+    ...draft.site || defaultSite(),
+    grade: 0,
+    terrain: result.terrain
+  });
+  return {
+    ...draft,
+    source: "import",
+    preset: "import",
+    site,
+    importWarning: result.warning || "",
+    importError: ""
+  };
+}
+function questionnaireSite(draft) {
+  const site = normalizeSite({
+    ...draft.site || defaultSite(),
+    grade: draft.preset === "slope" ? draft.grade : draft.site?.grade,
+    fall: draft.fall,
+    clearance: draft.clearance,
+    foundation: draft.foundation,
+    access: draft.access || uphillSide(draft.fall)
+  });
+  if (draft.site?.terrain) site.terrain = cloneTerrain(draft.site.terrain);
+  if (draft.site?.water != null) site.water = draft.site.water;
+  site.access = draft.access || uphillSide(site.fall);
+  return site;
+}
+function shiftPlan2(plan, dx, dz) {
+  const move = (p) => {
+    if (!p) return;
+    p[0] = Math.round((p[0] + dx) * 1e3) / 1e3;
+    p[1] = Math.round((p[1] + dz) * 1e3) / 1e3;
+  };
+  for (const w of plan.walls || []) {
+    move(w.a);
+    move(w.b);
+  }
+  for (const l of plan.labels || []) if (l.at) move(l.at);
+  for (const key of ["furniture", "decks", "steps", "stumps", "fittings", "fixtures", "equipment"]) {
+    for (const item2 of plan[key] || []) {
+      if (Number.isFinite(item2.x)) item2.x += dx;
+      if (Number.isFinite(item2.z)) item2.z += dz;
+    }
+  }
+  for (const c of [...plan.cables || [], ...plan.pipes || []]) {
+    move(c.a);
+    move(c.b);
+  }
+}
+function spinPlan(plan, turns) {
+  const n = (turns % 4 + 4) % 4;
+  if (!n) return;
+  const spin2 = (x, z) => {
+    let px2 = x;
+    let pz2 = z;
+    for (let i = 0; i < n; i++) {
+      const nx = pz2;
+      const nz = -px2;
+      px2 = nx;
+      pz2 = nz;
+    }
+    return [Math.round(px2 * 1e3) / 1e3, Math.round(pz2 * 1e3) / 1e3];
+  };
+  for (const w of plan.walls || []) {
+    w.a = spin2(w.a[0], w.a[1]);
+    w.b = spin2(w.b[0], w.b[1]);
+  }
+  for (const l of plan.labels || []) if (l.at) l.at = spin2(l.at[0], l.at[1]);
+  for (const item2 of [...plan.furniture || [], ...plan.steps || [], ...plan.stumps || [], ...plan.fittings || [], ...plan.fixtures || []]) {
+    const p = spin2(item2.x, item2.z);
+    item2.x = p[0];
+    item2.z = p[1];
+  }
+  for (const d of plan.decks || []) {
+    const corners = [spin2(d.x, d.z), spin2(d.x + d.w, d.z), spin2(d.x + d.w, d.z + d.d), spin2(d.x, d.z + d.d)];
+    d.x = Math.min(...corners.map((p) => p[0]));
+    d.z = Math.min(...corners.map((p) => p[1]));
+    d.w = Math.max(...corners.map((p) => p[0])) - d.x;
+    d.d = Math.max(...corners.map((p) => p[1])) - d.z;
+  }
+}
+function addDeck(plan, fall) {
+  const box = bounds(plan.walls || []);
+  if (!box) return;
+  const deck = { id: uid("deck"), kind: "deck", name: "Outlook deck", x: box.minX, z: box.maxZ, w: box.w, d: 2.4 };
+  if (fall === "south") deck.z = box.minZ - 2.4;
+  if (fall === "east") {
+    deck.x = box.maxX;
+    deck.z = box.minZ;
+    deck.w = 2.4;
+    deck.d = box.h;
+  }
+  if (fall === "west") {
+    deck.x = box.minX - 2.4;
+    deck.z = box.minZ;
+    deck.w = 2.4;
+    deck.d = box.h;
+  }
+  plan.decks = [...plan.decks || [], deck];
+}
+function addGarage(plan, access) {
+  const box = bounds(plan.walls || []);
+  if (!box) return;
+  const pad = { id: uid("deck"), kind: "deck", name: "Carport", x: box.minX, z: box.minZ - 6, w: 6, d: 6 };
+  if (access === "north") pad.z = box.maxZ;
+  if (access === "east") {
+    pad.x = box.maxX;
+    pad.z = box.minZ;
+  }
+  if (access === "west") {
+    pad.x = box.minX - 6;
+    pad.z = box.minZ;
+  }
+  plan.decks = [...plan.decks || [], pad];
+}
+function buildWizardPlan(draft) {
+  const site = questionnaireSite(draft);
+  let plan;
+  if (draft.layout === "template" && TEMPLATE_ORDER.includes(draft.template)) {
+    plan = applyWizard({
+      template: draft.services ? "services" : draft.template,
+      grade: site.grade,
+      fall: site.fall,
+      clearance: site.clearance,
+      foundation: site.foundation,
+      site
+    });
+  } else if (draft.stories >= 2) {
+    plan = applyWizard({
+      template: "castello",
+      grade: site.grade,
+      fall: site.fall,
+      clearance: site.clearance,
+      foundation: site.foundation,
+      site
+    });
+  } else {
+    const spec = {
+      bedrooms: Number(draft.bedrooms) || 0,
+      bathrooms: Number(draft.bathrooms) || 1,
+      targetArea: Number(draft.targetArea) || 85,
+      openKitchen: draft.openKitchen !== false
+    };
+    const generated = generateFromSpec(spec);
+    plan = {
+      walls: generated.walls,
+      openings: generated.openings,
+      labels: generated.labels,
+      decks: [],
+      title: spec.bedrooms <= 0 ? "Studio" : spec.bedrooms === 2 ? "Two-bed" : spec.bedrooms >= 3 ? "Family" : "Home"
+    };
+    applySiteToPlan(plan, siteFromWizard({ ...site, site, grade: site.grade, fall: site.fall, clearance: site.clearance, foundation: site.foundation }));
+  }
+  if (draft.deck && !(plan.decks || []).length) addDeck(plan, site.fall);
+  if (draft.garage) addGarage(plan, site.access);
+  spinPlan(plan, draft.turns || 0);
+  if (draft.nudgeX || draft.nudgeZ) shiftPlan2(plan, Number(draft.nudgeX) || 0, Number(draft.nudgeZ) || 0);
+  plan.site = site;
+  plan.stumps = stampStumpHeights(plan.stumps || [], site, plan);
   return plan;
+}
+function withPreservedSite(plan, site) {
+  if (!site) return plan;
+  return { ...plan, site: cloneSite(site) };
+}
+
+// js/terrain-import.js
+init_terrain();
+var TERRAIN_IMPORT_ACCEPT = ".glb,.obj,.ply,.stl,.las,.png,.jpg,.jpeg,model/gltf-binary,model/obj,image/png,image/jpeg";
+var UNSUPPORTED_TERRAIN_MESSAGE = "This file cannot be read offline. Export an uncompressed .glb or .obj from Scaniverse or Blender. Draco, meshopt, .blend, .fbx, .usdz, and .spz are not supported.";
+var RELIEF_WARN_M = 16;
+var POINT_PERCENTILE = 0.1;
+var REJECT_EXT = /* @__PURE__ */ new Set(["blend", "fbx", "usdz", "spz", "laz", "usd", "usda", "usdc"]);
+function roundMm13(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function asBytes(input) {
+  if (!input) return new Uint8Array();
+  if (input instanceof Uint8Array) return input;
+  if (input instanceof ArrayBuffer) return new Uint8Array(input);
+  if (ArrayBuffer.isView(input)) return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+  return new Uint8Array();
+}
+function extOf(name) {
+  const match = String(name || "").toLowerCase().match(/\.([a-z0-9]+)$/);
+  return match ? match[1] : "";
+}
+function textOf(bytes) {
+  return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+}
+function startsWith(bytes, ascii2) {
+  if (bytes.length < ascii2.length) return false;
+  for (let i = 0; i < ascii2.length; i++) if (bytes[i] !== ascii2.charCodeAt(i)) return false;
+  return true;
+}
+function rejectTerrainFile(name, bytes) {
+  const ext = extOf(name);
+  if (REJECT_EXT.has(ext)) return UNSUPPORTED_TERRAIN_MESSAGE;
+  const data = asBytes(bytes);
+  if (startsWith(data, "BLENDER") || startsWith(data, "Kaydara FBX")) return UNSUPPORTED_TERRAIN_MESSAGE;
+  return null;
+}
+function scaleFactor(opts) {
+  const custom = Number(opts?.customScale);
+  if (opts?.scale === "custom" && Number.isFinite(custom) && custom > 0) return custom;
+  if (opts?.scale === "cm") return 0.01;
+  if (opts?.scale === "ft") return 0.3048;
+  if (Number.isFinite(custom) && custom > 0 && opts?.scale !== "m") return custom;
+  return 1;
+}
+function toPlanPoint(x, y, z, upAxis, scale) {
+  const s = scale;
+  if (upAxis === "z") return [x * s, z * s, -y * s];
+  return [x * s, y * s, z * s];
+}
+function transformCloud(points, opts) {
+  const up = opts?.upAxis === "z" ? "z" : "y";
+  const scale = scaleFactor(opts);
+  return points.map((p) => toPlanPoint(p[0], p[1], p[2], up, scale));
+}
+function transformMesh(mesh, opts) {
+  return {
+    positions: transformCloud(mesh.positions, opts),
+    indices: mesh.indices
+  };
+}
+function boundsOf(points) {
+  let minX = Infinity;
+  let minY = Infinity;
+  let minZ = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  let maxZ = -Infinity;
+  for (const p of points) {
+    if (p[0] < minX) minX = p[0];
+    if (p[1] < minY) minY = p[1];
+    if (p[2] < minZ) minZ = p[2];
+    if (p[0] > maxX) maxX = p[0];
+    if (p[1] > maxY) maxY = p[1];
+    if (p[2] > maxZ) maxZ = p[2];
+  }
+  if (!Number.isFinite(minX)) return { minX: 0, minY: 0, minZ: 0, maxX: 1, maxY: 0, maxZ: 1 };
+  return { minX, minY, minZ, maxX, maxY, maxZ };
+}
+function chooseGrid(box, opts) {
+  let minX = box.minX;
+  let maxX = box.maxX;
+  let minZ = box.minZ;
+  let maxZ = box.maxZ;
+  const crop = opts?.crop === "crop";
+  if (crop) {
+    const cx = (minX + maxX) / 2;
+    const cz = (minZ + maxZ) / 2;
+    const half = Math.min(20, Math.max(4, Math.max(maxX - minX, maxZ - minZ) / 4));
+    minX = cx - half;
+    maxX = cx + half;
+    minZ = cz - half;
+    maxZ = cz + half;
+  }
+  const pad = crop ? 0.5 : 1;
+  minX -= pad;
+  maxX += pad;
+  minZ -= pad;
+  maxZ += pad;
+  let spanX = Math.max(4, maxX - minX);
+  let spanZ = Math.max(4, maxZ - minZ);
+  let cell = Number(opts?.cell);
+  if (!Number.isFinite(cell) || cell <= 0) cell = TERRAIN_CELL;
+  cell = Math.min(2, Math.max(0.25, cell));
+  while ((spanX / cell > TERRAIN_MAX_CELLS || spanZ / cell > TERRAIN_MAX_CELLS) && cell < 2) {
+    cell = Math.min(2, roundMm13(cell * 2));
+  }
+  if (spanX / cell > TERRAIN_MAX_CELLS) {
+    const extra = spanX - TERRAIN_MAX_CELLS * cell;
+    minX += extra / 2;
+    spanX = TERRAIN_MAX_CELLS * cell;
+  }
+  if (spanZ / cell > TERRAIN_MAX_CELLS) {
+    const extra = spanZ - TERRAIN_MAX_CELLS * cell;
+    minZ += extra / 2;
+    spanZ = TERRAIN_MAX_CELLS * cell;
+  }
+  const cols = Math.max(1, Math.min(TERRAIN_MAX_CELLS, Math.round(spanX / cell)));
+  const rows = Math.max(1, Math.min(TERRAIN_MAX_CELLS, Math.round(spanZ / cell)));
+  return { x: roundMm13(minX), z: roundMm13(minZ), cell: roundMm13(cell), cols, rows };
+}
+function percentile(values, p) {
+  if (!values.length) return null;
+  const sorted = values.slice().sort((a, b) => a - b);
+  const i = Math.max(0, Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * p)));
+  return sorted[i];
+}
+function baryY(px2, pz2, a, b, c) {
+  const v0x = c[0] - a[0];
+  const v0z = c[2] - a[2];
+  const v1x = b[0] - a[0];
+  const v1z = b[2] - a[2];
+  const v2x = px2 - a[0];
+  const v2z = pz2 - a[2];
+  const dot00 = v0x * v0x + v0z * v0z;
+  const dot01 = v0x * v1x + v0z * v1z;
+  const dot02 = v0x * v2x + v0z * v2z;
+  const dot11 = v1x * v1x + v1z * v1z;
+  const dot12 = v1x * v2x + v1z * v2z;
+  const den = dot00 * dot11 - dot01 * dot01;
+  if (Math.abs(den) < 1e-12) return null;
+  const u = (dot11 * dot02 - dot01 * dot12) / den;
+  const v = (dot00 * dot12 - dot01 * dot02) / den;
+  if (u < -1e-5 || v < -1e-5 || u + v > 1 + 1e-5) return null;
+  return a[1] + v * (b[1] - a[1]) + u * (c[1] - a[1]);
+}
+function rasterizeMesh(mesh, grid) {
+  const { positions, indices } = mesh;
+  const tris = [];
+  const pushTri = (ia, ib, ic) => {
+    const a = positions[ia];
+    const b = positions[ib];
+    const c = positions[ic];
+    if (!a || !b || !c) return;
+    tris.push({
+      a,
+      b,
+      c,
+      minX: Math.min(a[0], b[0], c[0]),
+      maxX: Math.max(a[0], b[0], c[0]),
+      minZ: Math.min(a[2], b[2], c[2]),
+      maxZ: Math.max(a[2], b[2], c[2])
+    });
+  };
+  if (indices?.length) {
+    for (let i = 0; i + 2 < indices.length; i += 3) pushTri(indices[i], indices[i + 1], indices[i + 2]);
+  } else {
+    for (let i = 0; i + 2 < positions.length; i += 3) pushTri(i, i + 1, i + 2);
+  }
+  return makeTerrain(grid, (x, z) => {
+    let best = null;
+    for (const t of tris) {
+      if (x < t.minX - 1e-6 || x > t.maxX + 1e-6 || z < t.minZ - 1e-6 || z > t.maxZ + 1e-6) continue;
+      const y = baryY(x, z, t.a, t.b, t.c);
+      if (y == null) continue;
+      if (best == null || y > best) best = y;
+    }
+    return best == null ? 0 : best;
+  });
+}
+function rasterizePoints(points, grid) {
+  const bins = Array.from({ length: (grid.cols + 1) * (grid.rows + 1) }, () => []);
+  for (const p of points) {
+    const i = Math.round((p[0] - grid.x) / grid.cell);
+    const j = Math.round((p[2] - grid.z) / grid.cell);
+    if (i < 0 || j < 0 || i > grid.cols || j > grid.rows) continue;
+    bins[j * (grid.cols + 1) + i].push(p[1]);
+  }
+  const filled = bins.map((list) => percentile(list, POINT_PERCENTILE));
+  for (let pass = 0; pass < 4; pass++) {
+    for (let j = 0; j <= grid.rows; j++) {
+      for (let i = 0; i <= grid.cols; i++) {
+        const index = j * (grid.cols + 1) + i;
+        if (filled[index] != null) continue;
+        let sum = 0;
+        let n = 0;
+        for (const [di, dj] of [
+          [-1, 0],
+          [1, 0],
+          [0, -1],
+          [0, 1]
+        ]) {
+          const ii = i + di;
+          const jj = j + dj;
+          if (ii < 0 || jj < 0 || ii > grid.cols || jj > grid.rows) continue;
+          const h = filled[jj * (grid.cols + 1) + ii];
+          if (h == null) continue;
+          sum += h;
+          n += 1;
+        }
+        if (n) filled[index] = sum / n;
+      }
+    }
+  }
+  return makeTerrain(grid, (x, z) => {
+    const i = Math.max(0, Math.min(grid.cols, Math.round((x - grid.x) / grid.cell)));
+    const j = Math.max(0, Math.min(grid.rows, Math.round((z - grid.z) / grid.cell)));
+    const h = filled[j * (grid.cols + 1) + i];
+    return h == null ? 0 : h;
+  });
+}
+function rasterizeHeightmap(image, opts) {
+  const width = image.width;
+  const height = image.height;
+  const gray = image.gray;
+  const points = [];
+  const span = Math.max(width, height, 1);
+  const metres2 = Math.min(80, Math.max(8, span * 0.25));
+  const sx = metres2 / Math.max(1, width - 1);
+  const sz = metres2 / Math.max(1, height - 1);
+  let lo = 255;
+  let hi = 0;
+  for (const g of gray) {
+    if (g < lo) lo = g;
+    if (g > hi) hi = g;
+  }
+  const relief = Math.max(1, hi - lo);
+  const elevScale = Number(opts?.heightScale) > 0 ? Number(opts.heightScale) : 4 / relief;
+  for (let j = 0; j < height; j++) {
+    for (let i = 0; i < width; i++) {
+      const g = gray[j * width + i];
+      points.push([i * sx, (g - lo) * elevScale, (height - 1 - j) * sz]);
+    }
+  }
+  return { kind: "points", points };
+}
+function heightRelief(values) {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const h of values) {
+    if (!Number.isFinite(h)) continue;
+    if (h < min) min = h;
+    if (h > max) max = h;
+  }
+  if (!Number.isFinite(min)) return 0;
+  return max - min;
+}
+function centreTerrain(terrain, centre, rawRelief) {
+  const { min, max } = terrainRange(terrain);
+  const relief = Number.isFinite(rawRelief) ? rawRelief : max - min;
+  if (!centre) {
+    const warning2 = relief > RELIEF_WARN_M ? `This terrain has ${relief.toFixed(1)} m of relief. Heights were clamped to ±8 m.` : null;
+    return { terrain, warning: warning2, relief };
+  }
+  const mid = (min + max) / 2;
+  const heights = terrain.heights.map((h) => {
+    const next = h - mid;
+    return roundMm13(Math.min(TERRAIN_H_MAX, Math.max(TERRAIN_H_MIN, next)));
+  });
+  const warning = relief > RELIEF_WARN_M ? `This terrain has ${relief.toFixed(1)} m of relief. Heights were centred on 0 m and clamped to ±8 m.` : null;
+  return { terrain: { ...terrain, heights }, warning, relief };
+}
+function rasterizeImport(parsed, opts = {}) {
+  const centre = opts.center !== false;
+  let terrain;
+  let rawRelief = 0;
+  if (parsed.kind === "mesh") {
+    const mesh = transformMesh(parsed, opts);
+    rawRelief = heightRelief(mesh.positions.map((p) => p[1]));
+    const grid = chooseGrid(boundsOf(mesh.positions), opts);
+    terrain = rasterizeMesh(mesh, grid);
+  } else if (parsed.kind === "heightmap") {
+    const cloud = rasterizeHeightmap(parsed, opts);
+    const points = transformCloud(cloud.points, { upAxis: "y", scale: "m" });
+    rawRelief = heightRelief(points.map((p) => p[1]));
+    const grid = chooseGrid(boundsOf(points), opts);
+    terrain = rasterizePoints(points, grid);
+  } else {
+    const points = transformCloud(parsed.points || [], opts);
+    rawRelief = heightRelief(points.map((p) => p[1]));
+    const grid = chooseGrid(boundsOf(points), opts);
+    terrain = rasterizePoints(points, grid);
+  }
+  const centred = centreTerrain(terrain, centre, rawRelief);
+  return {
+    terrain: centred.terrain,
+    warning: centred.warning,
+    relief: centred.relief
+  };
+}
+function parseObj(text) {
+  const positions = [];
+  const indices = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const parts = line.split(/\s+/);
+    if (parts[0] === "v" && parts.length >= 4) {
+      positions.push([Number(parts[1]), Number(parts[2]), Number(parts[3])]);
+    } else if (parts[0] === "f" && parts.length >= 4) {
+      const ids = parts.slice(1).map((tok) => {
+        const n = Number(String(tok).split("/")[0]);
+        return n < 0 ? positions.length + n : n - 1;
+      });
+      for (let i = 1; i + 1 < ids.length; i++) indices.push(ids[0], ids[i], ids[i + 1]);
+    }
+  }
+  if (!positions.length) throw new Error("The OBJ file has no vertices.");
+  if (indices.length) return { kind: "mesh", positions, indices };
+  return { kind: "points", points: positions };
+}
+function parseStl(bytes) {
+  const data = asBytes(bytes);
+  const ascii2 = data.length >= 5 && startsWith(data, "solid") && textOf(data.slice(0, 80)).includes("facet");
+  if (ascii2 || data.length < 84 && startsWith(data, "solid")) {
+    const positions2 = [];
+    const text = textOf(data);
+    const re = /vertex\s+([^\s]+)\s+([^\s]+)\s+([^\s]+)/gi;
+    let match;
+    while (match = re.exec(text)) positions2.push([Number(match[1]), Number(match[2]), Number(match[3])]);
+    if (positions2.length < 3) throw new Error("The STL file has no triangles.");
+    return { kind: "mesh", positions: positions2, indices: null };
+  }
+  if (data.length < 84) throw new Error("The STL file is too short.");
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const count = view.getUint32(80, true);
+  const need = 84 + count * 50;
+  if (data.length < need) throw new Error("The STL file is truncated.");
+  const positions = [];
+  for (let i = 0; i < count; i++) {
+    const o = 84 + i * 50 + 12;
+    for (let v = 0; v < 3; v++) {
+      positions.push([view.getFloat32(o + v * 12, true), view.getFloat32(o + v * 12 + 4, true), view.getFloat32(o + v * 12 + 8, true)]);
+    }
+  }
+  return { kind: "mesh", positions, indices: null };
+}
+function plyTypeSize(type) {
+  if (type === "char" || type === "uchar" || type === "int8" || type === "uint8") return 1;
+  if (type === "short" || type === "ushort" || type === "int16" || type === "uint16") return 2;
+  if (type === "int" || type === "uint" || type === "float" || type === "int32" || type === "uint32" || type === "float32") return 4;
+  if (type === "double" || type === "float64") return 8;
+  return 0;
+}
+function readPlyNumber(view, offset, type, le) {
+  if (type === "char" || type === "int8") return view.getInt8(offset);
+  if (type === "uchar" || type === "uint8") return view.getUint8(offset);
+  if (type === "short" || type === "int16") return view.getInt16(offset, le);
+  if (type === "ushort" || type === "uint16") return view.getUint16(offset, le);
+  if (type === "int" || type === "int32") return view.getInt32(offset, le);
+  if (type === "uint" || type === "uint32") return view.getUint32(offset, le);
+  if (type === "double" || type === "float64") return view.getFloat64(offset, le);
+  return view.getFloat32(offset, le);
+}
+function parsePly(bytes) {
+  const data = asBytes(bytes);
+  const text = textOf(data);
+  const headerEnd = text.indexOf("end_header");
+  if (!text.startsWith("ply") || headerEnd < 0) throw new Error("The PLY header is missing.");
+  const header = text.slice(0, headerEnd).split(/\r?\n/);
+  let format = "ascii";
+  const elements = [];
+  let current = null;
+  for (const line of header) {
+    const parts = line.trim().split(/\s+/);
+    if (parts[0] === "format") format = parts[1];
+    else if (parts[0] === "element") {
+      current = { name: parts[1], count: Number(parts[2]) || 0, props: [] };
+      elements.push(current);
+    } else if (parts[0] === "property" && current) {
+      if (parts[1] === "list") current.props.push({ list: true, countType: parts[2], itemType: parts[3], name: parts[4] });
+      else current.props.push({ list: false, type: parts[1], name: parts[2] });
+    }
+  }
+  const vertexEl = elements.find((el) => el.name === "vertex");
+  const faceEl = elements.find((el) => el.name === "face");
+  if (!vertexEl) throw new Error("The PLY file has no vertices.");
+  const xi = vertexEl.props.findIndex((p) => p.name === "x");
+  const yi = vertexEl.props.findIndex((p) => p.name === "y");
+  const zi = vertexEl.props.findIndex((p) => p.name === "z");
+  if (xi < 0 || yi < 0 || zi < 0) throw new Error("The PLY vertices need x, y, and z.");
+  const positions = [];
+  const indices = [];
+  if (format === "ascii") {
+    const body = text.slice(headerEnd).split(/\r?\n/).slice(1).filter((line) => line.trim());
+    let cursor = 0;
+    for (let i = 0; i < vertexEl.count; i++) {
+      const parts = body[cursor++].trim().split(/\s+/);
+      positions.push([Number(parts[xi]), Number(parts[yi]), Number(parts[zi])]);
+    }
+    if (faceEl) {
+      for (let i = 0; i < faceEl.count; i++) {
+        const parts = body[cursor++].trim().split(/\s+/).map(Number);
+        const n = parts[0];
+        for (let k = 1; k + 1 < n; k++) indices.push(parts[1], parts[k + 1], parts[k + 2]);
+      }
+    }
+  } else {
+    const le = format !== "binary_big_endian";
+    let offset = new TextEncoder().encode(text.slice(0, headerEnd) + "end_header").length;
+    while (offset < data.length && (data[offset] === 10 || data[offset] === 13)) offset += 1;
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    for (const el of elements) {
+      for (let i = 0; i < el.count; i++) {
+        const values = [];
+        const lists = [];
+        for (const prop of el.props) {
+          if (prop.list) {
+            const n = readPlyNumber(view, offset, prop.countType, le);
+            offset += plyTypeSize(prop.countType);
+            const items = [];
+            for (let k = 0; k < n; k++) {
+              items.push(readPlyNumber(view, offset, prop.itemType, le));
+              offset += plyTypeSize(prop.itemType);
+            }
+            lists.push(items);
+            values.push(null);
+          } else {
+            values.push(readPlyNumber(view, offset, prop.type, le));
+            offset += plyTypeSize(prop.type);
+          }
+        }
+        if (el === vertexEl) positions.push([values[xi], values[yi], values[zi]]);
+        if (el === faceEl && lists[0]?.length >= 3) {
+          const ids = lists[0];
+          for (let k = 1; k + 1 < ids.length; k++) indices.push(ids[0], ids[k], ids[k + 1]);
+        }
+      }
+    }
+  }
+  if (indices.length) return { kind: "mesh", positions, indices };
+  return { kind: "points", points: positions };
+}
+var LAS_RECORD = { 0: 20, 1: 28, 2: 26, 3: 34, 4: 57, 5: 63, 6: 30, 7: 36, 8: 38, 9: 59, 10: 67 };
+function parseLas(bytes) {
+  const data = asBytes(bytes);
+  if (!startsWith(data, "LASF") || data.length < 227) throw new Error("The LAS header is missing.");
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const offset = view.getUint32(96, true);
+  const format = view.getUint8(104) & 63;
+  const record = view.getUint16(105, true) || LAS_RECORD[format] || 20;
+  let count = view.getUint32(107, true);
+  if (!count && data.length >= 255) count = Number(view.getBigUint64(247, true));
+  const sx = view.getFloat64(131, true);
+  const sy = view.getFloat64(139, true);
+  const sz = view.getFloat64(147, true);
+  const ox = view.getFloat64(155, true);
+  const oy = view.getFloat64(163, true);
+  const oz = view.getFloat64(171, true);
+  const points = [];
+  for (let i = 0; i < count; i++) {
+    const o = offset + i * record;
+    if (o + 12 > data.length) break;
+    points.push([view.getInt32(o, true) * sx + ox, view.getInt32(o + 4, true) * sy + oy, view.getInt32(o + 8, true) * sz + oz]);
+  }
+  if (!points.length) throw new Error("The LAS file has no points.");
+  return { kind: "points", points };
+}
+function mat4Identity() {
+  return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+}
+function mat4Mul(a, b) {
+  const o = new Array(16);
+  for (let c = 0; c < 4; c++) {
+    for (let r = 0; r < 4; r++) {
+      o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+    }
+  }
+  return o;
+}
+function mat4FromTrs(node) {
+  if (Array.isArray(node.matrix) && node.matrix.length === 16) return node.matrix.map(Number);
+  const t = node.translation || [0, 0, 0];
+  const q = node.rotation || [0, 0, 0, 1];
+  const s = node.scale || [1, 1, 1];
+  const [x, y, z, w] = q;
+  const xx = x * x;
+  const yy = y * y;
+  const zz = z * z;
+  const xy = x * y;
+  const xz = x * z;
+  const yz = y * z;
+  const wx = w * x;
+  const wy = w * y;
+  const wz = w * z;
+  return [
+    (1 - 2 * (yy + zz)) * s[0],
+    2 * (xy + wz) * s[0],
+    2 * (xz - wy) * s[0],
+    0,
+    2 * (xy - wz) * s[1],
+    (1 - 2 * (xx + zz)) * s[1],
+    2 * (yz + wx) * s[1],
+    0,
+    2 * (xz + wy) * s[2],
+    2 * (yz - wx) * s[2],
+    (1 - 2 * (xx + yy)) * s[2],
+    0,
+    t[0],
+    t[1],
+    t[2],
+    1
+  ];
+}
+function applyMat(m, p) {
+  const x = p[0];
+  const y = p[1];
+  const z = p[2];
+  return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]];
+}
+function compressedGltf(json) {
+  const names = [...json.extensionsUsed || [], ...json.extensionsRequired || []];
+  if (names.some((n) => /draco|meshopt/i.test(n))) return true;
+  for (const mesh of json.meshes || []) {
+    for (const prim of mesh.primitives || []) {
+      const ext = prim.extensions || {};
+      if (ext.KHR_draco_mesh_compression || ext.EXT_meshopt_compression) return true;
+    }
+  }
+  for (const view of json.bufferViews || []) {
+    if (view.extensions?.EXT_meshopt_compression) return true;
+  }
+  return false;
+}
+function accessorValues(json, buffers, index) {
+  const acc = json.accessors[index];
+  const view = json.bufferViews[acc.bufferView];
+  const bytes = buffers[view.buffer || 0];
+  const comps = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[acc.type] || 1;
+  const ctype = acc.componentType;
+  const size = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 }[ctype] || 4;
+  const stride = view.byteStride || comps * size;
+  const start = (view.byteOffset || 0) + (acc.byteOffset || 0);
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const out = [];
+  for (let i = 0; i < acc.count; i++) {
+    const o = start + i * stride;
+    const item2 = [];
+    for (let c = 0; c < comps; c++) {
+      const p = o + c * size;
+      if (ctype === 5126) item2.push(dv.getFloat32(p, true));
+      else if (ctype === 5123) item2.push(dv.getUint16(p, true));
+      else if (ctype === 5125) item2.push(dv.getUint32(p, true));
+      else if (ctype === 5121) item2.push(dv.getUint8(p));
+      else if (ctype === 5122) item2.push(dv.getInt16(p, true));
+      else item2.push(dv.getInt8(p));
+    }
+    out.push(comps === 1 ? item2[0] : item2);
+  }
+  return out;
+}
+function parseGltfJson(json, buffers) {
+  if (compressedGltf(json)) throw new Error(UNSUPPORTED_TERRAIN_MESSAGE);
+  const positions = [];
+  const indices = [];
+  const meshes = json.meshes || [];
+  const nodes = json.nodes || [];
+  const visit = (nodeIndex, parent) => {
+    const node = nodes[nodeIndex];
+    if (!node) return;
+    const world = mat4Mul(parent, mat4FromTrs(node));
+    if (node.mesh != null) addMesh(meshes[node.mesh], world);
+    for (const child of node.children || []) visit(child, world);
+  };
+  const addMesh = (mesh, world) => {
+    if (!mesh) return;
+    for (const prim of mesh.primitives || []) {
+      if (prim.mode != null && prim.mode !== 4) continue;
+      const pos = accessorValues(json, buffers, prim.attributes.POSITION);
+      const base = positions.length;
+      for (const p of pos) positions.push(applyMat(world, p));
+      if (prim.indices != null) {
+        const ids = accessorValues(json, buffers, prim.indices);
+        for (let i = 0; i + 2 < ids.length; i += 3) indices.push(base + ids[i], base + ids[i + 1], base + ids[i + 2]);
+      } else {
+        for (let i = 0; i + 2 < pos.length; i += 3) indices.push(base + i, base + i + 1, base + i + 2);
+      }
+    }
+  };
+  if (nodes.length) {
+    const scene = json.scenes?.[json.scene || 0];
+    const roots = scene?.nodes || nodes.map((_, i) => i);
+    for (const root of roots) visit(root, mat4Identity());
+  } else {
+    for (const mesh of meshes) addMesh(mesh, mat4Identity());
+  }
+  if (!positions.length) throw new Error("The glTF file has no mesh positions.");
+  if (indices.length) return { kind: "mesh", positions, indices };
+  return { kind: "points", points: positions };
+}
+function parseGlb(bytes) {
+  const data = asBytes(bytes);
+  if (data.length < 20 || !startsWith(data, "glTF")) throw new Error("The GLB header is missing.");
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  let offset = 12;
+  let json = null;
+  let bin = new Uint8Array();
+  while (offset + 8 <= data.length) {
+    const length = view.getUint32(offset, true);
+    const type = view.getUint32(offset + 4, true);
+    const chunk = data.subarray(offset + 8, offset + 8 + length);
+    if (type === 1313821514) json = JSON.parse(textOf(chunk).replace(/\0+$/, "").trim());
+    if (type === 5130562) bin = chunk;
+    offset += 8 + length;
+  }
+  if (!json) throw new Error("The GLB file has no JSON chunk.");
+  return parseGltfJson(json, [bin]);
+}
+async function inflateZlib(bytes) {
+  if (typeof DecompressionStream === "function") {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  throw new Error("This browser cannot unpack a PNG heightmap.");
+}
+function paeth(a, b, c) {
+  const p = a + b - c;
+  const pa = Math.abs(p - a);
+  const pb = Math.abs(p - b);
+  const pc = Math.abs(p - c);
+  if (pa <= pb && pa <= pc) return a;
+  if (pb <= pc) return b;
+  return c;
+}
+async function parsePng(bytes) {
+  const data = asBytes(bytes);
+  if (data.length < 24 || data[0] !== 137 || data[1] !== 80) throw new Error("The PNG header is missing.");
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  let depth = 8;
+  let color = 0;
+  const idat = [];
+  let palette = null;
+  while (offset + 8 <= data.length) {
+    const length = view.getUint32(offset);
+    const type = String.fromCharCode(data[offset + 4], data[offset + 5], data[offset + 6], data[offset + 7]);
+    const chunk = data.subarray(offset + 8, offset + 8 + length);
+    if (type === "IHDR") {
+      width = view.getUint32(offset + 8);
+      height = view.getUint32(offset + 12);
+      depth = data[offset + 16];
+      color = data[offset + 17];
+    } else if (type === "PLTE") palette = chunk;
+    else if (type === "IDAT") idat.push(chunk);
+    else if (type === "IEND") break;
+    offset += 12 + length;
+  }
+  if (!width || !height) throw new Error("The PNG size is missing.");
+  const packed = new Uint8Array(idat.reduce((n, c) => n + c.length, 0));
+  let cursor = 0;
+  for (const chunk of idat) {
+    packed.set(chunk, cursor);
+    cursor += chunk.length;
+  }
+  const raw = await inflateZlib(packed);
+  const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[color] || 1;
+  const bpp = Math.max(1, Math.ceil(channels * depth / 8));
+  const stride = Math.ceil(width * channels * depth / 8);
+  const gray = new Uint8Array(width * height);
+  let src = 0;
+  let prev = new Uint8Array(stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[src++];
+    const row = raw.subarray(src, src + stride);
+    src += stride;
+    const out = new Uint8Array(stride);
+    for (let i = 0; i < stride; i++) {
+      const left = i >= bpp ? out[i - bpp] : 0;
+      const up = prev[i];
+      const ul = i >= bpp ? prev[i - bpp] : 0;
+      let val = row[i];
+      if (filter === 1) val = val + left & 255;
+      else if (filter === 2) val = val + up & 255;
+      else if (filter === 3) val = val + Math.floor((left + up) / 2) & 255;
+      else if (filter === 4) val = val + paeth(left, up, ul) & 255;
+      out[i] = val;
+    }
+    prev = out;
+    for (let x = 0; x < width; x++) {
+      let g = 0;
+      if (color === 0 || color === 4) g = depth === 16 ? out[x * (color === 4 ? 4 : 2)] : out[x * channels];
+      else if (color === 3 && palette) {
+        const idx = out[x];
+        g = Math.round((palette[idx * 3] + palette[idx * 3 + 1] + palette[idx * 3 + 2]) / 3);
+      } else {
+        const o = x * channels * (depth === 16 ? 2 : 1);
+        const r = out[o];
+        const gg = out[o + (depth === 16 ? 2 : 1)];
+        const b = out[o + (depth === 16 ? 4 : 2)];
+        g = Math.round((r + gg + b) / 3);
+      }
+      gray[y * width + x] = g;
+    }
+  }
+  return { kind: "heightmap", width, height, gray };
+}
+function parseJpeg(bytes) {
+  const data = asBytes(bytes);
+  if (data[0] !== 255 || data[1] !== 216) throw new Error("The JPEG header is missing.");
+  let offset = 2;
+  let width = 0;
+  let height = 0;
+  let comps = 1;
+  const qt = [];
+  const dc = [];
+  const ac = [];
+  let scan = null;
+  const read16 = () => {
+    const n = data[offset] << 8 | data[offset + 1];
+    offset += 2;
+    return n;
+  };
+  while (offset < data.length) {
+    if (data[offset] !== 255) {
+      offset += 1;
+      continue;
+    }
+    while (data[offset] === 255) offset += 1;
+    const marker = data[offset++];
+    if (marker === 217 || marker === 218) {
+      if (marker === 218) {
+        const len2 = read16();
+        scan = { start: offset + len2 - 2, info: data.subarray(offset, offset + len2 - 2) };
+      }
+      break;
+    }
+    if (marker === 216 || marker >= 208 && marker <= 215) continue;
+    const len = read16();
+    const start = offset;
+    if (marker === 192 || marker === 193) {
+      height = data[offset + 1] << 8 | data[offset + 2];
+      width = data[offset + 3] << 8 | data[offset + 4];
+      comps = data[offset + 5];
+    } else if (marker === 219) {
+      let p = offset;
+      while (p < start + len - 2) {
+        const info = data[p++];
+        const table = new Int32Array(64);
+        for (let i = 0; i < 64; i++) table[i] = info >> 4 ? data[p++] << 8 | data[p++] : data[p++];
+        qt[info & 15] = table;
+      }
+    } else if (marker === 196) {
+      let p = offset;
+      while (p < start + len - 2) {
+        const info = data[p++];
+        const counts = data.subarray(p, p + 16);
+        p += 16;
+        const total = counts.reduce((n, v) => n + v, 0);
+        const symbols = data.subarray(p, p + total);
+        p += total;
+        const table = buildHuffman(counts, symbols);
+        if (info >> 4) ac[info & 15] = table;
+        else dc[info & 15] = table;
+      }
+    }
+    offset = start + len - 2;
+  }
+  if (!width || !height || !scan) throw new Error("The JPEG image data is missing.");
+  const bits = jpegBits(data, scan.start);
+  const blocksX = Math.ceil(width / 8);
+  const blocksY = Math.ceil(height / 8);
+  const gray = new Uint8Array(width * height);
+  const pred = [0, 0, 0];
+  const zz = [
+    0,
+    1,
+    8,
+    16,
+    9,
+    2,
+    3,
+    10,
+    17,
+    24,
+    32,
+    25,
+    18,
+    11,
+    4,
+    5,
+    12,
+    19,
+    26,
+    33,
+    40,
+    48,
+    41,
+    34,
+    27,
+    20,
+    13,
+    6,
+    7,
+    14,
+    21,
+    28,
+    35,
+    42,
+    49,
+    56,
+    57,
+    50,
+    43,
+    36,
+    29,
+    22,
+    15,
+    23,
+    30,
+    37,
+    44,
+    51,
+    58,
+    59,
+    52,
+    45,
+    38,
+    31,
+    39,
+    46,
+    53,
+    60,
+    61,
+    54,
+    47,
+    55,
+    62,
+    63
+  ];
+  for (let by = 0; by < blocksY; by++) {
+    for (let bx = 0; bx < blocksX; bx++) {
+      const samples = [];
+      for (let c = 0; c < comps; c++) {
+        const coef = new Int32Array(64);
+        const dcCat = decodeHuff(bits, dc[0] || dc[c] || dc[0]);
+        pred[c] += dcCat ? receive(bits, dcCat) : 0;
+        coef[0] = pred[c];
+        let k = 1;
+        const acTable = ac[c === 0 ? 0 : 1] || ac[0];
+        while (k < 64) {
+          const rs = decodeHuff(bits, acTable);
+          if (rs === 0) break;
+          const r = rs >> 4;
+          const s = rs & 15;
+          k += r;
+          if (s) coef[zz[k]] = receive(bits, s);
+          k += 1;
+        }
+        const table = qt[c === 0 ? 0 : Math.min(1, qt.length - 1)] || qt[0];
+        for (let i = 0; i < 64; i++) coef[i] *= table ? table[i] : 1;
+        samples.push(idct8(coef));
+      }
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) {
+          const px2 = bx * 8 + x;
+          const py2 = by * 8 + y;
+          if (px2 >= width || py2 >= height) continue;
+          const yv = samples[0][y * 8 + x] + 128;
+          gray[py2 * width + px2] = Math.max(0, Math.min(255, Math.round(yv)));
+        }
+      }
+    }
+  }
+  return { kind: "heightmap", width, height, gray };
+}
+function buildHuffman(counts, symbols) {
+  const table = [];
+  let code = 0;
+  let si = 0;
+  for (let len = 1; len <= 16; len++) {
+    for (let i = 0; i < counts[len - 1]; i++) {
+      table.push({ code, len, sym: symbols[si++] });
+    }
+    code = code + counts[len - 1] << 1;
+  }
+  return table;
+}
+function jpegBits(data, start) {
+  return { data, offset: start, bits: 0, n: 0 };
+}
+function readBit(state) {
+  if (state.n === 0) {
+    if (state.offset >= state.data.length) return 0;
+    let b = state.data[state.offset++];
+    if (b === 255) {
+      const next = state.data[state.offset];
+      if (next === 0) state.offset += 1;
+      else b = 0;
+    }
+    state.bits = b;
+    state.n = 8;
+  }
+  state.n -= 1;
+  return state.bits >> state.n & 1;
+}
+function decodeHuff(state, table) {
+  if (!table) return 0;
+  let code = 0;
+  for (let len = 1; len <= 16; len++) {
+    code = code << 1 | readBit(state);
+    const hit = table.find((row) => row.len === len && row.code === code);
+    if (hit) return hit.sym;
+  }
+  return 0;
+}
+function receive(state, n) {
+  let v = 0;
+  for (let i = 0; i < n; i++) v = v << 1 | readBit(state);
+  if (n && v < 1 << n - 1) v -= (1 << n) - 1;
+  return v;
+}
+function idct8(coef) {
+  const out = new Float64Array(64);
+  const tmp2 = new Float64Array(64);
+  const c = (u) => u === 0 ? Math.SQRT1_2 : 1;
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      let sum = 0;
+      for (let u = 0; u < 8; u++) sum += c(u) * coef[y * 8 + u] * Math.cos((2 * x + 1) * u * Math.PI / 16);
+      tmp2[y * 8 + x] = sum / 2;
+    }
+  }
+  for (let x = 0; x < 8; x++) {
+    for (let y = 0; y < 8; y++) {
+      let sum = 0;
+      for (let v = 0; v < 8; v++) sum += c(v) * tmp2[v * 8 + x] * Math.cos((2 * y + 1) * v * Math.PI / 16);
+      out[y * 8 + x] = sum / 2;
+    }
+  }
+  return out;
+}
+async function parseTerrainFile(name, input) {
+  const bytes = asBytes(input);
+  const rejected = rejectTerrainFile(name, bytes);
+  if (rejected) throw new Error(rejected);
+  const ext = extOf(name);
+  if (ext === "obj" || !ext && /(?:^|\n)v\s+-?\d/.test(textOf(bytes.slice(0, 200)))) return parseObj(textOf(bytes));
+  if (ext === "stl" || startsWith(bytes, "solid")) return parseStl(bytes);
+  if (ext === "ply" || startsWith(bytes, "ply")) return parsePly(bytes);
+  if (ext === "las" || startsWith(bytes, "LASF")) return parseLas(bytes);
+  if (ext === "glb" || startsWith(bytes, "glTF")) return parseGlb(bytes);
+  if (ext === "png" || bytes[0] === 137 && bytes[1] === 80) return parsePng(bytes);
+  if (ext === "jpg" || ext === "jpeg" || bytes[0] === 255 && bytes[1] === 216) return parseJpeg(bytes);
+  throw new Error(UNSUPPORTED_TERRAIN_MESSAGE);
+}
+async function importTerrainFile(name, input, opts = {}) {
+  const parsed = await parseTerrainFile(name, input);
+  return { parsed, ...rasterizeImport(parsed, opts) };
 }
 
 // js/panels.js
@@ -51630,6 +52962,7 @@ function shellHtml() {
     <div id="file-menu" class="app-menu file-menu" role="menu" aria-labelledby="file-btn" hidden>
       <button type="button" role="menuitem" data-f="new">New</button>
       <button type="button" role="menuitem" data-f="open">Load</button>
+      <button type="button" role="menuitem" data-f="import-plans">Import Plans</button>
       <button type="button" role="menuitem" data-f="save">Save</button>
       <div class="file-sep" role="separator"></div>
       <button type="button" role="menuitem" data-f="wizard">Setup wizard</button>
@@ -51679,6 +53012,7 @@ function shellHtml() {
     <div id="popover" class="popover" hidden></div>
     <div id="setup-wizard" class="setup-wizard" role="dialog" aria-modal="true" aria-labelledby="setup-title" hidden></div>
     <input id="file-in" type="file" accept="application/json,.json" hidden />
+    <input id="terrain-in" type="file" accept=".glb,.obj,.ply,.stl,.las,.png,.jpg,.jpeg" hidden />
   </div>`;
 }
 function escapeHtml(s) {
@@ -52168,45 +53502,153 @@ function sunFormHtml(sun, resultHtml) {
 function wizardChip(group, id, label, on) {
   return `<button type="button" class="chip${on ? " active" : ""}" data-${group}="${id}">${label}</button>`;
 }
-function wizardHtml(site) {
-  const s = normalizeSite(site);
-  const entry = uphillSide(s.fall);
-  const grade = Math.round(s.grade);
-  const side = (group, value) => ["north", "south", "east", "west"].map((id) => wizardChip(group, id, id[0].toUpperCase() + id.slice(1), value === id)).join("");
+function wizardSide(group, value) {
+  return ["north", "south", "east", "west"].map((id) => wizardChip(group, id, id[0].toUpperCase() + id.slice(1), value === id)).join("");
+}
+function wizardSteps(step) {
+  return `<ol class="wizard-steps" aria-label="Setup steps">
+    <li class="${step === 1 ? "active" : ""}">1 Terrain</li>
+    <li class="${step === 2 ? "active" : ""}">2 Design</li>
+    <li class="${step === 3 ? "active" : ""}">3 Preview</li>
+  </ol>`;
+}
+function wizardTerrainStep(draft) {
+  const presets = [
+    ["flat", "Flat lot", "Level ground"],
+    ["slope", "Slope", "Grade and fall"],
+    ["hills", "Rolling hills", "Gentle rises"],
+    ["ridge", "Ridge", "High spine"],
+    ["valley", "Valley", "Low centre"],
+    ["coastal", "Coastal slope", "Fall to water"]
+  ];
+  if (draft.hadTerrain) {
+    presets.unshift(["keep", "Keep current", "Use the terrain already on this plan"]);
+  }
+  const cards = presets.map(
+    ([id, name, detail]) => `<button type="button" class="wizard-card${draft.preset === id ? " active" : ""}" data-terrain-preset="${id}"><strong>${name}</strong><span>${detail}</span></button>`
+  ).join("");
+  const grade = Math.round(Number(draft.grade) || 0);
+  const importOn = draft.source === "import";
+  return `
+    <p class="wizard-lede">Choose or import the ground first. The plan is not replaced until you commit.</p>
+    <div class="chips">
+      ${wizardChip("source", "generate", "Generate", !importOn)}
+      ${wizardChip("source", "import", "Import", importOn)}
+    </div>
+    ${importOn ? `<p class="wizard-label">Scan or heightmap</p>
+    <p class="wizard-note">Accepts .glb, .obj, .ply, .stl, .las, and PNG or JPG heightmaps. Export uncompressed .glb or .obj from Scaniverse or Blender.</p>
+    <div class="wizard-import-row">
+      <button type="button" data-setup="pick-terrain">Choose terrain file</button>
+      <span id="wizard-import-name">${escapeHtml(draft.importName || "No file chosen")}</span>
+    </div>
+    <p class="wizard-label">Up axis</p>
+    <div class="chips">${wizardChip("up-axis", "y", "Y-up", draft.upAxis !== "z")}${wizardChip("up-axis", "z", "Z-up", draft.upAxis === "z")}</div>
+    <p class="wizard-label">Scale</p>
+    <div class="chips">${wizardChip("scale", "m", "Metres", draft.scale === "m")}${wizardChip("scale", "cm", "Centimetres", draft.scale === "cm")}${wizardChip("scale", "ft", "Feet", draft.scale === "ft")}${wizardChip("scale", "custom", "Custom", draft.scale === "custom")}</div>
+    <label class="wizard-clear">Custom scale
+      <input name="customScale" inputmode="decimal" autocomplete="off" value="${escapeHtml(formatNum(draft.customScale || 1))}" />
+      <span>× m</span>
+    </label>
+    <p class="wizard-label">Fit</p>
+    <div class="chips">${wizardChip("crop", "fit", "Fit to data", draft.crop !== "crop")}${wizardChip("crop", "crop", "Crop centre", draft.crop === "crop")}</div>
+    <label class="wizard-check"><input type="checkbox" name="center" ${draft.center !== false ? "checked" : ""} /> Centre elevation around 0 m</label>` : `<p class="wizard-label">Terrain preset</p>
+    <div class="wizard-cards">${cards}</div>
+    ${draft.preset === "slope" || draft.preset === "coastal" ? `<label class="wizard-grade">Slope grade
+      <input name="grade" type="range" min="0" max="25" step="1" value="${grade}" />
+      <output id="setup-grade">${grade}°</output>
+    </label>
+    <p class="wizard-label">Fall direction</p>
+    <div class="chips">${wizardSide("fall", draft.fall)}</div>` : ""}
+    <p class="wizard-note"><button type="button" class="wizard-link" data-setup="sculpt">Sculpt in Design → Terrain</button> keeps this plan and opens the terrain tools.</p>`}
+    <canvas id="wizard-terrain-preview" class="wizard-preview" width="480" height="220" aria-label="Terrain preview"></canvas>
+    <p class="wizard-warn" id="wizard-import-warn" ${draft.importWarning || draft.importError ? "" : "hidden"}>${escapeHtml(draft.importError || draft.importWarning || "")}</p>
+    <input id="wizard-terrain-in" type="file" accept="${TERRAIN_IMPORT_ACCEPT}" hidden />`;
+}
+function wizardDesignStep(draft) {
+  const sizeCards = Object.values(WIZARD_PRESETS).map(
+    (preset) => `<button type="button" class="wizard-card${draft.sizePreset === preset.id ? " active" : ""}" data-size-preset="${preset.id}"><strong>${escapeHtml(preset.label)}</strong><span>${preset.bedrooms || "Studio"} · ${preset.targetArea} m²</span></button>`
+  ).join("");
   const foundations = [
     ["stumps", "Stumps"],
     ["piers", "Piers"],
     ["slab", "Slab"],
     ["skids", "Skids"]
-  ].map(([id, label]) => wizardChip("foundation", id, label, s.foundation === id)).join("");
-  const cards = TEMPLATE_ORDER.map((id) => {
+  ].map(([id, label]) => wizardChip("foundation", id, label, draft.foundation === id)).join("");
+  const templates = TEMPLATE_ORDER.map((id) => {
     const template = TEMPLATES[id];
-    const on = id === "baseline";
+    const on = draft.layout === "template" && draft.template === id;
     return `<button type="button" class="wizard-card${on ? " active" : ""}" data-template="${template.id}"><strong>${escapeHtml(template.name)}</strong><span>${escapeHtml(template.detail)}</span></button>`;
   }).join("");
-  return `<form class="setup-card" id="setup-form" autocomplete="off">
-    <h2 id="setup-title">Setup Wizard</h2>
-    <p class="wizard-lede">Describe the site and pick a starting design. Start replaces the plan on screen. Skip leaves it.</p>
-    <label class="wizard-grade">Slope grade
-      <input name="grade" type="range" min="0" max="25" step="1" value="${grade}" />
-      <output id="setup-grade">${grade}°</output>
-    </label>
-    <p class="wizard-label">Fall direction</p>
-    <div class="chips">${side("fall", s.fall)}</div>
+  return `
+    <p class="wizard-lede">Pick a size, then adjust the rooms. Preset chips only fill the choices. Nothing is generated until Preview.</p>
+    <p class="wizard-label">Size and rooms</p>
+    <div class="wizard-cards">${sizeCards}</div>
+    <p class="wizard-label">Bedrooms</p>
+    <div class="chips">${[0, 1, 2, 3, 4].map((n) => wizardChip("beds", String(n), n === 0 ? "Studio" : String(n), Number(draft.bedrooms) === n)).join("")}</div>
+    <p class="wizard-label">Bathrooms</p>
+    <div class="chips">${[1, 2, 3].map((n) => wizardChip("baths", String(n), String(n), Number(draft.bathrooms) === n)).join("")}</div>
+    <p class="wizard-label">Floor area</p>
+    <div class="chips">${[45, 85, 120, 160].map((n) => wizardChip("area", String(n), `${n} m²`, Number(draft.targetArea) === n)).join("")}</div>
+    <p class="wizard-label">Kitchen</p>
+    <div class="chips">${wizardChip("kit", "open", "Open", draft.openKitchen !== false)}${wizardChip("kit", "separate", "Separate", draft.openKitchen === false)}</div>
+    <p class="wizard-label">Stories</p>
+    <div class="chips">${wizardChip("stories", "1", "1 storey", Number(draft.stories) !== 2)}${wizardChip("stories", "2", "2 storeys", Number(draft.stories) === 2)}</div>
+    <p class="wizard-note">Generated homes are single storey. Two storeys starts from the Castello split-level.</p>
     <label class="wizard-clear">Minimum clearance under the floor
-      <input name="clearance" inputmode="decimal" autocomplete="off" value="${escapeHtml(formatNum(s.clearance))}" />
+      <input name="clearance" inputmode="decimal" autocomplete="off" value="${escapeHtml(formatNum(draft.clearance))}" />
       <span>m</span>
     </label>
-    <p class="wizard-label">Entry (uphill)</p>
-    <div class="chips">${side("access", entry)}</div>
-    <p class="wizard-note">The front and deck face downhill. The entry is uphill, so the steps stay short.</p>
     <p class="wizard-label">Foundation</p>
     <div class="chips">${foundations}</div>
-    <p class="wizard-label">Starting design</p>
-    <div class="wizard-cards">${cards}</div>
+    <p class="wizard-label">Entry</p>
+    <div class="chips">${wizardSide("access", draft.access)}</div>
+    <p class="wizard-label">Outlook / views</p>
+    <div class="chips">${wizardSide("views", draft.views || draft.fall)}</div>
+    <p class="wizard-label">Fall direction</p>
+    <div class="chips">${wizardSide("fall", draft.fall)}</div>
+    <p class="wizard-label">Extras</p>
+    <div class="chips">
+      ${wizardChip("extra", "deck", "Deck", !!draft.deck)}
+      ${wizardChip("extra", "garage", "Garage / carport", !!draft.garage)}
+      ${wizardChip("extra", "services", "Services", !!draft.services)}
+    </div>
+    <p class="wizard-label">Starting layout</p>
+    <div class="chips">${wizardChip("layout", "generate", "Generated plan", draft.layout !== "template")}${wizardChip("layout", "template", "Built-in template", draft.layout === "template")}</div>
+    <div class="wizard-cards">${templates}</div>`;
+}
+function wizardPreviewStep(draft, plan) {
+  const rooms = (plan?.labels || []).map((label) => label.name).join(", ") || "No rooms yet";
+  const terrain = hasTerrain(plan?.site) ? `${plan.site.terrain.cols} × ${plan.site.terrain.rows} cells` : "Flat or slope plane";
+  return `
+    <p class="wizard-lede">Check the home on the chosen terrain. Nudge or rotate, then commit to start designing.</p>
+    <canvas id="wizard-plan-preview" class="wizard-preview tall" width="520" height="280" aria-label="Plan preview"></canvas>
+    <p class="wizard-note">${escapeHtml(plan?.title || "Plan")} · ${escapeHtml(rooms)}</p>
+    <p class="wizard-note">Terrain: ${escapeHtml(terrain)}${plan?.site?.water != null ? ` · water ${Number(plan.site.water).toFixed(2)} m` : ""}</p>
+    <p class="wizard-label">Placement</p>
+    <div class="chips">
+      <button type="button" class="chip" data-nudge="x-" >West</button>
+      <button type="button" class="chip" data-nudge="x+">East</button>
+      <button type="button" class="chip" data-nudge="z-">South</button>
+      <button type="button" class="chip" data-nudge="z+">North</button>
+      <button type="button" class="chip" data-nudge="rot">Rotate 90°</button>
+    </div>
+    <p class="wizard-label">Layout</p>
+    <div class="chips">${wizardChip("layout", "generate", "Generated plan", draft.layout !== "template")}${wizardChip("layout", "template", "Built-in template", draft.layout === "template")}</div>`;
+}
+function wizardHtml(draft, plan = null) {
+  const state = draft && draft.step ? draft : { step: 1, source: "generate", preset: "flat", grade: 0, fall: "south", site: normalizeSite(draft) };
+  const step = state.step || 1;
+  const body = step === 2 ? wizardDesignStep(state) : step === 3 ? wizardPreviewStep(state, plan) : wizardTerrainStep(state);
+  const nextLabel = step === 3 ? "Commit / Start Designing" : step === 2 ? "Preview" : "Next";
+  const nextAttr = step === 3 ? "commit" : "next";
+  return `<form class="setup-card wizard-wide" id="setup-form" autocomplete="off">
+    <h2 id="setup-title">Setup Wizard</h2>
+    ${wizardSteps(step)}
+    ${body}
     <div class="wizard-actions">
       <button type="button" data-setup="skip">Skip</button>
-      <button type="submit" data-setup="start">Start</button>
+      ${step > 1 ? `<button type="button" data-setup="back">Back</button>` : ""}
+      <button type="button" data-setup="${nextAttr}">${nextLabel}</button>
     </div>
   </form>`;
 }
@@ -52812,6 +54254,7 @@ function splashHtml({ video, videoWebm, poster } = splashAssetUrls()) {
       <p class="splash-prompt" id="splash-prompt">What would you like to do?</p>
       <div class="splash-actions" role="group" aria-labelledby="splash-prompt">
         <button class="splash-btn primary" type="button" data-splash="start-wizard" tabindex="-1">Start Wizard</button>
+        <button class="splash-btn" type="button" data-splash="import-plans" tabindex="-1">Import Plans</button>
         <button class="splash-btn" type="button" data-splash="import-recent" tabindex="-1">Import Recent Project</button>
         <button class="splash-btn" type="button" data-splash="continue" tabindex="-1">Continue</button>
         <button class="splash-btn" type="button" data-splash="reset" tabindex="-1">Reset</button>
@@ -53034,6 +54477,7 @@ function mount(root) {
   const state = createState();
   const persist = createPersist(() => state);
   let splash = null;
+  let wizardDraft = null;
   let view3d = null;
   let dragging = null;
   let inspectorSig = "";
@@ -53274,49 +54718,272 @@ function mount(root) {
     const el = $("#setup-wizard");
     if (el) el.hidden = true;
   }
-  function openWizard() {
+  function importOptsFromDraft(draft) {
+    return {
+      upAxis: draft.upAxis,
+      scale: draft.scale,
+      customScale: draft.customScale,
+      center: draft.center !== false,
+      crop: draft.crop
+    };
+  }
+  function drawTerrainPreview(canvas, terrain) {
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.fillStyle = "#d7e0d2";
+    ctx.fillRect(0, 0, w, h);
+    if (!terrain?.heights?.length) {
+      ctx.fillStyle = "#5c564c";
+      ctx.font = "13px IBM Plex Sans, sans-serif";
+      ctx.fillText("Flat lot — no height grid yet", 16, 28);
+      return;
+    }
+    const { min, max } = terrainRange(terrain);
+    const cw = w / terrain.cols;
+    const ch = h / terrain.rows;
+    for (let j = 0; j < terrain.rows; j++) {
+      for (let i = 0; i < terrain.cols; i++) {
+        const h00 = terrain.heights[j * (terrain.cols + 1) + i];
+        ctx.fillStyle = hypoColour(h00, min, max);
+        ctx.fillRect(i * cw, h - (j + 1) * ch, cw + 0.5, ch + 0.5);
+      }
+    }
+  }
+  function drawPlanPreview(canvas, plan) {
+    if (!canvas) return;
+    drawTerrainPreview(canvas, plan?.site?.terrain);
+    const ctx = canvas.getContext("2d");
+    const walls = plan?.walls || [];
+    if (!walls.length) return;
+    let minX = Infinity;
+    let minZ = Infinity;
+    let maxX = -Infinity;
+    let maxZ = -Infinity;
+    for (const wall of walls) {
+      minX = Math.min(minX, wall.a[0], wall.b[0]);
+      minZ = Math.min(minZ, wall.a[1], wall.b[1]);
+      maxX = Math.max(maxX, wall.a[0], wall.b[0]);
+      maxZ = Math.max(maxZ, wall.a[1], wall.b[1]);
+    }
+    const pad = 2;
+    const spanX = Math.max(1, maxX - minX + pad * 2);
+    const spanZ = Math.max(1, maxZ - minZ + pad * 2);
+    const scale = Math.min(canvas.width / spanX, canvas.height / spanZ);
+    const ox = (canvas.width - spanX * scale) / 2;
+    const oz = (canvas.height - spanZ * scale) / 2;
+    const X = (x) => ox + (x - minX + pad) * scale;
+    const Z = (z) => canvas.height - (oz + (z - minZ + pad) * scale);
+    ctx.strokeStyle = "#1c1917";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (const wall of walls) {
+      ctx.moveTo(X(wall.a[0]), Z(wall.a[1]));
+      ctx.lineTo(X(wall.b[0]), Z(wall.b[1]));
+    }
+    ctx.stroke();
+  }
+  function readWizardFields(form) {
+    if (!wizardDraft || !form) return;
+    if (form.elements.grade) wizardDraft.grade = Number(form.elements.grade.value) || 0;
+    if (form.elements.clearance) {
+      const clearance = Number(String(form.elements.clearance.value).trim().replace(/,/g, "."));
+      if (Number.isFinite(clearance)) wizardDraft.clearance = clearance;
+    }
+    if (form.elements.customScale) {
+      const custom = Number(String(form.elements.customScale.value).trim().replace(/,/g, "."));
+      if (Number.isFinite(custom) && custom > 0) wizardDraft.customScale = custom;
+    }
+    if (form.elements.center) wizardDraft.center = form.elements.center.checked;
+  }
+  function refreshImportTerrain() {
+    if (!wizardDraft?.parsed) return;
+    const result = rasterizeImport(wizardDraft.parsed, importOptsFromDraft(wizardDraft));
+    wizardDraft = applyImportToDraft(wizardDraft, result);
+  }
+  function syncGenerateTerrain() {
+    if (!wizardDraft || wizardDraft.source === "import") return;
+    wizardDraft.site = siteFromGenerate({
+      preset: wizardDraft.preset,
+      grade: wizardDraft.grade,
+      fall: wizardDraft.fall,
+      current: wizardDraft.preset === "keep" ? wizardDraft.site : state.site
+    });
+  }
+  function renderWizard() {
     const el = $("#setup-wizard");
-    el.innerHTML = wizardHtml(state.site);
+    if (!el || !wizardDraft) return;
+    const plan = wizardDraft.step === 3 ? buildWizardPlan(wizardDraft) : null;
+    el.innerHTML = wizardHtml(wizardDraft, plan);
     el.hidden = false;
+    bindWizard(el);
+    if (wizardDraft.step === 1) drawTerrainPreview(el.querySelector("#wizard-terrain-preview"), wizardDraft.site?.terrain);
+    if (wizardDraft.step === 3) drawPlanPreview(el.querySelector("#wizard-plan-preview"), plan);
+  }
+  function bindWizard(el) {
     const form = el.querySelector("#setup-form");
-    const grade = form.elements.grade;
-    const out = form.querySelector("#setup-grade");
-    grade.addEventListener("input", () => {
-      out.textContent = `${Math.round(Number(grade.value))}°`;
+    form?.addEventListener("submit", (e) => e.preventDefault());
+    const grade = form?.elements.grade;
+    const out = form?.querySelector("#setup-grade");
+    grade?.addEventListener("input", () => {
+      if (out) out.textContent = `${Math.round(Number(grade.value))}°`;
+      wizardDraft.grade = Number(grade.value) || 0;
+      syncGenerateTerrain();
+      drawTerrainPreview(el.querySelector("#wizard-terrain-preview"), wizardDraft.site?.terrain);
     });
-    form.querySelectorAll("[data-fall], [data-access], [data-foundation], [data-template]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const key = btn.dataset.fall ? "fall" : btn.dataset.access ? "access" : btn.dataset.foundation ? "foundation" : "template";
-        form.querySelectorAll(`[data-${key}]`).forEach((other) => other.classList.toggle("active", other === btn));
-        const opposite = { north: "south", south: "north", east: "west", west: "east" };
-        if (key === "fall") {
-          const up = uphillSide(btn.dataset.fall);
-          form.querySelectorAll("[data-access]").forEach((other) => other.classList.toggle("active", other.dataset.access === up));
-        } else if (key === "access") {
-          const down = opposite[btn.dataset.access];
-          form.querySelectorAll("[data-fall]").forEach((other) => other.classList.toggle("active", other.dataset.fall === down));
-        }
-      });
+    form?.elements.center?.addEventListener("change", () => {
+      wizardDraft.center = form.elements.center.checked;
+      refreshImportTerrain();
+      renderWizard();
     });
-    form.querySelector("[data-setup=skip]").addEventListener("click", () => {
+    el.querySelector("[data-setup=skip]")?.addEventListener("click", () => {
       hideWizard();
       saveNow();
     });
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const clearance = Number(String(form.elements.clearance.value).trim().replace(/,/g, "."));
-      loadPlan(
-        applyWizard({
-          grade: Number(grade.value),
-          clearance,
-          fall: form.querySelector("[data-fall].active")?.dataset.fall,
-          access: form.querySelector("[data-access].active")?.dataset.access,
-          foundation: form.querySelector("[data-foundation].active")?.dataset.foundation,
-          template: form.querySelector("[data-template].active")?.dataset.template
-        }),
-        true
-      );
+    el.querySelector("[data-setup=back]")?.addEventListener("click", () => {
+      readWizardFields(form);
+      wizardDraft.step = Math.max(1, wizardDraft.step - 1);
+      renderWizard();
     });
+    el.querySelector("[data-setup=next]")?.addEventListener("click", () => {
+      readWizardFields(form);
+      if (wizardDraft.step === 1) {
+        if (wizardDraft.source === "import" && !wizardDraft.parsed) {
+          wizardDraft.importError = "Import a terrain file, or switch to Generate.";
+          renderWizard();
+          return;
+        }
+        syncGenerateTerrain();
+      }
+      wizardDraft.step = Math.min(3, wizardDraft.step + 1);
+      renderWizard();
+    });
+    el.querySelector("[data-setup=commit]")?.addEventListener("click", () => {
+      readWizardFields(form);
+      loadPlan(buildWizardPlan(wizardDraft), true);
+    });
+    el.querySelector("[data-setup=sculpt]")?.addEventListener("click", () => {
+      readWizardFields(form);
+      syncGenerateTerrain();
+      checkpoint(state);
+      state.site = wizardDraft.site ? { ...wizardDraft.site } : defaultSite();
+      if (!hasTerrain(state.site)) state.site = { ...state.site, terrain: ensureTerrain(state) };
+      commit();
+      hideWizard();
+      setTerrainMode(true);
+    });
+    el.querySelector("[data-setup=pick-terrain]")?.addEventListener("click", () => $("#terrain-in").click());
+    el.querySelectorAll("[data-source]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wizardDraft.source = btn.dataset.source;
+        if (wizardDraft.source === "generate" && wizardDraft.preset === "import") wizardDraft.preset = "flat";
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-terrain-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wizardDraft.preset = btn.dataset.terrainPreset;
+        wizardDraft.source = wizardDraft.preset === "keep" ? "keep" : "generate";
+        syncGenerateTerrain();
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-up-axis]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wizardDraft.upAxis = btn.dataset.upAxis;
+        refreshImportTerrain();
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-scale]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wizardDraft.scale = btn.dataset.scale;
+        refreshImportTerrain();
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-crop]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wizardDraft.crop = btn.dataset.crop;
+        refreshImportTerrain();
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-fall]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wizardDraft.fall = btn.dataset.fall;
+        wizardDraft.views = btn.dataset.fall;
+        wizardDraft.access = uphillSide(btn.dataset.fall);
+        if (wizardDraft.step === 1) syncGenerateTerrain();
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-size-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const preset = WIZARD_PRESETS[btn.dataset.sizePreset];
+        if (!preset) return;
+        wizardDraft.sizePreset = preset.id;
+        wizardDraft.bedrooms = preset.bedrooms;
+        wizardDraft.bathrooms = preset.bathrooms;
+        wizardDraft.targetArea = preset.targetArea;
+        wizardDraft.openKitchen = preset.openKitchen;
+        wizardDraft.layout = "generate";
+        renderWizard();
+      });
+    });
+    const setDraft = (key, value) => {
+      wizardDraft[key] = value;
+      renderWizard();
+    };
+    el.querySelectorAll("[data-beds]").forEach((btn) => btn.addEventListener("click", () => setDraft("bedrooms", Number(btn.dataset.beds))));
+    el.querySelectorAll("[data-baths]").forEach((btn) => btn.addEventListener("click", () => setDraft("bathrooms", Number(btn.dataset.baths))));
+    el.querySelectorAll("[data-area]").forEach((btn) => btn.addEventListener("click", () => setDraft("targetArea", Number(btn.dataset.area))));
+    el.querySelectorAll("[data-kit]").forEach((btn) => btn.addEventListener("click", () => setDraft("openKitchen", btn.dataset.kit !== "separate")));
+    el.querySelectorAll("[data-stories]").forEach((btn) => btn.addEventListener("click", () => setDraft("stories", Number(btn.dataset.stories))));
+    el.querySelectorAll("[data-foundation]").forEach((btn) => btn.addEventListener("click", () => setDraft("foundation", btn.dataset.foundation)));
+    el.querySelectorAll("[data-access]").forEach((btn) => btn.addEventListener("click", () => setDraft("access", btn.dataset.access)));
+    el.querySelectorAll("[data-views]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wizardDraft.views = btn.dataset.views;
+        wizardDraft.fall = btn.dataset.views;
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-extra]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.extra;
+        wizardDraft[key] = !wizardDraft[key];
+        if (key === "services" && wizardDraft.services) {
+          wizardDraft.layout = "template";
+          wizardDraft.template = "services";
+        }
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-layout]").forEach((btn) => btn.addEventListener("click", () => setDraft("layout", btn.dataset.layout)));
+    el.querySelectorAll("[data-template]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wizardDraft.layout = "template";
+        wizardDraft.template = btn.dataset.template;
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-nudge]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const act = btn.dataset.nudge;
+        if (act === "x-") wizardDraft.nudgeX -= 1;
+        if (act === "x+") wizardDraft.nudgeX += 1;
+        if (act === "z-") wizardDraft.nudgeZ -= 1;
+        if (act === "z+") wizardDraft.nudgeZ += 1;
+        if (act === "rot") wizardDraft.turns = (wizardDraft.turns + 1) % 4;
+        renderWizard();
+      });
+    });
+  }
+  function openWizard() {
+    wizardDraft = defaultWizardDraft(state.site);
+    renderWizard();
   }
   const actions = {
     setCamera2d(c) {
@@ -54279,7 +55946,7 @@ function mount(root) {
         state.past = [];
         state.future = [];
       }
-      loadPlan({ ...plan, furniture: [] }, mode === "replace");
+      loadPlan({ ...withPreservedSite(plan, state.site), furniture: [] }, mode === "replace");
       placeDefaultFurniture(state, include);
       persist.persistNow();
       render();
@@ -54889,6 +56556,10 @@ function mount(root) {
     }
   };
   fileMenu.querySelector("[data-f=open]").onclick = () => {
+    closeMenus();
+    $("#file-in").click();
+  };
+  fileMenu.querySelector("[data-f=import-plans]").onclick = () => {
     closeMenus();
     $("#file-in").click();
   };
@@ -55586,10 +57257,27 @@ function mount(root) {
     try {
       loadPlan(readPlanText(await file.text()), true);
       if (splash?.isOpen()) splash.close();
+      hideWizard();
     } catch (err) {
       const message = err.message || "Could not open that file";
       if (splash?.isOpen()) splash.setStatus(message);
       else showError(message);
+    }
+  });
+  $("#terrain-in").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !wizardDraft) return;
+    try {
+      const result = await importTerrainFile(file.name, new Uint8Array(await file.arrayBuffer()), importOptsFromDraft(wizardDraft));
+      wizardDraft.parsed = result.parsed;
+      wizardDraft.importName = file.name;
+      wizardDraft = applyImportToDraft(wizardDraft, result);
+      renderWizard();
+    } catch (err) {
+      wizardDraft.importError = err.message || "Could not read that terrain file.";
+      wizardDraft.importName = file.name;
+      renderWizard();
     }
   });
   $("#furn-search")?.addEventListener("input", filterFurnPalette);
@@ -55897,6 +57585,11 @@ function mount(root) {
         if (action === "settings") {
           api.close();
           openAppMenu(menus.find((entry) => entry.btn.id === "design-btn"));
+          return;
+        }
+        if (action === "import-plans") {
+          api.setStatus("Choose a Neeky plan JSON file to import.");
+          $("#file-in").click();
           return;
         }
         if (action === "import-recent") {

@@ -22,7 +22,7 @@ import {
   peakSummary,
 } from "./power.js";
 import { ROOF_LIMIT, SOLAR_SETBACK, defaultRoof } from "./roof.js";
-import { normalizeSite, uphillSide } from "./site.js";
+import { normalizeSite } from "./site.js";
 import {
   compassName,
   formatOffset,
@@ -46,6 +46,9 @@ import {
   roomMep,
 } from "./mep.js";
 import { TEMPLATE_ORDER, TEMPLATES } from "./templates.js";
+import { hasTerrain } from "./terrain.js";
+import { WIZARD_PRESETS } from "./wizard.js";
+import { TERRAIN_IMPORT_ACCEPT } from "./terrain-import.js";
 
 export const ICONS = {
   select: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4 l14 8 -8 2 -2 8 z"/></svg>`,
@@ -230,6 +233,7 @@ export function shellHtml() {
     <div id="file-menu" class="app-menu file-menu" role="menu" aria-labelledby="file-btn" hidden>
       <button type="button" role="menuitem" data-f="new">New</button>
       <button type="button" role="menuitem" data-f="open">Load</button>
+      <button type="button" role="menuitem" data-f="import-plans">Import Plans</button>
       <button type="button" role="menuitem" data-f="save">Save</button>
       <div class="file-sep" role="separator"></div>
       <button type="button" role="menuitem" data-f="wizard">Setup wizard</button>
@@ -279,6 +283,7 @@ export function shellHtml() {
     <div id="popover" class="popover" hidden></div>
     <div id="setup-wizard" class="setup-wizard" role="dialog" aria-modal="true" aria-labelledby="setup-title" hidden></div>
     <input id="file-in" type="file" accept="application/json,.json" hidden />
+    <input id="terrain-in" type="file" accept=".glb,.obj,.ply,.stl,.las,.png,.jpg,.jpeg" hidden />
   </div>`;
 }
 
@@ -864,50 +869,176 @@ function wizardChip(group, id, label, on) {
   return `<button type="button" class="chip${on ? " active" : ""}" data-${group}="${id}">${label}</button>`;
 }
 
-export function wizardHtml(site) {
-  const s = normalizeSite(site);
-  const entry = uphillSide(s.fall);
-  const grade = Math.round(s.grade);
-  const side = (group, value) =>
-    ["north", "south", "east", "west"]
-      .map((id) => wizardChip(group, id, id[0].toUpperCase() + id.slice(1), value === id))
-      .join("");
+function wizardSide(group, value) {
+  return ["north", "south", "east", "west"]
+    .map((id) => wizardChip(group, id, id[0].toUpperCase() + id.slice(1), value === id))
+    .join("");
+}
+
+function wizardSteps(step) {
+  return `<ol class="wizard-steps" aria-label="Setup steps">
+    <li class="${step === 1 ? "active" : ""}">1 Terrain</li>
+    <li class="${step === 2 ? "active" : ""}">2 Design</li>
+    <li class="${step === 3 ? "active" : ""}">3 Preview</li>
+  </ol>`;
+}
+
+function wizardTerrainStep(draft) {
+  const presets = [
+    ["flat", "Flat lot", "Level ground"],
+    ["slope", "Slope", "Grade and fall"],
+    ["hills", "Rolling hills", "Gentle rises"],
+    ["ridge", "Ridge", "High spine"],
+    ["valley", "Valley", "Low centre"],
+    ["coastal", "Coastal slope", "Fall to water"],
+  ];
+  if (draft.hadTerrain) {
+    presets.unshift(["keep", "Keep current", "Use the terrain already on this plan"]);
+  }
+  const cards = presets
+    .map(
+      ([id, name, detail]) =>
+        `<button type="button" class="wizard-card${draft.preset === id ? " active" : ""}" data-terrain-preset="${id}"><strong>${name}</strong><span>${detail}</span></button>`,
+    )
+    .join("");
+  const grade = Math.round(Number(draft.grade) || 0);
+  const importOn = draft.source === "import";
+  return `
+    <p class="wizard-lede">Choose or import the ground first. The plan is not replaced until you commit.</p>
+    <div class="chips">
+      ${wizardChip("source", "generate", "Generate", !importOn)}
+      ${wizardChip("source", "import", "Import", importOn)}
+    </div>
+    ${
+      importOn
+        ? `<p class="wizard-label">Scan or heightmap</p>
+    <p class="wizard-note">Accepts .glb, .obj, .ply, .stl, .las, and PNG or JPG heightmaps. Export uncompressed .glb or .obj from Scaniverse or Blender.</p>
+    <div class="wizard-import-row">
+      <button type="button" data-setup="pick-terrain">Choose terrain file</button>
+      <span id="wizard-import-name">${escapeHtml(draft.importName || "No file chosen")}</span>
+    </div>
+    <p class="wizard-label">Up axis</p>
+    <div class="chips">${wizardChip("up-axis", "y", "Y-up", draft.upAxis !== "z")}${wizardChip("up-axis", "z", "Z-up", draft.upAxis === "z")}</div>
+    <p class="wizard-label">Scale</p>
+    <div class="chips">${wizardChip("scale", "m", "Metres", draft.scale === "m")}${wizardChip("scale", "cm", "Centimetres", draft.scale === "cm")}${wizardChip("scale", "ft", "Feet", draft.scale === "ft")}${wizardChip("scale", "custom", "Custom", draft.scale === "custom")}</div>
+    <label class="wizard-clear">Custom scale
+      <input name="customScale" inputmode="decimal" autocomplete="off" value="${escapeHtml(formatNum(draft.customScale || 1))}" />
+      <span>× m</span>
+    </label>
+    <p class="wizard-label">Fit</p>
+    <div class="chips">${wizardChip("crop", "fit", "Fit to data", draft.crop !== "crop")}${wizardChip("crop", "crop", "Crop centre", draft.crop === "crop")}</div>
+    <label class="wizard-check"><input type="checkbox" name="center" ${draft.center !== false ? "checked" : ""} /> Centre elevation around 0 m</label>`
+        : `<p class="wizard-label">Terrain preset</p>
+    <div class="wizard-cards">${cards}</div>
+    ${
+      draft.preset === "slope" || draft.preset === "coastal"
+        ? `<label class="wizard-grade">Slope grade
+      <input name="grade" type="range" min="0" max="25" step="1" value="${grade}" />
+      <output id="setup-grade">${grade}°</output>
+    </label>
+    <p class="wizard-label">Fall direction</p>
+    <div class="chips">${wizardSide("fall", draft.fall)}</div>`
+        : ""
+    }
+    <p class="wizard-note"><button type="button" class="wizard-link" data-setup="sculpt">Sculpt in Design → Terrain</button> keeps this plan and opens the terrain tools.</p>`
+    }
+    <canvas id="wizard-terrain-preview" class="wizard-preview" width="480" height="220" aria-label="Terrain preview"></canvas>
+    <p class="wizard-warn" id="wizard-import-warn" ${draft.importWarning || draft.importError ? "" : "hidden"}>${escapeHtml(draft.importError || draft.importWarning || "")}</p>
+    <input id="wizard-terrain-in" type="file" accept="${TERRAIN_IMPORT_ACCEPT}" hidden />`;
+}
+
+function wizardDesignStep(draft) {
+  const sizeCards = Object.values(WIZARD_PRESETS)
+    .map(
+      (preset) =>
+        `<button type="button" class="wizard-card${draft.sizePreset === preset.id ? " active" : ""}" data-size-preset="${preset.id}"><strong>${escapeHtml(preset.label)}</strong><span>${preset.bedrooms || "Studio"} · ${preset.targetArea} m²</span></button>`,
+    )
+    .join("");
   const foundations = [
     ["stumps", "Stumps"],
     ["piers", "Piers"],
     ["slab", "Slab"],
     ["skids", "Skids"],
   ]
-    .map(([id, label]) => wizardChip("foundation", id, label, s.foundation === id))
+    .map(([id, label]) => wizardChip("foundation", id, label, draft.foundation === id))
     .join("");
-  const cards = TEMPLATE_ORDER.map((id) => {
+  const templates = TEMPLATE_ORDER.map((id) => {
     const template = TEMPLATES[id];
-    const on = id === "baseline";
+    const on = draft.layout === "template" && draft.template === id;
     return `<button type="button" class="wizard-card${on ? " active" : ""}" data-template="${template.id}"><strong>${escapeHtml(template.name)}</strong><span>${escapeHtml(template.detail)}</span></button>`;
   }).join("");
-  return `<form class="setup-card" id="setup-form" autocomplete="off">
-    <h2 id="setup-title">Setup Wizard</h2>
-    <p class="wizard-lede">Describe the site and pick a starting design. Start replaces the plan on screen. Skip leaves it.</p>
-    <label class="wizard-grade">Slope grade
-      <input name="grade" type="range" min="0" max="25" step="1" value="${grade}" />
-      <output id="setup-grade">${grade}°</output>
-    </label>
-    <p class="wizard-label">Fall direction</p>
-    <div class="chips">${side("fall", s.fall)}</div>
+  return `
+    <p class="wizard-lede">Pick a size, then adjust the rooms. Preset chips only fill the choices. Nothing is generated until Preview.</p>
+    <p class="wizard-label">Size and rooms</p>
+    <div class="wizard-cards">${sizeCards}</div>
+    <p class="wizard-label">Bedrooms</p>
+    <div class="chips">${[0, 1, 2, 3, 4].map((n) => wizardChip("beds", String(n), n === 0 ? "Studio" : String(n), Number(draft.bedrooms) === n)).join("")}</div>
+    <p class="wizard-label">Bathrooms</p>
+    <div class="chips">${[1, 2, 3].map((n) => wizardChip("baths", String(n), String(n), Number(draft.bathrooms) === n)).join("")}</div>
+    <p class="wizard-label">Floor area</p>
+    <div class="chips">${[45, 85, 120, 160].map((n) => wizardChip("area", String(n), `${n} m²`, Number(draft.targetArea) === n)).join("")}</div>
+    <p class="wizard-label">Kitchen</p>
+    <div class="chips">${wizardChip("kit", "open", "Open", draft.openKitchen !== false)}${wizardChip("kit", "separate", "Separate", draft.openKitchen === false)}</div>
+    <p class="wizard-label">Stories</p>
+    <div class="chips">${wizardChip("stories", "1", "1 storey", Number(draft.stories) !== 2)}${wizardChip("stories", "2", "2 storeys", Number(draft.stories) === 2)}</div>
+    <p class="wizard-note">Generated homes are single storey. Two storeys starts from the Castello split-level.</p>
     <label class="wizard-clear">Minimum clearance under the floor
-      <input name="clearance" inputmode="decimal" autocomplete="off" value="${escapeHtml(formatNum(s.clearance))}" />
+      <input name="clearance" inputmode="decimal" autocomplete="off" value="${escapeHtml(formatNum(draft.clearance))}" />
       <span>m</span>
     </label>
-    <p class="wizard-label">Entry (uphill)</p>
-    <div class="chips">${side("access", entry)}</div>
-    <p class="wizard-note">The front and deck face downhill. The entry is uphill, so the steps stay short.</p>
     <p class="wizard-label">Foundation</p>
     <div class="chips">${foundations}</div>
-    <p class="wizard-label">Starting design</p>
-    <div class="wizard-cards">${cards}</div>
+    <p class="wizard-label">Entry</p>
+    <div class="chips">${wizardSide("access", draft.access)}</div>
+    <p class="wizard-label">Outlook / views</p>
+    <div class="chips">${wizardSide("views", draft.views || draft.fall)}</div>
+    <p class="wizard-label">Fall direction</p>
+    <div class="chips">${wizardSide("fall", draft.fall)}</div>
+    <p class="wizard-label">Extras</p>
+    <div class="chips">
+      ${wizardChip("extra", "deck", "Deck", !!draft.deck)}
+      ${wizardChip("extra", "garage", "Garage / carport", !!draft.garage)}
+      ${wizardChip("extra", "services", "Services", !!draft.services)}
+    </div>
+    <p class="wizard-label">Starting layout</p>
+    <div class="chips">${wizardChip("layout", "generate", "Generated plan", draft.layout !== "template")}${wizardChip("layout", "template", "Built-in template", draft.layout === "template")}</div>
+    <div class="wizard-cards">${templates}</div>`;
+}
+
+function wizardPreviewStep(draft, plan) {
+  const rooms = (plan?.labels || []).map((label) => label.name).join(", ") || "No rooms yet";
+  const terrain = hasTerrain(plan?.site) ? `${plan.site.terrain.cols} × ${plan.site.terrain.rows} cells` : "Flat or slope plane";
+  return `
+    <p class="wizard-lede">Check the home on the chosen terrain. Nudge or rotate, then commit to start designing.</p>
+    <canvas id="wizard-plan-preview" class="wizard-preview tall" width="520" height="280" aria-label="Plan preview"></canvas>
+    <p class="wizard-note">${escapeHtml(plan?.title || "Plan")} · ${escapeHtml(rooms)}</p>
+    <p class="wizard-note">Terrain: ${escapeHtml(terrain)}${plan?.site?.water != null ? ` · water ${Number(plan.site.water).toFixed(2)} m` : ""}</p>
+    <p class="wizard-label">Placement</p>
+    <div class="chips">
+      <button type="button" class="chip" data-nudge="x-" >West</button>
+      <button type="button" class="chip" data-nudge="x+">East</button>
+      <button type="button" class="chip" data-nudge="z-">South</button>
+      <button type="button" class="chip" data-nudge="z+">North</button>
+      <button type="button" class="chip" data-nudge="rot">Rotate 90°</button>
+    </div>
+    <p class="wizard-label">Layout</p>
+    <div class="chips">${wizardChip("layout", "generate", "Generated plan", draft.layout !== "template")}${wizardChip("layout", "template", "Built-in template", draft.layout === "template")}</div>`;
+}
+
+export function wizardHtml(draft, plan = null) {
+  const state = draft && draft.step ? draft : { step: 1, source: "generate", preset: "flat", grade: 0, fall: "south", site: normalizeSite(draft) };
+  const step = state.step || 1;
+  const body = step === 2 ? wizardDesignStep(state) : step === 3 ? wizardPreviewStep(state, plan) : wizardTerrainStep(state);
+  const nextLabel = step === 3 ? "Commit / Start Designing" : step === 2 ? "Preview" : "Next";
+  const nextAttr = step === 3 ? "commit" : "next";
+  return `<form class="setup-card wizard-wide" id="setup-form" autocomplete="off">
+    <h2 id="setup-title">Setup Wizard</h2>
+    ${wizardSteps(step)}
+    ${body}
     <div class="wizard-actions">
       <button type="button" data-setup="skip">Skip</button>
-      <button type="submit" data-setup="start">Start</button>
+      ${step > 1 ? `<button type="button" data-setup="back">Back</button>` : ""}
+      <button type="button" data-setup="${nextAttr}">${nextLabel}</button>
     </div>
   </form>`;
 }
