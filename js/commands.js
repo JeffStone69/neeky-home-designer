@@ -241,7 +241,10 @@ export function createCommands(state, api) {
       !site.terrain &&
       site.water == null &&
       site.floorY == null &&
-      site.autoSeat !== false;
+      site.autoSeat !== false &&
+      !site.geo &&
+      !site.features &&
+      !site.overlay;
     state.site = plain ? null : site;
   }
 

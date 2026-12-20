@@ -106,7 +106,8 @@ import {
   tinyHomePower,
 } from "./power.js";
 import { cloneRoof, roofFitCount, roofModel } from "./roof.js";
-import { cloneSite, defaultSite, ensureTerrain, groundHeight, stampStumpHeights, uphillSide } from "./site.js";
+import { cloneSite, defaultSite, ensureTerrain, groundHeight, normalizeSite, seatTerrainUnderPlan, stampStumpHeights, uphillSide } from "./site.js";
+import { createMapImport, mapImportHtml } from "./map-ui.js";
 import {
   applyPlacement,
   assemblyPivot,
@@ -121,6 +122,7 @@ import { DEFAULT_WATER, floodSelect, hasTerrain, hypoColour, isTerrainTool, terr
 import { importTerrainFile, rasterizeImport } from "./terrain-import.js";
 import {
   applyImportToDraft,
+  applyMapImportToDraft,
   buildWizardPlan,
   defaultWizardDraft,
   siteFromGenerate,
@@ -139,6 +141,8 @@ const DIM_LABEL = { centreline: "Centreline", inside: "Inside", outside: "Outsid
 export function mount(root) {
   if (!root) return () => {};
   root.innerHTML = shellHtml();
+  const mapHost = root.querySelector("#map-import");
+  if (mapHost) mapHost.outerHTML = mapImportHtml();
   const $ = (sel) => root.querySelector(sel);
   const canvas2d = $("#plan-canvas");
   const canvas3d = $("#view-canvas");
@@ -160,6 +164,35 @@ export function mount(root) {
 
   const state = createState();
   const persist = createPersist(() => state);
+  const mapImport = createMapImport(root, {
+    onImport(result) {
+      if (mapTarget === "wizard" && wizardDraft) {
+        wizardDraft = applyMapImportToDraft(wizardDraft, result);
+        renderWizard();
+        return;
+      }
+      commands.edit(() => {
+        state.site = normalizeSite({
+          ...(state.site || defaultSite()),
+          grade: 0,
+          terrain: result.terrain,
+          geo: result.geo,
+          features: result.features,
+          overlay: result.overlay,
+        });
+        seatTerrainUnderPlan(state);
+        return true;
+      });
+      const panel = $("#terrain-panel");
+      if (panel) panel.dataset.ready = "";
+      if (result.warning) flash(result.warning);
+      else flash("Map site imported.");
+    },
+  });
+  function openMapImport(target) {
+    mapTarget = target;
+    mapImport.open();
+  }
   let splash = null;
   let wizardDraft = null;
   let view3d = null;
@@ -169,6 +202,7 @@ export function mount(root) {
   let wizardCam = null;
   let wizardPreviewGen = 0;
   let dragging = null;
+  let mapTarget = "terrain";
   let inspectorSig = "";
   let flashTimer = 0;
   let toastTimer = 0;
@@ -724,7 +758,7 @@ export function mount(root) {
   }
 
   function syncGenerateTerrain() {
-    if (!wizardDraft || wizardDraft.source === "import") return;
+    if (!wizardDraft || wizardDraft.source === "import" || wizardDraft.source === "map") return;
     wizardDraft.site = siteFromGenerate({
       preset: wizardDraft.preset,
       grade: wizardDraft.grade,
@@ -782,6 +816,11 @@ export function mount(root) {
           renderWizard();
           return;
         }
+        if (wizardDraft.source === "map" && !wizardDraft.site?.geo) {
+          wizardDraft.importError = "Import a map site, or switch to Generate.";
+          renderWizard();
+          return;
+        }
         syncGenerateTerrain();
       }
       wizardDraft.step = Math.min(3, wizardDraft.step + 1);
@@ -802,10 +841,11 @@ export function mount(root) {
       setTerrainMode(true);
     });
     el.querySelector("[data-setup=pick-terrain]")?.addEventListener("click", () => $("#terrain-in").click());
+    el.querySelector("[data-setup=open-map]")?.addEventListener("click", () => openMapImport("wizard"));
     el.querySelectorAll("[data-source]").forEach((btn) => {
       btn.addEventListener("click", () => {
         wizardDraft.source = btn.dataset.source;
-        if (wizardDraft.source === "generate" && wizardDraft.preset === "import") wizardDraft.preset = "flat";
+        if (wizardDraft.source === "generate" && (wizardDraft.preset === "import" || wizardDraft.preset === "map")) wizardDraft.preset = "flat";
         renderWizard();
       });
     });
@@ -3355,6 +3395,19 @@ export function mount(root) {
       state.terrainWand = [];
       return;
     }
+    if (e.target.closest("#terrain-map")) {
+      openMapImport("terrain");
+      return;
+    }
+    const siteLayer = e.target.closest("#site-elev, #site-overlay, #site-bounds, #site-roads");
+    if (siteLayer) {
+      if (siteLayer.id === "site-elev") state.showSiteElevation = siteLayer.checked;
+      if (siteLayer.id === "site-overlay") state.showSiteOverlay = siteLayer.checked;
+      if (siteLayer.id === "site-bounds") state.showSiteBoundaries = siteLayer.checked;
+      if (siteLayer.id === "site-roads") state.showSiteRoads = siteLayer.checked;
+      render();
+      return;
+    }
     if (e.target.closest("#mep-btn")) mepPopover(e.target.closest("#mep-btn"));
     if (e.target.closest("#furnish-btn, #furnish-menu-btn")) {
       closeMenus();
@@ -3422,6 +3475,18 @@ export function mount(root) {
       wizardDraft.importName = file.name;
       renderWizard();
     }
+  });
+
+  root.addEventListener("change", (e) => {
+    if (e.target?.id !== "site-overlay-opacity" || !state.site?.overlay) return;
+    const opacity = Number(e.target.value);
+    if (!Number.isFinite(opacity)) return;
+    commands.edit(() => {
+      state.site = { ...state.site, overlay: { ...state.site.overlay, opacity } };
+      return true;
+    });
+    const panel = $("#terrain-panel");
+    if (panel) panel.dataset.ready = "";
   });
 
   $("#furn-search")?.addEventListener("input", filterFurnPalette);

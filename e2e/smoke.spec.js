@@ -537,10 +537,13 @@ test("3d top view zooms inside a room and orbits down to inspect height", async 
   await page.mouse.move(cx + 70, cy - 90, { steps: 8 });
   await page.mouse.up();
   await page.keyboard.up("Shift");
-  await page.waitForTimeout(350);
-  const y1 = Number(await view.getAttribute("data-target-y"));
-  const x1 = Number(await view.getAttribute("data-target-x"));
-  expect(Math.hypot(x1 - x0, y1 - y0)).toBeGreaterThan(0.05);
+  await expect
+    .poll(async () => {
+      const y1 = Number(await view.getAttribute("data-target-y"));
+      const x1 = Number(await view.getAttribute("data-target-x"));
+      return Math.hypot(x1 - x0, y1 - y0);
+    })
+    .toBeGreaterThan(0.05);
   await expect(page.locator("#inspector")).toBeHidden();
   expect(errors, errors.join("\n")).toEqual([]);
 });

@@ -32,6 +32,28 @@ export function planEntities(state) {
   const poly = (layer, pts) => entities.push({ kind: "poly", layer, pts: pts.map((p) => [...p]) });
   const text = (layer, at, value, h = 0.18) => entities.push({ kind: "text", layer, at: [...at], text: String(value), h });
 
+  if (state.site?.overlay?.image) {
+    entities.push({
+      kind: "image",
+      layer: "OVERLAY",
+      image: state.site.overlay.image,
+      x: state.site.overlay.x,
+      z: state.site.overlay.z,
+      w: state.site.overlay.w,
+      d: state.site.overlay.d,
+      opacity: state.site.overlay.opacity ?? 0.72,
+    });
+  }
+  for (const feature of state.site?.features || []) {
+    if (!feature?.pts?.length) continue;
+    if (feature.kind === "boundary") {
+      if (feature.closed === false) {
+        for (let i = 0; i < feature.pts.length - 1; i++) line("BOUNDARY", feature.pts[i], feature.pts[i + 1]);
+      } else poly("BOUNDARY", feature.pts);
+    } else if (feature.kind === "road") {
+      for (let i = 0; i < feature.pts.length - 1; i++) line("ROAD", feature.pts[i], feature.pts[i + 1]);
+    }
+  }
   const basement = basementModel(state);
   if (basement) {
     poly("BASEMENT", rectCorners(basement.rect));
@@ -221,6 +243,7 @@ export function layoutSheet(state, opts = {}) {
     if (e.kind === "line") extra.push(e.a, e.b);
     else if (e.kind === "poly") extra.push(...e.pts);
     else if (e.kind === "text") extra.push(e.at);
+    else if (e.kind === "image") extra.push([e.x, e.z], [e.x + e.w, e.z + e.d]);
   }
   const b = sceneBounds(state.walls, extra) || { minX: 0, minZ: 0, maxX: 10, maxZ: 8, w: 10, h: 8 };
   const pad = 1.1;
@@ -253,7 +276,19 @@ export function layoutSheet(state, opts = {}) {
 
   items.push({ op: "fill", pts: [[0, 0], [paperW, 0], [paperW, paperH], [0, paperH]], color: "#f7f4ec" });
   for (const e of entities) {
+    if (e.kind === "image" && e.layer === "OVERLAY") {
+      const a = map([e.x, e.z + e.d]);
+      const b = map([e.x + e.w, e.z]);
+      items.push({ op: "image", x: a[0], y: a[1], w: b[0] - a[0], h: b[1] - a[1], href: e.image, opacity: e.opacity ?? 0.72 });
+    }
+  }
+  for (const e of entities) {
     if (e.kind === "poly" && e.layer === "SHADOW") fill(e.pts.map(map), "#d4cbb8");
+  }
+  for (const e of entities) {
+    if (e.kind === "poly" && e.layer === "BOUNDARY") stroke([...e.pts.map(map), map(e.pts[0])], "#6b4a2a", 0.3, [1.6, 1.1]);
+    else if (e.kind === "line" && e.layer === "BOUNDARY") stroke([map(e.a), map(e.b)], "#6b4a2a", 0.3, [1.6, 1.1]);
+    else if (e.kind === "line" && e.layer === "ROAD") stroke([map(e.a), map(e.b)], "#4a453c", 0.55);
   }
   stroke([[margin / 2, margin / 2], [paperW - margin / 2, margin / 2], [paperW - margin / 2, paperH - margin / 2], [margin / 2, paperH - margin / 2], [margin / 2, margin / 2]], "#d4cdc0", 0.3);
 
@@ -476,6 +511,10 @@ export function toSvg(model) {
       parts.push(
         `<text x="${round(item.x)}" y="${round(item.y)}" fill="${item.color || "#1c1917"}" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="${item.size}" font-weight="${item.weight || 500}" text-anchor="${anchor}" dominant-baseline="middle">${escapeXml(item.text)}</text>`,
       );
+    } else if (item.op === "image" && item.href) {
+      parts.push(
+        `<image href="${escapeXml(item.href)}" x="${round(item.x)}" y="${round(item.y)}" width="${round(item.w)}" height="${round(item.h)}" opacity="${item.opacity ?? 0.72}" preserveAspectRatio="none"/>`,
+      );
     }
   }
   parts.push(`</svg>`);
@@ -501,6 +540,39 @@ function rgb(hex) {
   return `${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)}`;
 }
 
+function dataUrlBytes(href) {
+  const match = String(href || "").match(/^data:image\/jpeg;base64,(.+)$/i);
+  if (!match) return null;
+  const bin = atob(match[1]);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function jpegSize(bytes) {
+  if (!bytes || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  let i = 2;
+  while (i + 8 < bytes.length) {
+    if (bytes[i] !== 0xff) {
+      i += 1;
+      continue;
+    }
+    const marker = bytes[i + 1];
+    const len = (bytes[i + 2] << 8) | bytes[i + 3];
+    if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) {
+      return { h: (bytes[i + 5] << 8) | bytes[i + 6], w: (bytes[i + 7] << 8) | bytes[i + 8] };
+    }
+    i += 2 + len;
+  }
+  return null;
+}
+
+function binaryString(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return s;
+}
+
 export function toPdf(model) {
   const pt = (mm) => (mm * 72) / 25.4;
   const W = pt(model.w);
@@ -508,7 +580,23 @@ export function toPdf(model) {
   const x = (mm) => pt(mm).toFixed(2);
   const y = (mm) => (H - pt(mm)).toFixed(2);
   const cmds = [];
+  const images = [];
   for (const item of model.items) {
+    if (item.op === "image") {
+      const bytes = dataUrlBytes(item.href);
+      const size = jpegSize(bytes);
+      if (bytes && size) {
+        const name = `Im${images.length + 1}`;
+        images.push({ name, bytes, w: size.w, h: size.h });
+        const iw = pt(item.w);
+        const ih = pt(item.h);
+        cmds.push("q");
+        cmds.push(`${iw.toFixed(2)} 0 0 ${ih.toFixed(2)} ${x(item.x)} ${y(item.y + item.h)} cm`);
+        cmds.push(`/${name} Do`);
+        cmds.push("Q");
+      }
+      continue;
+    }
     if (item.op === "fill" || item.op === "stroke") {
       const pts = item.pts;
       if (!pts?.length) continue;
@@ -538,17 +626,22 @@ export function toPdf(model) {
       cmds.push("ET");
     }
   }
-  return buildPdf(W, H, cmds.join("\n"));
+  return buildPdf(W, H, cmds.join("\n"), images);
 }
 
-function buildPdf(w, h, stream) {
+function buildPdf(w, h, stream, images = []) {
   const body = stream;
+  const xobjects = images.map((img, i) => `/${img.name} ${6 + i} 0 R`).join(" ");
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w.toFixed(2)} ${h.toFixed(2)}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>`,
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w.toFixed(2)} ${h.toFixed(2)}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >>${images.length ? ` /XObject << ${xobjects} >>` : ""} >> >>`,
     `<< /Length ${body.length} >>\nstream\n${body}\nendstream`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ...images.map(
+      (img) =>
+        `<< /Type /XObject /Subtype /Image /Width ${img.w} /Height ${img.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.length} >>\nstream\n${binaryString(img.bytes)}\nendstream`,
+    ),
   ];
   let pdf = "%PDF-1.4\n";
   const xref = [0];

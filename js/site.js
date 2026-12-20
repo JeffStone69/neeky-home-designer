@@ -134,7 +134,85 @@ export function normalizeSite(raw) {
   if (terrain) site.terrain = terrain;
   const water = normalizeWater(raw.water);
   if (water != null) site.water = water;
+  const geo = normalizeGeo(raw.geo);
+  if (geo) site.geo = geo;
+  const features = normalizeFeatures(raw.features);
+  if (features.length) site.features = features;
+  const overlay = normalizeOverlay(raw.overlay);
+  if (overlay) site.overlay = overlay;
   return site;
+}
+
+export const SITE_FEATURE_KINDS = ["boundary", "road"];
+export const SITE_FEATURE_LIMIT = 240;
+export const OVERLAY_IMAGE_MAX = 900000;
+
+export function normalizeGeo(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const lat = Number(raw.lat);
+  const lon = Number(raw.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+  const geo = {
+    lat: Math.round(lat * 1e7) / 1e7,
+    lon: Math.round(lon * 1e7) / 1e7,
+    source: typeof raw.source === "string" && raw.source.trim() ? raw.source.trim().slice(0, 48) : "map",
+    attribution: typeof raw.attribution === "string" ? raw.attribution.trim().slice(0, 240) : "",
+    importedAt: typeof raw.importedAt === "string" && raw.importedAt.trim() ? raw.importedAt.trim().slice(0, 40) : "",
+  };
+  return geo;
+}
+
+export function normalizeFeature(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (!SITE_FEATURE_KINDS.includes(raw.kind)) return null;
+  if (!Array.isArray(raw.pts) || raw.pts.length < 2) return null;
+  const pts = [];
+  for (const p of raw.pts) {
+    if (!Array.isArray(p) || p.length < 2) continue;
+    const x = Number(p[0]);
+    const z = Number(p[1]);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+    pts.push([roundMm(x), roundMm(z)]);
+    if (pts.length >= 400) break;
+  }
+  if (pts.length < 2) return null;
+  const feature = { kind: raw.kind, pts };
+  if (raw.closed === true || raw.kind === "boundary") feature.closed = true;
+  if (raw.closed === false) feature.closed = false;
+  const width = Number(raw.width);
+  if (Number.isFinite(width) && width > 0) feature.width = roundMm(Math.min(40, width));
+  if (typeof raw.name === "string" && raw.name.trim()) feature.name = raw.name.trim().slice(0, 48);
+  return feature;
+}
+
+export function normalizeFeatures(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw) {
+    const feature = normalizeFeature(item);
+    if (feature) out.push(feature);
+    if (out.length >= SITE_FEATURE_LIMIT) break;
+  }
+  return out;
+}
+
+export function normalizeOverlay(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const image = typeof raw.image === "string" ? raw.image : "";
+  if (!/^data:image\/(jpeg|jpg|png);base64,/i.test(image) || image.length > OVERLAY_IMAGE_MAX) return null;
+  let x = Number(raw.x);
+  let z = Number(raw.z);
+  let w = Number(raw.w);
+  let d = Number(raw.d);
+  if (![x, z, w, d].every(Number.isFinite) || w < 1 || d < 1) return null;
+  let opacity = Number(raw.opacity);
+  if (!Number.isFinite(opacity)) opacity = 0.72;
+  opacity = Math.min(1, Math.max(0, Math.round(opacity * 100) / 100));
+  return { image, x: roundMm(x), z: roundMm(z), w: roundMm(w), d: roundMm(d), opacity };
+}
+
+export function cloneFeatures(raw) {
+  return normalizeFeatures(raw).map((feature) => ({ ...feature, pts: feature.pts.map((p) => [...p]) }));
 }
 
 export function cloneSite(raw) {

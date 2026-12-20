@@ -135,7 +135,7 @@ export function createPlan2D(canvas, getState, actions) {
     canvas.dataset.terrain = hasTerrain(s.site) ? "1" : "0";
     canvas.dataset.water = water == null ? "" : String(water);
     canvas.dataset.wand = String((s.terrainWand || []).length);
-    if (hasTerrain(s.site)) {
+    if (hasTerrain(s.site) && s.showSiteElevation !== false) {
       const { min, max } = terrainRange(terrain);
       for (let j = 0; j < terrain.rows; j++) {
         for (let i = 0; i < terrain.cols; i++) {
@@ -225,6 +225,73 @@ export function createPlan2D(canvas, getState, actions) {
       ctx.font = "500 12px IBM Plex Sans, sans-serif";
       ctx.textAlign = "left";
       ctx.fillText(`${s.terrainHover.y.toFixed(2)} m`, p.x + 8, p.y - 8);
+    }
+  }
+
+  const overlayImages = new Map();
+
+  function overlayImage(src) {
+    if (!src) return null;
+    const hit = overlayImages.get(src);
+    if (hit) return hit;
+    const img = new Image();
+    img.onload = () => draw();
+    img.src = src;
+    overlayImages.set(src, img);
+    return img;
+  }
+
+  function drawSiteMap(s, cam) {
+    const overlay = s.site?.overlay;
+    const features = s.site?.features || [];
+    canvas.dataset.mapOverlay = overlay?.image && s.showSiteOverlay !== false ? "1" : "0";
+    canvas.dataset.mapBoundaries = String(features.filter((f) => f.kind === "boundary").length);
+    canvas.dataset.mapRoads = String(features.filter((f) => f.kind === "road").length);
+    if (overlay?.image && s.showSiteOverlay !== false) {
+      const img = overlayImage(overlay.image);
+      if (img?.complete && img.naturalWidth) {
+        const a = toScreen([overlay.x, overlay.z + overlay.d], cam);
+        const b = toScreen([overlay.x + overlay.w, overlay.z], cam);
+        ctx.save();
+        ctx.globalAlpha = overlay.opacity ?? 0.72;
+        ctx.drawImage(img, a.x, a.y, b.x - a.x, b.y - a.y);
+        ctx.restore();
+      }
+    }
+    if (s.showSiteBoundaries !== false) {
+      ctx.save();
+      ctx.strokeStyle = "#6b4a2a";
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([6, 4]);
+      for (const feature of features) {
+        if (feature.kind !== "boundary" || !feature.pts?.length) continue;
+        ctx.beginPath();
+        feature.pts.forEach((p, i) => {
+          const q = toScreen(p, cam);
+          if (i === 0) ctx.moveTo(q.x, q.y);
+          else ctx.lineTo(q.x, q.y);
+        });
+        if (feature.closed !== false) ctx.closePath();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (s.showSiteRoads !== false) {
+      ctx.save();
+      ctx.strokeStyle = "#4a453c";
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = "round";
+      for (const feature of features) {
+        if (feature.kind !== "road" || !feature.pts?.length) continue;
+        ctx.beginPath();
+        feature.pts.forEach((p, i) => {
+          const q = toScreen(p, cam);
+          if (i === 0) ctx.moveTo(q.x, q.y);
+          else ctx.lineTo(q.x, q.y);
+        });
+        ctx.stroke();
+      }
+      ctx.restore();
     }
   }
 
@@ -958,6 +1025,7 @@ export function createPlan2D(canvas, getState, actions) {
     canvas.dataset.stumpMax = range.max.toFixed(3);
     drawGrid(cam);
     if (sees("ground")) drawTerrain(s, cam);
+    if (sees("ground")) drawSiteMap(s, cam);
     if (sees("shadow")) drawShadow(cam);
     if (sees("basement") && (plane === "subfloor" || s.showBasement !== false)) drawBasement(cam);
     if (sees("roof") && (!s.framing || plane === "roof")) drawRoof(cam);

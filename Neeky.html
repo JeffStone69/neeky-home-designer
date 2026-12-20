@@ -1749,6 +1749,40 @@
   touch-action: none;
 }
 
+.map-card {
+  width: min(920px, 100%);
+  max-height: calc(100vh - 56px);
+  overflow: auto;
+}
+
+.map-stage {
+  margin-top: 12px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #d7e0d2;
+}
+
+.map-canvas {
+  display: block;
+  width: 100%;
+  height: 280px;
+  touch-action: none;
+  cursor: grab;
+}
+
+.map-size-row {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.terrain-map {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+
 .plan-extrude-canvas {
   position: absolute;
   inset: 0;
@@ -2479,16 +2513,16 @@ function planarize(walls) {
         if (!uniq.length || dist(uniq[uniq.length - 1].p, c.p) > 1e-4) uniq.push(c);
       }
       let prev = w.a;
-      let first = true;
+      let first2 = true;
       for (const c of uniq) {
         if (dist(prev, c.p) > 1e-4) {
-          next.push({ ...w, id: first ? w.id : uid("w"), a: [...prev], b: [...c.p] });
-          first = false;
+          next.push({ ...w, id: first2 ? w.id : uid("w"), a: [...prev], b: [...c.p] });
+          first2 = false;
         }
         prev = c.p;
       }
       if (dist(prev, w.b) > 1e-4) {
-        next.push({ ...w, id: first ? w.id : uid("w"), a: [...prev], b: [...w.b] });
+        next.push({ ...w, id: first2 ? w.id : uid("w"), a: [...prev], b: [...w.b] });
       }
     }
     segs = next;
@@ -3995,7 +4029,73 @@ function normalizeSite(raw) {
   if (terrain) site.terrain = terrain;
   const water = normalizeWater(raw.water);
   if (water != null) site.water = water;
+  const geo = normalizeGeo(raw.geo);
+  if (geo) site.geo = geo;
+  const features = normalizeFeatures(raw.features);
+  if (features.length) site.features = features;
+  const overlay = normalizeOverlay(raw.overlay);
+  if (overlay) site.overlay = overlay;
   return site;
+}
+function normalizeGeo(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const lat = Number(raw.lat);
+  const lon = Number(raw.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+  const geo = {
+    lat: Math.round(lat * 1e7) / 1e7,
+    lon: Math.round(lon * 1e7) / 1e7,
+    source: typeof raw.source === "string" && raw.source.trim() ? raw.source.trim().slice(0, 48) : "map",
+    attribution: typeof raw.attribution === "string" ? raw.attribution.trim().slice(0, 240) : "",
+    importedAt: typeof raw.importedAt === "string" && raw.importedAt.trim() ? raw.importedAt.trim().slice(0, 40) : ""
+  };
+  return geo;
+}
+function normalizeFeature(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (!SITE_FEATURE_KINDS.includes(raw.kind)) return null;
+  if (!Array.isArray(raw.pts) || raw.pts.length < 2) return null;
+  const pts = [];
+  for (const p of raw.pts) {
+    if (!Array.isArray(p) || p.length < 2) continue;
+    const x = Number(p[0]);
+    const z = Number(p[1]);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+    pts.push([roundMm2(x), roundMm2(z)]);
+    if (pts.length >= 400) break;
+  }
+  if (pts.length < 2) return null;
+  const feature = { kind: raw.kind, pts };
+  if (raw.closed === true || raw.kind === "boundary") feature.closed = true;
+  if (raw.closed === false) feature.closed = false;
+  const width = Number(raw.width);
+  if (Number.isFinite(width) && width > 0) feature.width = roundMm2(Math.min(40, width));
+  if (typeof raw.name === "string" && raw.name.trim()) feature.name = raw.name.trim().slice(0, 48);
+  return feature;
+}
+function normalizeFeatures(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item2 of raw) {
+    const feature = normalizeFeature(item2);
+    if (feature) out.push(feature);
+    if (out.length >= SITE_FEATURE_LIMIT) break;
+  }
+  return out;
+}
+function normalizeOverlay(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const image = typeof raw.image === "string" ? raw.image : "";
+  if (!/^data:image\/(jpeg|jpg|png);base64,/i.test(image) || image.length > OVERLAY_IMAGE_MAX) return null;
+  let x = Number(raw.x);
+  let z = Number(raw.z);
+  let w = Number(raw.w);
+  let d = Number(raw.d);
+  if (![x, z, w, d].every(Number.isFinite) || w < 1 || d < 1) return null;
+  let opacity = Number(raw.opacity);
+  if (!Number.isFinite(opacity)) opacity = 0.72;
+  opacity = Math.min(1, Math.max(0, Math.round(opacity * 100) / 100));
+  return { image, x: roundMm2(x), z: roundMm2(z), w: roundMm2(w), d: roundMm2(d), opacity };
 }
 function cloneSite(raw) {
   if (raw == null) return null;
@@ -4217,7 +4317,7 @@ function seatTerrainUnderPlan(plan) {
   plan.stumps = stampStumpHeights(plan.stumps || [], site, plan);
   return plan;
 }
-var SITE_FALLS, SITE_FOUNDATIONS, SITE_GRADE_MAX, DEFAULT_CLEARANCE, SECTION_ELEV_MAX, SECTION_LIMIT, FALL_VECTOR, UPHILL, STEP_RISE, STEP_GOING, STEP_COUNT, MAX_TREADS;
+var SITE_FALLS, SITE_FOUNDATIONS, SITE_GRADE_MAX, DEFAULT_CLEARANCE, SECTION_ELEV_MAX, SECTION_LIMIT, FALL_VECTOR, UPHILL, SITE_FEATURE_KINDS, SITE_FEATURE_LIMIT, OVERLAY_IMAGE_MAX, STEP_RISE, STEP_GOING, STEP_COUNT, MAX_TREADS;
 var init_site = __esm({
   "js/site.js"() {
     init_constants();
@@ -4242,6 +4342,9 @@ var init_site = __esm({
       east: "west",
       west: "east"
     };
+    SITE_FEATURE_KINDS = ["boundary", "road"];
+    SITE_FEATURE_LIMIT = 240;
+    OVERLAY_IMAGE_MAX = 9e5;
     STEP_RISE = 0.15;
     STEP_GOING = 0.28;
     STEP_COUNT = 3;
@@ -9694,7 +9797,7 @@ function WebGLAttributes(gl) {
     }
     attribute.onUploadCallback();
   }
-  function get(attribute) {
+  function get2(attribute) {
     if (attribute.isInterleavedBufferAttribute) attribute = attribute.data;
     return buffers.get(attribute);
   }
@@ -9732,7 +9835,7 @@ function WebGLAttributes(gl) {
     }
   }
   return {
-    get,
+    get: get2,
     remove,
     update
   };
@@ -10434,7 +10537,7 @@ function WebGLCubeMaps(renderer) {
     }
     return texture;
   }
-  function get(texture) {
+  function get2(texture) {
     if (texture && texture.isTexture) {
       const mapping = texture.mapping;
       if (mapping === EquirectangularReflectionMapping || mapping === EquirectangularRefractionMapping) {
@@ -10470,7 +10573,7 @@ function WebGLCubeMaps(renderer) {
     cubemaps = /* @__PURE__ */ new WeakMap();
   }
   return {
-    get,
+    get: get2,
     dispose
   };
 }
@@ -10775,7 +10878,7 @@ function _getCommonVertexShader() {
 function WebGLCubeUVMaps(renderer) {
   let cubeUVmaps = /* @__PURE__ */ new WeakMap();
   let pmremGenerator = null;
-  function get(texture) {
+  function get2(texture) {
     if (texture && texture.isTexture) {
       const mapping = texture.mapping;
       const isEquirectMap = mapping === EquirectangularReflectionMapping || mapping === EquirectangularRefractionMapping;
@@ -10835,7 +10938,7 @@ function WebGLCubeUVMaps(renderer) {
     }
   }
   return {
-    get,
+    get: get2,
     dispose
   };
 }
@@ -10916,7 +11019,7 @@ function WebGLGeometries(gl, attributes, info, bindingStates) {
     }
     info.memory.geometries--;
   }
-  function get(object, geometry) {
+  function get2(object, geometry) {
     if (geometries[geometry.id] === true) return geometry;
     geometry.addEventListener("dispose", onGeometryDispose);
     geometries[geometry.id] = true;
@@ -10983,7 +11086,7 @@ function WebGLGeometries(gl, attributes, info, bindingStates) {
     return wireframeAttributes.get(geometry);
   }
   return {
-    get,
+    get: get2,
     update,
     getWireframeAttribute
   };
@@ -12901,7 +13004,7 @@ function WebGLProperties() {
   function has(object) {
     return properties.has(object);
   }
-  function get(object) {
+  function get2(object) {
     let map = properties.get(object);
     if (map === void 0) {
       map = {};
@@ -12920,7 +13023,7 @@ function WebGLProperties() {
   }
   return {
     has,
-    get,
+    get: get2,
     remove,
     update,
     dispose
@@ -13038,7 +13141,7 @@ function WebGLRenderList() {
 }
 function WebGLRenderLists() {
   let lists = /* @__PURE__ */ new WeakMap();
-  function get(scene, renderCallDepth) {
+  function get2(scene, renderCallDepth) {
     const listArray = lists.get(scene);
     let list;
     if (listArray === void 0) {
@@ -13058,7 +13161,7 @@ function WebGLRenderLists() {
     lists = /* @__PURE__ */ new WeakMap();
   }
   return {
-    get,
+    get: get2,
     dispose
   };
 }
@@ -13461,7 +13564,7 @@ function WebGLRenderState(extensions) {
 }
 function WebGLRenderStates(extensions) {
   let renderStates = /* @__PURE__ */ new WeakMap();
-  function get(scene, renderCallDepth = 0) {
+  function get2(scene, renderCallDepth = 0) {
     const renderStateArray = renderStates.get(scene);
     let renderState;
     if (renderStateArray === void 0) {
@@ -13481,7 +13584,7 @@ function WebGLRenderStates(extensions) {
     renderStates = /* @__PURE__ */ new WeakMap();
   }
   return {
-    get,
+    get: get2,
     dispose
   };
 }
@@ -36494,7 +36597,7 @@ void main() {
         const scope = this;
         const images = {};
         let loader;
-        function loadImage(url) {
+        function loadImage2(url) {
           scope.manager.itemStart(url);
           return loader.load(url, function() {
             scope.manager.itemEnd(url);
@@ -36507,7 +36610,7 @@ void main() {
           if (typeof image === "string") {
             const url = image;
             const path = /^(\/\/)|([a-z]+:(\/\/)?)/i.test(url) ? url : scope.resourcePath + url;
-            return loadImage(path);
+            return loadImage2(path);
           } else {
             if (image.data) {
               return {
@@ -41913,7 +42016,10 @@ function planSyncKey(plan) {
   }
   const water = hasWater(plan.site) ? String(round32(plan.site.water)) : "";
   const site = plan.site ? `${round32(plan.site.grade)}:${plan.site.fall || ""}:${plan.site.foundation || ""}` : "";
-  return [walls, openings, rooms, decks, stumps, terrainKey, water, site].join("|");
+  const overlay = plan.site?.overlay ? `${plan.site.overlay.w}x${plan.site.overlay.d}:${plan.site.overlay.opacity}:${(plan.site.overlay.image || "").length}` : "";
+  const features = String((plan.site?.features || []).length);
+  const layers = `${plan.showSiteOverlay !== false}:${plan.showSiteBoundaries !== false}:${plan.showSiteRoads !== false}`;
+  return [walls, openings, rooms, decks, stumps, terrainKey, water, site, overlay, features, layers].join("|");
 }
 function shouldRebuildExtrude(prevKey, plan) {
   return planSyncKey(plan) !== String(prevKey || "");
@@ -42972,6 +43078,119 @@ var init_OrbitControls = __esm({
   }
 });
 
+// js/map-scene.js
+function dropGroup(scene, group) {
+  if (!group) return;
+  scene.remove(group);
+  group.traverse((obj) => {
+    obj.geometry?.dispose();
+    if (obj.material) {
+      if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+      else {
+        obj.material.map?.dispose();
+        obj.material.dispose();
+      }
+    }
+  });
+}
+function overlayMesh(plan, overlay, onReady) {
+  const terrain = plan.site?.terrain;
+  const positions = [];
+  const uvs = [];
+  const push = (x, z) => {
+    positions.push(x, groundHeight(x, z, plan) + 0.03, z);
+    uvs.push((x - overlay.x) / overlay.w, (z - overlay.z) / overlay.d);
+  };
+  if (hasTerrain(plan.site) && terrain) {
+    for (let j = 0; j < terrain.rows; j++) {
+      for (let i = 0; i < terrain.cols; i++) {
+        const x0 = terrain.x + i * terrain.cell;
+        const z0 = terrain.z + j * terrain.cell;
+        const x1 = x0 + terrain.cell;
+        const z1 = z0 + terrain.cell;
+        push(x0, z0);
+        push(x1, z0);
+        push(x1, z1);
+        push(x0, z0);
+        push(x1, z1);
+        push(x0, z1);
+      }
+    }
+  } else {
+    push(overlay.x, overlay.z);
+    push(overlay.x + overlay.w, overlay.z);
+    push(overlay.x + overlay.w, overlay.z + overlay.d);
+    push(overlay.x, overlay.z);
+    push(overlay.x + overlay.w, overlay.z + overlay.d);
+    push(overlay.x, overlay.z + overlay.d);
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new Float32BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+  geo.computeVertexNormals();
+  const texture = new TextureLoader().load(overlay.image, () => onReady?.());
+  texture.colorSpace = SRGBColorSpace;
+  const mat = new MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    opacity: overlay.opacity ?? 0.72,
+    depthWrite: false,
+    side: DoubleSide
+  });
+  const mesh = new Mesh(geo, mat);
+  mesh.name = "site-overlay";
+  mesh.renderOrder = 1;
+  return mesh;
+}
+function lineFromPts(plan, pts, closed, material) {
+  const points = [];
+  const list = closed && pts.length ? [...pts, pts[0]] : pts;
+  for (const p of list) {
+    points.push(new Vector3(p[0], groundHeight(p[0], p[1], plan) + 0.06, p[1]));
+  }
+  const geo = new BufferGeometry().setFromPoints(points);
+  const line = new Line(geo, material);
+  line.computeLineDistances();
+  return line;
+}
+function syncSiteMap(scene, plan, prev, onReady) {
+  dropGroup(scene, prev);
+  const group = new Group();
+  group.name = "site-map";
+  const overlay = plan?.site?.overlay;
+  const showOverlay = plan?.showSiteOverlay !== false;
+  const showBounds = plan?.showSiteBoundaries !== false;
+  const showRoads = plan?.showSiteRoads !== false;
+  let overlayCount = 0;
+  let boundCount = 0;
+  let roadCount = 0;
+  if (overlay?.image && showOverlay) {
+    group.add(overlayMesh(plan, overlay, onReady));
+    overlayCount = 1;
+  }
+  const dash = new LineDashedMaterial({ color: 7031338, dashSize: 0.45, gapSize: 0.28 });
+  const roadMat = new LineBasicMaterial({ color: 4867388 });
+  for (const feature of plan?.site?.features || []) {
+    if (!feature?.pts?.length) continue;
+    if (feature.kind === "boundary" && showBounds) {
+      group.add(lineFromPts(plan, feature.pts, feature.closed !== false, dash));
+      boundCount += 1;
+    } else if (feature.kind === "road" && showRoads) {
+      group.add(lineFromPts(plan, feature.pts, false, roadMat));
+      roadCount += 1;
+    }
+  }
+  scene.add(group);
+  return { group, overlayCount, boundCount, roadCount };
+}
+var init_map_scene = __esm({
+  "js/map-scene.js"() {
+    init_three_module();
+    init_site();
+    init_terrain();
+  }
+});
+
 // js/plan-extrude.js
 var plan_extrude_exports = {};
 __export(plan_extrude_exports, {
@@ -43075,6 +43294,7 @@ function createPlanExtrude(canvas, options = {}) {
   scene.add(labels);
   let groundMesh = null;
   let waterMesh = null;
+  let siteMap = null;
   let lastPlan = null;
   let lastKey = "";
   let raf = 0;
@@ -43259,6 +43479,13 @@ function createPlanExtrude(canvas, options = {}) {
     clearHouse();
     syncGround(next);
     syncWater(next);
+    const mapped = syncSiteMap(scene, next, siteMap?.group, () => {
+      dirty = true;
+    });
+    siteMap = mapped;
+    canvas.dataset.mapOverlay = String(mapped.overlayCount);
+    canvas.dataset.mapBoundaries = String(mapped.boundCount);
+    canvas.dataset.mapRoads = String(mapped.roadCount);
     const built = buildHouse(next);
     hideRoof(built);
     while (built.children.length) house.add(built.children[0]);
@@ -43349,6 +43576,7 @@ var init_plan_extrude = __esm({
     init_look3d();
     init_site();
     init_terrain();
+    init_map_scene();
   }
 });
 
@@ -43437,6 +43665,7 @@ function createView3D(canvas) {
   let waterMesh = null;
   let hoverRing = null;
   let wandMesh = null;
+  let siteMap = null;
   let lastPlan = null;
   let terrainOn = false;
   let onTerrainDown = null;
@@ -43894,6 +44123,13 @@ function createView3D(canvas) {
     clearHouse();
     syncGround(plan);
     syncWater(plan);
+    const mapped = syncSiteMap(scene, plan, siteMap?.group, () => {
+      dirty = true;
+    });
+    siteMap = mapped;
+    canvas.dataset.mapOverlay = String(mapped.overlayCount);
+    canvas.dataset.mapBoundaries = String(mapped.boundCount);
+    canvas.dataset.mapRoads = String(mapped.roadCount);
     syncWand(plan);
     syncHover(plan);
     addGrid(plan);
@@ -43912,6 +44148,7 @@ function createView3D(canvas) {
     canvas.dataset.stumpMin = stumpCount ? stumpMin.toFixed(3) : "0";
     placeSun(plan);
     applyPlanLayers(plan);
+    if (hasRelief(plan) || basementCuts(plan).length) ground.visible = false;
   }
   function fit(plan) {
     const b = planBox(plan);
@@ -44261,6 +44498,7 @@ var init_view3d = __esm({
     init_roof();
     init_site();
     init_terrain();
+    init_map_scene();
     init_sun();
     CLICK_PX = 5;
     VIEW3D_LOOK = {
@@ -44689,7 +44927,7 @@ function createCommands(state, api) {
     if (!state.site) return;
     const site = normalizeSite(state.site);
     const d = defaultSite();
-    const plain = site.grade === d.grade && site.fall === d.fall && site.clearance === d.clearance && site.access === d.access && site.foundation === d.foundation && !site.sections && !site.terrain && site.water == null && site.floorY == null && site.autoSeat !== false;
+    const plain = site.grade === d.grade && site.fall === d.fall && site.clearance === d.clearance && site.access === d.access && site.foundation === d.foundation && !site.sections && !site.terrain && site.water == null && site.floorY == null && site.autoSeat !== false && !site.geo && !site.features && !site.overlay;
     state.site = plain ? null : site;
   }
   function writeTerrain(terrain) {
@@ -48344,6 +48582,28 @@ function planEntities(state) {
   const line = (layer, a, b) => entities.push({ kind: "line", layer, a: [...a], b: [...b] });
   const poly = (layer, pts) => entities.push({ kind: "poly", layer, pts: pts.map((p) => [...p]) });
   const text = (layer, at, value, h = 0.18) => entities.push({ kind: "text", layer, at: [...at], text: String(value), h });
+  if (state.site?.overlay?.image) {
+    entities.push({
+      kind: "image",
+      layer: "OVERLAY",
+      image: state.site.overlay.image,
+      x: state.site.overlay.x,
+      z: state.site.overlay.z,
+      w: state.site.overlay.w,
+      d: state.site.overlay.d,
+      opacity: state.site.overlay.opacity ?? 0.72
+    });
+  }
+  for (const feature of state.site?.features || []) {
+    if (!feature?.pts?.length) continue;
+    if (feature.kind === "boundary") {
+      if (feature.closed === false) {
+        for (let i = 0; i < feature.pts.length - 1; i++) line("BOUNDARY", feature.pts[i], feature.pts[i + 1]);
+      } else poly("BOUNDARY", feature.pts);
+    } else if (feature.kind === "road") {
+      for (let i = 0; i < feature.pts.length - 1; i++) line("ROAD", feature.pts[i], feature.pts[i + 1]);
+    }
+  }
   const basement = basementModel(state);
   if (basement) {
     poly("BASEMENT", rectCorners(basement.rect));
@@ -48531,6 +48791,7 @@ function layoutSheet(state, opts = {}) {
     if (e.kind === "line") extra.push(e.a, e.b);
     else if (e.kind === "poly") extra.push(...e.pts);
     else if (e.kind === "text") extra.push(e.at);
+    else if (e.kind === "image") extra.push([e.x, e.z], [e.x + e.w, e.z + e.d]);
   }
   const b = sceneBounds(state.walls, extra) || { minX: 0, minZ: 0, maxX: 10, maxZ: 8, w: 10, h: 8 };
   const pad = 1.1;
@@ -48560,7 +48821,19 @@ function layoutSheet(state, opts = {}) {
   const label = (x, y, text, size, anchor = "start", weight = 500) => items.push({ op: "text", x, y, text, size, anchor, color: "#1c1917", weight });
   items.push({ op: "fill", pts: [[0, 0], [paperW, 0], [paperW, paperH], [0, paperH]], color: "#f7f4ec" });
   for (const e of entities) {
+    if (e.kind === "image" && e.layer === "OVERLAY") {
+      const a = map([e.x, e.z + e.d]);
+      const b2 = map([e.x + e.w, e.z]);
+      items.push({ op: "image", x: a[0], y: a[1], w: b2[0] - a[0], h: b2[1] - a[1], href: e.image, opacity: e.opacity ?? 0.72 });
+    }
+  }
+  for (const e of entities) {
     if (e.kind === "poly" && e.layer === "SHADOW") fill2(e.pts.map(map), "#d4cbb8");
+  }
+  for (const e of entities) {
+    if (e.kind === "poly" && e.layer === "BOUNDARY") stroke([...e.pts.map(map), map(e.pts[0])], "#6b4a2a", 0.3, [1.6, 1.1]);
+    else if (e.kind === "line" && e.layer === "BOUNDARY") stroke([map(e.a), map(e.b)], "#6b4a2a", 0.3, [1.6, 1.1]);
+    else if (e.kind === "line" && e.layer === "ROAD") stroke([map(e.a), map(e.b)], "#4a453c", 0.55);
   }
   stroke([[margin / 2, margin / 2], [paperW - margin / 2, margin / 2], [paperW - margin / 2, paperH - margin / 2], [margin / 2, paperH - margin / 2], [margin / 2, margin / 2]], "#d4cdc0", 0.3);
   for (const e of entities) {
@@ -48771,6 +49044,10 @@ function toSvg(model) {
       parts.push(
         `<text x="${round(item2.x)}" y="${round(item2.y)}" fill="${item2.color || "#1c1917"}" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="${item2.size}" font-weight="${item2.weight || 500}" text-anchor="${anchor}" dominant-baseline="middle">${escapeXml(item2.text)}</text>`
       );
+    } else if (item2.op === "image" && item2.href) {
+      parts.push(
+        `<image href="${escapeXml(item2.href)}" x="${round(item2.x)}" y="${round(item2.y)}" width="${round(item2.w)}" height="${round(item2.h)}" opacity="${item2.opacity ?? 0.72}" preserveAspectRatio="none"/>`
+      );
     }
   }
   parts.push(`</svg>`);
@@ -48789,6 +49066,36 @@ function rgb(hex) {
   const b = parseInt(n.slice(4, 6), 16) / 255;
   return `${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)}`;
 }
+function dataUrlBytes(href) {
+  const match = String(href || "").match(/^data:image\/jpeg;base64,(.+)$/i);
+  if (!match) return null;
+  const bin = atob(match[1]);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function jpegSize(bytes) {
+  if (!bytes || bytes[0] !== 255 || bytes[1] !== 216) return null;
+  let i = 2;
+  while (i + 8 < bytes.length) {
+    if (bytes[i] !== 255) {
+      i += 1;
+      continue;
+    }
+    const marker = bytes[i + 1];
+    const len = bytes[i + 2] << 8 | bytes[i + 3];
+    if (marker === 192 || marker === 193 || marker === 194) {
+      return { h: bytes[i + 5] << 8 | bytes[i + 6], w: bytes[i + 7] << 8 | bytes[i + 8] };
+    }
+    i += 2 + len;
+  }
+  return null;
+}
+function binaryString(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return s;
+}
 function toPdf(model) {
   const pt = (mm) => mm * 72 / 25.4;
   const W = pt(model.w);
@@ -48796,7 +49103,23 @@ function toPdf(model) {
   const x = (mm) => pt(mm).toFixed(2);
   const y = (mm) => (H - pt(mm)).toFixed(2);
   const cmds = [];
+  const images = [];
   for (const item2 of model.items) {
+    if (item2.op === "image") {
+      const bytes = dataUrlBytes(item2.href);
+      const size = jpegSize(bytes);
+      if (bytes && size) {
+        const name = `Im${images.length + 1}`;
+        images.push({ name, bytes, w: size.w, h: size.h });
+        const iw = pt(item2.w);
+        const ih = pt(item2.h);
+        cmds.push("q");
+        cmds.push(`${iw.toFixed(2)} 0 0 ${ih.toFixed(2)} ${x(item2.x)} ${y(item2.y + item2.h)} cm`);
+        cmds.push(`/${name} Do`);
+        cmds.push("Q");
+      }
+      continue;
+    }
     if (item2.op === "fill" || item2.op === "stroke") {
       const pts = item2.pts;
       if (!pts?.length) continue;
@@ -48826,19 +49149,26 @@ function toPdf(model) {
       cmds.push("ET");
     }
   }
-  return buildPdf(W, H, cmds.join("\n"));
+  return buildPdf(W, H, cmds.join("\n"), images);
 }
-function buildPdf(w, h, stream) {
+function buildPdf(w, h, stream, images = []) {
   const body = stream;
+  const xobjects = images.map((img, i) => `/${img.name} ${6 + i} 0 R`).join(" ");
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w.toFixed(2)} ${h.toFixed(2)}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>`,
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w.toFixed(2)} ${h.toFixed(2)}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >>${images.length ? ` /XObject << ${xobjects} >>` : ""} >> >>`,
     `<< /Length ${body.length} >>
 stream
 ${body}
 endstream`,
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ...images.map(
+      (img) => `<< /Type /XObject /Subtype /Image /Width ${img.w} /Height ${img.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.length} >>
+stream
+${binaryString(img.bytes)}
+endstream`
+    )
   ];
   let pdf = "%PDF-1.4\n";
   const xref = [0];
@@ -49357,6 +49687,38 @@ function validatePlan(data) {
     }
     if (data.site.autoSeat != null && typeof data.site.autoSeat !== "boolean") {
       errors.push("Site auto-seat must be true or false.");
+    }
+    if (data.site.geo != null) {
+      if (typeof data.site.geo !== "object" || Array.isArray(data.site.geo)) {
+        errors.push("Site geo must be an object.");
+      } else if (!normalizeGeo(data.site.geo)) {
+        errors.push("Site geo must include a finite latitude and longitude.");
+      }
+    }
+    if (data.site.features != null && !Array.isArray(data.site.features)) {
+      errors.push("Site features must be a list.");
+    }
+    (Array.isArray(data.site.features) ? data.site.features : []).forEach((feature, i) => {
+      if (!feature || typeof feature !== "object" || Array.isArray(feature)) {
+        errors.push(`Site feature ${i + 1} is not an object.`);
+        return;
+      }
+      if (!SITE_FEATURE_KINDS.includes(feature.kind)) {
+        errors.push(`Site feature ${i + 1} must be a boundary or a road.`);
+      }
+      if (!Array.isArray(feature.pts) || feature.pts.length < 2) {
+        errors.push(`Site feature ${i + 1} needs at least two points.`);
+      }
+    });
+    if (Array.isArray(data.site.features) && data.site.features.length > SITE_FEATURE_LIMIT) {
+      errors.push(`Site features must be ${SITE_FEATURE_LIMIT} or fewer.`);
+    }
+    if (data.site.overlay != null) {
+      if (typeof data.site.overlay !== "object" || Array.isArray(data.site.overlay)) {
+        errors.push("Site overlay must be an object.");
+      } else if (!normalizeOverlay(data.site.overlay)) {
+        errors.push(`Site overlay must be a JPEG or PNG data URL of at most ${OVERLAY_IMAGE_MAX} characters, with a finite rectangle.`);
+      }
     }
   }
   if (data.basement != null && (typeof data.basement !== "object" || Array.isArray(data.basement))) {
@@ -50114,7 +50476,13 @@ function cloneAssembly(plan) {
     mep: cloneMep(plan.mep),
     basement: plan.basement ? cloneBasement(plan.basement) : null,
     roof: plan.roof ? cloneRoof(plan.roof) : plan.roof,
-    site: plan.site ? { ...plan.site, terrain: plan.site.terrain ? cloneTerrain(plan.site.terrain) : plan.site.terrain } : plan.site
+    site: plan.site ? {
+      ...plan.site,
+      terrain: plan.site.terrain ? cloneTerrain(plan.site.terrain) : plan.site.terrain,
+      geo: plan.site.geo ? { ...plan.site.geo } : plan.site.geo,
+      features: plan.site.features ? plan.site.features.map((feature) => ({ ...feature, pts: feature.pts.map((p) => [...p]) })) : plan.site.features,
+      overlay: plan.site.overlay ? { ...plan.site.overlay } : plan.site.overlay
+    } : plan.site
   };
 }
 function restoreAssembly(plan, snap2) {
@@ -50134,7 +50502,15 @@ function restoreAssembly(plan, snap2) {
   plan.mep = cloneMep(snap2.mep);
   plan.basement = snap2.basement ? cloneBasement(snap2.basement) : null;
   if (snap2.roof) plan.roof = cloneRoof(snap2.roof);
-  if (snap2.site) plan.site = { ...snap2.site, terrain: snap2.site.terrain ? cloneTerrain(snap2.site.terrain) : snap2.site.terrain };
+  if (snap2.site) {
+    plan.site = {
+      ...snap2.site,
+      terrain: snap2.site.terrain ? cloneTerrain(snap2.site.terrain) : snap2.site.terrain,
+      geo: snap2.site.geo ? { ...snap2.site.geo } : snap2.site.geo,
+      features: snap2.site.features ? snap2.site.features.map((feature) => ({ ...feature, pts: feature.pts.map((p) => [...p]) })) : snap2.site.features,
+      overlay: snap2.site.overlay ? { ...snap2.site.overlay } : snap2.site.overlay
+    };
+  }
   return plan;
 }
 function applyPlacement(plan, { dx = 0, dz = 0, angle: angle2 = 0, pivot = null } = {}) {
@@ -50239,7 +50615,7 @@ function createPlan2D(canvas, getState, actions) {
     canvas.dataset.terrain = hasTerrain(s.site) ? "1" : "0";
     canvas.dataset.water = water == null ? "" : String(water);
     canvas.dataset.wand = String((s.terrainWand || []).length);
-    if (hasTerrain(s.site)) {
+    if (hasTerrain(s.site) && s.showSiteElevation !== false) {
       const { min, max } = terrainRange(terrain);
       for (let j = 0; j < terrain.rows; j++) {
         for (let i = 0; i < terrain.cols; i++) {
@@ -50324,6 +50700,70 @@ function createPlan2D(canvas, getState, actions) {
       ctx.font = "500 12px IBM Plex Sans, sans-serif";
       ctx.textAlign = "left";
       ctx.fillText(`${s.terrainHover.y.toFixed(2)} m`, p.x + 8, p.y - 8);
+    }
+  }
+  const overlayImages = /* @__PURE__ */ new Map();
+  function overlayImage(src) {
+    if (!src) return null;
+    const hit = overlayImages.get(src);
+    if (hit) return hit;
+    const img = new Image();
+    img.onload = () => draw();
+    img.src = src;
+    overlayImages.set(src, img);
+    return img;
+  }
+  function drawSiteMap(s, cam) {
+    const overlay = s.site?.overlay;
+    const features = s.site?.features || [];
+    canvas.dataset.mapOverlay = overlay?.image && s.showSiteOverlay !== false ? "1" : "0";
+    canvas.dataset.mapBoundaries = String(features.filter((f) => f.kind === "boundary").length);
+    canvas.dataset.mapRoads = String(features.filter((f) => f.kind === "road").length);
+    if (overlay?.image && s.showSiteOverlay !== false) {
+      const img = overlayImage(overlay.image);
+      if (img?.complete && img.naturalWidth) {
+        const a = toScreen([overlay.x, overlay.z + overlay.d], cam);
+        const b = toScreen([overlay.x + overlay.w, overlay.z], cam);
+        ctx.save();
+        ctx.globalAlpha = overlay.opacity ?? 0.72;
+        ctx.drawImage(img, a.x, a.y, b.x - a.x, b.y - a.y);
+        ctx.restore();
+      }
+    }
+    if (s.showSiteBoundaries !== false) {
+      ctx.save();
+      ctx.strokeStyle = "#6b4a2a";
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([6, 4]);
+      for (const feature of features) {
+        if (feature.kind !== "boundary" || !feature.pts?.length) continue;
+        ctx.beginPath();
+        feature.pts.forEach((p, i) => {
+          const q = toScreen(p, cam);
+          if (i === 0) ctx.moveTo(q.x, q.y);
+          else ctx.lineTo(q.x, q.y);
+        });
+        if (feature.closed !== false) ctx.closePath();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (s.showSiteRoads !== false) {
+      ctx.save();
+      ctx.strokeStyle = "#4a453c";
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = "round";
+      for (const feature of features) {
+        if (feature.kind !== "road" || !feature.pts?.length) continue;
+        ctx.beginPath();
+        feature.pts.forEach((p, i) => {
+          const q = toScreen(p, cam);
+          if (i === 0) ctx.moveTo(q.x, q.y);
+          else ctx.lineTo(q.x, q.y);
+        });
+        ctx.stroke();
+      }
+      ctx.restore();
     }
   }
   function drawSection(section, cam, ghost) {
@@ -51033,6 +51473,7 @@ function createPlan2D(canvas, getState, actions) {
     canvas.dataset.stumpMax = range.max.toFixed(3);
     drawGrid(cam);
     if (sees("ground")) drawTerrain(s, cam);
+    if (sees("ground")) drawSiteMap(s, cam);
     if (sees("shadow")) drawShadow(cam);
     if (sees("basement") && (plane === "subfloor" || s.showBasement !== false)) drawBasement(cam);
     if (sees("roof") && (!s.framing || plane === "roof")) drawRoof(cam);
@@ -52730,6 +53171,9 @@ function siteFromWizard(input) {
   });
   if (input?.site?.terrain) site.terrain = input.site.terrain;
   if (input?.site?.water != null) site.water = input.site.water;
+  if (input?.site?.geo) site.geo = input.site.geo;
+  if (input?.site?.features) site.features = input.site.features;
+  if (input?.site?.overlay) site.overlay = input.site.overlay;
   site.access = uphillSide(site.fall);
   return site;
 }
@@ -52782,6 +53226,7 @@ function defaultWizardDraft(site) {
     importName: "",
     importWarning: "",
     importError: "",
+    mapAttribution: "",
     parsed: null,
     site: keep ? cloneSite(current) : siteFromGenerate({ preset: "flat", grade: 0, fall: "south", current }),
     sizePreset: "family",
@@ -52812,6 +53257,9 @@ function siteFromGenerate({ preset, grade, fall, current }) {
     const next = { ...base, grade: 0, fall: fall || base.fall, terrain: void 0, water: void 0 };
     delete next.terrain;
     delete next.water;
+    delete next.geo;
+    delete next.features;
+    delete next.overlay;
     return normalizeSite(next);
   }
   const built = terrainPreset(preset === "slope" ? "slope" : preset, { grade, fall });
@@ -52823,6 +53271,9 @@ function siteFromGenerate({ preset, grade, fall, current }) {
     water: built.water
   });
   if (built.water == null) delete site.water;
+  delete site.geo;
+  delete site.features;
+  delete site.overlay;
   return site;
 }
 function applyImportToDraft(draft, result) {
@@ -52851,8 +53302,30 @@ function questionnaireSite(draft) {
   });
   if (draft.site?.terrain) site.terrain = cloneTerrain(draft.site.terrain);
   if (draft.site?.water != null) site.water = draft.site.water;
+  if (draft.site?.geo) site.geo = { ...draft.site.geo };
+  if (draft.site?.features) site.features = draft.site.features.map((feature) => ({ ...feature, pts: feature.pts.map((p) => [...p]) }));
+  if (draft.site?.overlay) site.overlay = { ...draft.site.overlay };
   site.access = draft.access || uphillSide(site.fall);
   return site;
+}
+function applyMapImportToDraft(draft, result) {
+  const site = normalizeSite({
+    ...draft.site || defaultSite(),
+    grade: 0,
+    terrain: result.terrain,
+    geo: result.geo,
+    features: result.features,
+    overlay: result.overlay
+  });
+  return {
+    ...draft,
+    source: "map",
+    preset: "map",
+    site,
+    importWarning: result.warning || "",
+    importError: "",
+    mapAttribution: result.geo?.attribution || result.attribution || ""
+  };
 }
 function shiftPlan2(plan, dx, dz) {
   const move = (p) => {
@@ -54184,6 +54657,7 @@ function shellHtml() {
     </div>
     <div id="popover" class="popover" hidden></div>
     <div id="setup-wizard" class="setup-wizard" role="dialog" aria-modal="true" aria-labelledby="setup-title" hidden></div>
+    <div id="map-import" class="setup-wizard map-import" role="dialog" aria-modal="true" aria-labelledby="map-import-title" hidden></div>
     <input id="file-in" type="file" accept="application/json,.json" hidden />
     <input id="terrain-in" type="file" accept=".glb,.obj,.ply,.stl,.las,.png,.jpg,.jpeg" hidden />
   </div>`;
@@ -54704,13 +55178,21 @@ function wizardTerrainStep(draft) {
   ).join("");
   const grade = Math.round(Number(draft.grade) || 0);
   const importOn = draft.source === "import";
+  const mapOn = draft.source === "map";
   return `
     <p class="wizard-lede">Choose or import the ground first. The plan is not replaced until you commit.</p>
     <div class="chips">
-      ${wizardChip("source", "generate", "Generate", !importOn)}
+      ${wizardChip("source", "generate", "Generate", !importOn && !mapOn)}
       ${wizardChip("source", "import", "Import", importOn)}
+      ${wizardChip("source", "map", "From map", mapOn)}
     </div>
-    ${importOn ? `<p class="wizard-label">Scan or heightmap</p>
+    ${mapOn ? `<p class="wizard-label">Public map</p>
+    <p class="wizard-note">Search an address, paste coordinates, or paste a full Google Maps URL. The fetch runs only when you import. The saved plan stays offline.</p>
+    <div class="wizard-import-row">
+      <button type="button" data-setup="open-map">Import from map</button>
+      <span id="wizard-map-status">${escapeHtml(draft.site?.geo ? `${draft.site.geo.lat.toFixed(5)}, ${draft.site.geo.lon.toFixed(5)}` : "No map site yet")}</span>
+    </div>
+    ${draft.mapAttribution || draft.site?.geo?.attribution ? `<p class="wizard-note">${escapeHtml(draft.mapAttribution || draft.site.geo.attribution)}</p>` : ""}` : importOn ? `<p class="wizard-label">Scan or heightmap</p>
     <p class="wizard-note">Accepts .glb, .obj, .ply, .stl, .las, and PNG or JPG heightmaps. Export uncompressed .glb or .obj from Scaniverse or Blender.</p>
     <div class="wizard-import-row">
       <button type="button" data-setup="pick-terrain">Choose terrain file</button>
@@ -55155,6 +55637,17 @@ function terrainPanelHtml(state) {
         <button type="button" data-wand-act="clear">Clear</button>
       </div>
     </div>
+    <div class="terrain-map">
+      <button type="button" id="terrain-map">Import from map</button>
+      ${state.site?.geo ? `<p class="terrain-note">${escapeHtml(state.site.geo.attribution || "Imported map site")}</p>
+      <label class="terrain-field keep"><input id="site-elev" type="checkbox"${state.showSiteElevation === false ? "" : " checked"} /> Elevation</label>
+      <label class="terrain-field keep"><input id="site-overlay" type="checkbox"${state.showSiteOverlay === false ? "" : " checked"} /> Aerial overlay</label>
+      <label class="terrain-field keep"><input id="site-bounds" type="checkbox"${state.showSiteBoundaries === false ? "" : " checked"} /> Lot boundaries</label>
+      <label class="terrain-field keep"><input id="site-roads" type="checkbox"${state.showSiteRoads === false ? "" : " checked"} /> Roadways</label>
+      <label class="terrain-field">Overlay opacity
+        <input id="site-overlay-opacity" type="range" min="0" max="1" step="0.05" value="${Number(state.site.overlay?.opacity ?? 0.72)}" ${state.site.overlay ? "" : "disabled"} />
+      </label>` : ""}
+    </div>
     <div class="terrain-foot">
       <button type="button" id="terrain-place">Move / Place House</button>
       <button type="button" id="terrain-reset">Reset terrain</button>
@@ -55200,6 +55693,1448 @@ init_paint();
 init_power();
 init_roof();
 init_site();
+
+// js/map-geo.js
+init_terrain();
+var MAP_SHORTLINK_MESSAGE = "Short Google Maps links cannot be opened from this page. Paste the full URL or the coordinates.";
+var QLD_BOUNDS = { south: -29.2, north: -9.1, west: 137.9, east: 153.6 };
+var MAX_LAT = 85.05112878;
+function roundMm15(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function clamp8(n, lo, hi) {
+  return Math.min(hi, Math.max(lo, n));
+}
+function isFiniteCoord(lat, lon) {
+  return Number.isFinite(lat) && Number.isFinite(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+}
+function inQueensland(lat, lon) {
+  return isFiniteCoord(lat, lon) && lat >= QLD_BOUNDS.south && lat <= QLD_BOUNDS.north && lon >= QLD_BOUNDS.west && lon <= QLD_BOUNDS.east;
+}
+function looksLikeQueensland(text) {
+  return /\b(qld|queensland)\b/i.test(String(text || ""));
+}
+function parsePair(a, b) {
+  const lat = Number(a);
+  const lon = Number(b);
+  if (!isFiniteCoord(lat, lon)) return null;
+  return { lat, lon };
+}
+function parseLatLngText(text) {
+  const raw = String(text || "").trim();
+  const match = raw.match(/^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$/);
+  if (!match) return null;
+  return parsePair(match[1], match[2]);
+}
+function decodeUrl(text) {
+  try {
+    return decodeURIComponent(String(text || "").replace(/\+/g, " "));
+  } catch {
+    return String(text || "");
+  }
+}
+function parseGoogleMapsUrl(text) {
+  const raw = String(text || "").trim();
+  if (!raw) return null;
+  if (/maps\.app\.goo\.gl/i.test(raw) || /(?:^|\/\/)goo\.gl\/maps\//i.test(raw)) {
+    return { error: MAP_SHORTLINK_MESSAGE };
+  }
+  if (!/google\.[^/\s]+\/maps|maps\.google\.|\/maps\//i.test(raw) && !/^https?:/i.test(raw)) return null;
+  const href = decodeUrl(raw);
+  const bang = href.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+  if (bang) {
+    const pair = parsePair(bang[1], bang[2]);
+    if (pair) return pair;
+  }
+  const at = href.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+  if (at) {
+    const pair = parsePair(at[1], at[2]);
+    if (pair) return pair;
+  }
+  const q = href.match(/[?&](?:q|query|ll)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/i);
+  if (q) {
+    const pair = parsePair(q[1], q[2]);
+    if (pair) return pair;
+  }
+  const search = href.match(/\/maps\/search\/(-?\d+(?:\.\d+)?),\s*\+?(-?\d+(?:\.\d+)?)/i);
+  if (search) {
+    const pair = parsePair(search[1], search[2]);
+    if (pair) return pair;
+  }
+  return null;
+}
+function parseLocationInput(text) {
+  const raw = String(text || "").trim();
+  if (!raw) return { kind: "empty" };
+  if (/maps\.app\.goo\.gl/i.test(raw) || /(?:^|\/\/)goo\.gl\/maps\//i.test(raw)) {
+    return { kind: "error", message: MAP_SHORTLINK_MESSAGE };
+  }
+  const maps2 = parseGoogleMapsUrl(raw);
+  if (maps2?.error) return { kind: "error", message: maps2.error };
+  if (maps2) return { kind: "coords", lat: maps2.lat, lon: maps2.lon, source: "maps-url" };
+  const pair = parseLatLngText(raw);
+  if (pair) return { kind: "coords", lat: pair.lat, lon: pair.lon, source: "coords" };
+  return { kind: "address", query: raw };
+}
+function metresPerDegree(lat) {
+  const phi = Number(lat) * Math.PI / 180;
+  const mLat = 111132.92 - 559.82 * Math.cos(2 * phi) + 1.175 * Math.cos(4 * phi);
+  const mLon = 111412.84 * Math.cos(phi) - 93.5 * Math.cos(3 * phi);
+  return { mLat, mLon };
+}
+function lonLatToLocal(lon, lat, origin) {
+  const { mLat, mLon } = metresPerDegree(origin.lat);
+  return [roundMm15((lon - origin.lon) * mLon), roundMm15((lat - origin.lat) * mLat)];
+}
+function localToLonLat(x, z, origin) {
+  const { mLat, mLon } = metresPerDegree(origin.lat);
+  return {
+    lon: origin.lon + x / mLon,
+    lat: origin.lat + z / mLat
+  };
+}
+function lonLatToTile(lon, lat, z) {
+  const n = 2 ** z;
+  const x = (lon + 180) / 360 * n;
+  const clamped = clamp8(lat, -MAX_LAT, MAX_LAT);
+  const s = Math.sin(clamped * Math.PI / 180);
+  const y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n;
+  return [x, y];
+}
+function tileToLonLat(x, y, z) {
+  const n = 2 ** z;
+  const lon = x / n * 360 - 180;
+  const latRad = Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n)));
+  return { lon, lat: latRad * 180 / Math.PI };
+}
+function chooseMapGrid(widthM, depthM) {
+  let w = Math.max(8, Number(widthM) || 80);
+  let d = Math.max(8, Number(depthM) || 80);
+  w = Math.min(160, w);
+  d = Math.min(160, d);
+  let cell = 1;
+  if (w / cell > TERRAIN_MAX_CELLS || d / cell > TERRAIN_MAX_CELLS) cell = 2;
+  const cols = Math.max(1, Math.min(TERRAIN_MAX_CELLS, Math.round(w / cell)));
+  const rows = Math.max(1, Math.min(TERRAIN_MAX_CELLS, Math.round(d / cell)));
+  return {
+    cell,
+    cols,
+    rows,
+    w: cols * cell,
+    d: rows * cell
+  };
+}
+function siteBoxFromSize(widthM, depthM) {
+  const grid = chooseMapGrid(widthM, depthM);
+  return {
+    x: roundMm15(-grid.w / 2),
+    z: roundMm15(-grid.d / 2),
+    w: grid.w,
+    d: grid.d,
+    cell: grid.cell,
+    cols: grid.cols,
+    rows: grid.rows
+  };
+}
+function boxLonLat(box, origin) {
+  const sw = localToLonLat(box.x, box.z, origin);
+  const ne = localToLonLat(box.x + box.w, box.z + box.d, origin);
+  return {
+    west: Math.min(sw.lon, ne.lon),
+    south: Math.min(sw.lat, ne.lat),
+    east: Math.max(sw.lon, ne.lon),
+    north: Math.max(sw.lat, ne.lat)
+  };
+}
+function outCode(x, z, box) {
+  let code = 0;
+  if (x < box.x) code |= 1;
+  else if (x > box.x + box.w) code |= 2;
+  if (z < box.z) code |= 4;
+  else if (z > box.z + box.d) code |= 8;
+  return code;
+}
+function clipSegment(a, b, box) {
+  let [x0, z0] = a;
+  let [x1, z1] = b;
+  let c0 = outCode(x0, z0, box);
+  let c1 = outCode(x1, z1, box);
+  for (let i = 0; i < 8; i++) {
+    if (!(c0 | c1)) return [[roundMm15(x0), roundMm15(z0)], [roundMm15(x1), roundMm15(z1)]];
+    if (c0 & c1) return null;
+    const c = c0 || c1;
+    let x = 0;
+    let z = 0;
+    if (c & 8) {
+      x = x0 + (x1 - x0) * (box.z + box.d - z0) / (z1 - z0 || 1e-12);
+      z = box.z + box.d;
+    } else if (c & 4) {
+      x = x0 + (x1 - x0) * (box.z - z0) / (z1 - z0 || 1e-12);
+      z = box.z;
+    } else if (c & 2) {
+      z = z0 + (z1 - z0) * (box.x + box.w - x0) / (x1 - x0 || 1e-12);
+      x = box.x + box.w;
+    } else {
+      z = z0 + (z1 - z0) * (box.x - x0) / (x1 - x0 || 1e-12);
+      x = box.x;
+    }
+    if (c === c0) {
+      x0 = x;
+      z0 = z;
+      c0 = outCode(x0, z0, box);
+    } else {
+      x1 = x;
+      z1 = z;
+      c1 = outCode(x1, z1, box);
+    }
+  }
+  return null;
+}
+function clipPolyline(pts, box) {
+  if (!Array.isArray(pts) || pts.length < 2 || !box) return [];
+  const parts = [];
+  let current = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const clipped = clipSegment(pts[i], pts[i + 1], box);
+    if (!clipped) {
+      if (current.length >= 2) parts.push(current);
+      current = [];
+      continue;
+    }
+    if (!current.length) current.push(clipped[0]);
+    else {
+      const last = current[current.length - 1];
+      if (Math.hypot(last[0] - clipped[0][0], last[1] - clipped[0][1]) > 1e-6) {
+        if (current.length >= 2) parts.push(current);
+        current = [clipped[0]];
+      }
+    }
+    current.push(clipped[1]);
+  }
+  if (current.length >= 2) parts.push(current);
+  return parts;
+}
+function insideEdge(p, edge, box) {
+  if (edge === 0) return p[0] >= box.x - 1e-9;
+  if (edge === 1) return p[0] <= box.x + box.w + 1e-9;
+  if (edge === 2) return p[1] >= box.z - 1e-9;
+  return p[1] <= box.z + box.d + 1e-9;
+}
+function intersectEdge(a, b, edge, box) {
+  const [x0, z0] = a;
+  const [x1, z1] = b;
+  if (edge === 0 || edge === 1) {
+    const x = edge === 0 ? box.x : box.x + box.w;
+    const t2 = (x - x0) / (x1 - x0 || 1e-12);
+    return [roundMm15(x), roundMm15(z0 + (z1 - z0) * t2)];
+  }
+  const z = edge === 2 ? box.z : box.z + box.d;
+  const t = (z - z0) / (z1 - z0 || 1e-12);
+  return [roundMm15(x0 + (x1 - x0) * t), roundMm15(z)];
+}
+function clipPolygon(pts, box) {
+  if (!Array.isArray(pts) || pts.length < 3 || !box) return [];
+  let ring = pts.map((p) => [Number(p[0]), Number(p[1])]).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+  if (ring.length >= 2) {
+    const first2 = ring[0];
+    const last = ring[ring.length - 1];
+    if (Math.hypot(first2[0] - last[0], first2[1] - last[1]) < 1e-9) ring = ring.slice(0, -1);
+  }
+  for (let edge = 0; edge < 4; edge++) {
+    const next = [];
+    for (let i = 0; i < ring.length; i++) {
+      const cur = ring[i];
+      const prev = ring[(i + ring.length - 1) % ring.length];
+      const curIn = insideEdge(cur, edge, box);
+      const prevIn = insideEdge(prev, edge, box);
+      if (curIn) {
+        if (!prevIn) next.push(intersectEdge(prev, cur, edge, box));
+        next.push([roundMm15(cur[0]), roundMm15(cur[1])]);
+      } else if (prevIn) {
+        next.push(intersectEdge(prev, cur, edge, box));
+      }
+    }
+    ring = next;
+    if (!ring.length) return [];
+  }
+  return ring.length >= 3 ? ring : [];
+}
+function geojsonRings(geometry) {
+  if (!geometry) return [];
+  if (geometry.type === "Polygon") return geometry.coordinates || [];
+  if (geometry.type === "MultiPolygon") return (geometry.coordinates || []).flat();
+  return [];
+}
+function geojsonLines(geometry) {
+  if (!geometry) return [];
+  if (geometry.type === "LineString") return [geometry.coordinates || []];
+  if (geometry.type === "MultiLineString") return geometry.coordinates || [];
+  if (geometry.type === "Polygon") return geometry.coordinates || [];
+  if (geometry.type === "MultiPolygon") return (geometry.coordinates || []).flat();
+  return [];
+}
+function projectRing(coords, origin) {
+  return (coords || []).map((c) => lonLatToLocal(Number(c[0]), Number(c[1]), origin)).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+}
+
+// js/map-tiff.js
+function asBytes2(input) {
+  if (!input) return new Uint8Array();
+  if (input instanceof Uint8Array) return input;
+  if (input instanceof ArrayBuffer) return new Uint8Array(input);
+  if (ArrayBuffer.isView(input)) return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+  return new Uint8Array();
+}
+function typeSize(type) {
+  if (type === 1 || type === 2 || type === 6 || type === 7) return 1;
+  if (type === 3 || type === 8) return 2;
+  if (type === 4 || type === 9 || type === 11) return 4;
+  if (type === 5 || type === 10 || type === 12) return 8;
+  return 0;
+}
+function readValues(view, bytes, entry, le) {
+  const size = typeSize(entry.type);
+  const count = entry.count;
+  const nbytes = size * count;
+  if (!size || !count) return [];
+  let offset = entry.value;
+  if (nbytes <= 4) {
+    const packed = new Uint8Array(4);
+    const tmp2 = new DataView(packed.buffer);
+    tmp2.setUint32(0, entry.value, le);
+    offset = 0;
+    const local = new DataView(packed.buffer);
+    return readTyped(local, packed, 0, entry.type, count, le);
+  }
+  if (offset < 0 || offset + nbytes > bytes.length) return [];
+  return readTyped(view, bytes, offset, entry.type, count, le);
+}
+function readTyped(view, bytes, offset, type, count, le) {
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const p = offset + i * typeSize(type);
+    if (type === 1 || type === 7) out.push(bytes[p]);
+    else if (type === 2) out.push(bytes[p]);
+    else if (type === 3) out.push(view.getUint16(p, le));
+    else if (type === 4) out.push(view.getUint32(p, le));
+    else if (type === 5) {
+      const n = view.getUint32(p, le);
+      const d = view.getUint32(p + 4, le) || 1;
+      out.push(n / d);
+    } else if (type === 6) out.push(view.getInt8(p));
+    else if (type === 8) out.push(view.getInt16(p, le));
+    else if (type === 9) out.push(view.getInt32(p, le));
+    else if (type === 11) out.push(view.getFloat32(p, le));
+    else if (type === 12) out.push(view.getFloat64(p, le));
+    else out.push(0);
+  }
+  if (type === 2) {
+    let text = "";
+    for (const c of out) {
+      if (!c) break;
+      text += String.fromCharCode(c);
+    }
+    return text;
+  }
+  return out;
+}
+function first(value, fallback = 0) {
+  if (Array.isArray(value)) return value.length ? value[0] : fallback;
+  if (typeof value === "number") return value;
+  return fallback;
+}
+function parseNoData(text) {
+  if (text == null || text === "") return null;
+  const n = Number(String(text).trim());
+  return Number.isFinite(n) ? n : null;
+}
+function readSample(view, offset, bits, format, le) {
+  if (bits === 32 && format === 3) return view.getFloat32(offset, le);
+  if (bits === 64 && format === 3) return view.getFloat64(offset, le);
+  if (bits === 32 && format === 2) return view.getInt32(offset, le);
+  if (bits === 16 && format === 1) return view.getUint16(offset, le);
+  if (bits === 16 && format === 2) return view.getInt16(offset, le);
+  if (bits === 8 && format === 1) return view.getUint8(offset);
+  return view.getFloat32(offset, le);
+}
+function decodeFloat32GeoTiff(input) {
+  const bytes = asBytes2(input);
+  if (bytes.length < 8) throw new Error("The elevation file is too short.");
+  const le = bytes[0] === 73 && bytes[1] === 73;
+  const be = bytes[0] === 77 && bytes[1] === 77;
+  if (!le && !be) throw new Error("The elevation file is not a TIFF.");
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const magic = view.getUint16(2, le);
+  if (magic !== 42) throw new Error("The elevation file is not a classic TIFF.");
+  let ifd = view.getUint32(4, le);
+  if (ifd + 2 > bytes.length) throw new Error("The elevation TIFF directory is missing.");
+  const count = view.getUint16(ifd, le);
+  const tags = {};
+  let cursor = ifd + 2;
+  for (let i = 0; i < count; i++) {
+    if (cursor + 12 > bytes.length) break;
+    const tag = view.getUint16(cursor, le);
+    const type = view.getUint16(cursor + 2, le);
+    const n = view.getUint32(cursor + 4, le);
+    const value = view.getUint32(cursor + 8, le);
+    tags[tag] = readValues(view, bytes, { type, count: n, value }, le);
+    cursor += 12;
+  }
+  const width = first(tags[256]);
+  const height = first(tags[257]);
+  const bits = first(tags[258], 32);
+  const compression = first(tags[259], 1);
+  const samples = first(tags[277], 1);
+  const format = first(tags[339], 3);
+  if (!width || !height) throw new Error("The elevation TIFF size is missing.");
+  if (compression !== 1) throw new Error("The elevation TIFF is compressed. This import reads uncompressed Float32 only.");
+  if (bits !== 32 && bits !== 64) throw new Error("The elevation TIFF is not floating-point.");
+  const nodata = parseNoData(typeof tags[42113] === "string" ? tags[42113] : null);
+  const values = new Float32Array(width * height);
+  values.fill(Number.NaN);
+  const bytesPer = bits / 8;
+  const tileW = first(tags[322], 0);
+  const tileH = first(tags[323], 0);
+  if (tileW && tileH && tags[324]) {
+    const offsets = Array.isArray(tags[324]) ? tags[324] : [tags[324]];
+    const counts = Array.isArray(tags[325]) ? tags[325] : [first(tags[325], tileW * tileH * bytesPer * samples)];
+    const tilesX = Math.ceil(width / tileW);
+    const tilesY = Math.ceil(height / tileH);
+    for (let ty = 0; ty < tilesY; ty++) {
+      for (let tx = 0; tx < tilesX; tx++) {
+        const index = ty * tilesX + tx;
+        const start = offsets[index];
+        const length = counts[index] || tileW * tileH * bytesPer * samples;
+        if (start == null || start + length > bytes.length) continue;
+        for (let row = 0; row < tileH; row++) {
+          const y = ty * tileH + row;
+          if (y >= height) break;
+          for (let col = 0; col < tileW; col++) {
+            const x = tx * tileW + col;
+            if (x >= width) break;
+            const p = start + (row * tileW + col) * bytesPer * samples;
+            values[y * width + x] = readSample(view, p, bits, format, le);
+          }
+        }
+      }
+    }
+  } else {
+    const rowsPerStrip = first(tags[278], height);
+    const offsets = Array.isArray(tags[273]) ? tags[273] : [first(tags[273])];
+    const counts = Array.isArray(tags[279]) ? tags[279] : [first(tags[279], width * rowsPerStrip * bytesPer * samples)];
+    for (let strip = 0; strip < offsets.length; strip++) {
+      const start = offsets[strip];
+      const y0 = strip * rowsPerStrip;
+      const rows = Math.min(rowsPerStrip, height - y0);
+      if (start == null || start + (counts[strip] || 0) > bytes.length) continue;
+      for (let row = 0; row < rows; row++) {
+        for (let x = 0; x < width; x++) {
+          const p = start + (row * width + x) * bytesPer * samples;
+          values[(y0 + row) * width + x] = readSample(view, p, bits, format, le);
+        }
+      }
+    }
+  }
+  if (nodata != null) {
+    for (let i = 0; i < values.length; i++) {
+      if (values[i] === nodata || !Number.isFinite(values[i])) values[i] = Number.NaN;
+    }
+  }
+  return { width, height, values, nodata, littleEndian: le };
+}
+function sampleGeoTiff(dem, u, v) {
+  if (!dem?.values || !dem.width || !dem.height) return null;
+  const x = Math.min(dem.width - 1, Math.max(0, u));
+  const y = Math.min(dem.height - 1, Math.max(0, v));
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  const x1 = Math.min(dem.width - 1, x0 + 1);
+  const y1 = Math.min(dem.height - 1, y0 + 1);
+  const tx = x - x0;
+  const ty = y - y0;
+  const h00 = dem.values[y0 * dem.width + x0];
+  const h10 = dem.values[y0 * dem.width + x1];
+  const h01 = dem.values[y1 * dem.width + x0];
+  const h11 = dem.values[y1 * dem.width + x1];
+  const pick = [h00, h10, h01, h11].filter(Number.isFinite);
+  if (!pick.length) return null;
+  const a = Number.isFinite(h00) ? h00 : pick[0];
+  const b = Number.isFinite(h10) ? h10 : a;
+  const c = Number.isFinite(h01) ? h01 : a;
+  const d = Number.isFinite(h11) ? h11 : b;
+  const top = a + (b - a) * tx;
+  const bot = c + (d - c) * tx;
+  return top + (bot - top) * ty;
+}
+
+// js/map-elev.js
+init_terrain();
+function roundMm16(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function asBytes3(input) {
+  if (!input) return new Uint8Array();
+  if (input instanceof Uint8Array) return input;
+  if (input instanceof ArrayBuffer) return new Uint8Array(input);
+  if (ArrayBuffer.isView(input)) return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+  return new Uint8Array();
+}
+function decodeTerrarium(r, g, b) {
+  return r * 256 + g + b / 256 - 32768;
+}
+function decodeTerrariumRgba(image) {
+  const width = image.width;
+  const height = image.height;
+  const rgba = image.rgba;
+  const values = new Float32Array(width * height);
+  for (let i = 0; i < width * height; i++) {
+    values[i] = decodeTerrarium(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]);
+  }
+  return { width, height, values, nodata: null };
+}
+async function inflateZlib2(bytes) {
+  if (typeof DecompressionStream !== "function") throw new Error("This browser cannot unpack an elevation PNG.");
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+function paeth2(a, b, c) {
+  const p = a + b - c;
+  const pa = Math.abs(p - a);
+  const pb = Math.abs(p - b);
+  const pc = Math.abs(p - c);
+  if (pa <= pb && pa <= pc) return a;
+  if (pb <= pc) return b;
+  return c;
+}
+async function decodePngRgba(input) {
+  const data = asBytes3(input);
+  if (data.length < 24 || data[0] !== 137 || data[1] !== 80) throw new Error("The elevation tile is not a PNG.");
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  let depth = 8;
+  let color = 0;
+  const idat = [];
+  while (offset + 8 <= data.length) {
+    const length = view.getUint32(offset);
+    const type = String.fromCharCode(data[offset + 4], data[offset + 5], data[offset + 6], data[offset + 7]);
+    const chunk = data.subarray(offset + 8, offset + 8 + length);
+    if (type === "IHDR") {
+      width = view.getUint32(offset + 8);
+      height = view.getUint32(offset + 12);
+      depth = data[offset + 16];
+      color = data[offset + 17];
+    } else if (type === "IDAT") idat.push(chunk);
+    else if (type === "IEND") break;
+    offset += 12 + length;
+  }
+  if (!width || !height) throw new Error("The elevation PNG size is missing.");
+  if (depth !== 8) throw new Error("The elevation PNG must be 8-bit.");
+  const packed = new Uint8Array(idat.reduce((n, c) => n + c.length, 0));
+  let cursor = 0;
+  for (const chunk of idat) {
+    packed.set(chunk, cursor);
+    cursor += chunk.length;
+  }
+  const raw = await inflateZlib2(packed);
+  const channels = { 0: 1, 2: 3, 4: 2, 6: 4 }[color];
+  if (!channels) throw new Error("The elevation PNG colour type is not supported.");
+  const stride = width * channels;
+  const rgba = new Uint8Array(width * height * 4);
+  let src = 0;
+  let prev = new Uint8Array(stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[src++];
+    const row = raw.subarray(src, src + stride);
+    src += stride;
+    const out = new Uint8Array(stride);
+    for (let i = 0; i < stride; i++) {
+      const left = i >= channels ? out[i - channels] : 0;
+      const up = prev[i];
+      const ul = i >= channels ? prev[i - channels] : 0;
+      let val = row[i];
+      if (filter === 1) val = val + left & 255;
+      else if (filter === 2) val = val + up & 255;
+      else if (filter === 3) val = val + Math.floor((left + up) / 2) & 255;
+      else if (filter === 4) val = val + paeth2(left, up, ul) & 255;
+      out[i] = val;
+    }
+    prev = out;
+    for (let x = 0; x < width; x++) {
+      const o = (y * width + x) * 4;
+      if (color === 2) {
+        rgba[o] = out[x * 3];
+        rgba[o + 1] = out[x * 3 + 1];
+        rgba[o + 2] = out[x * 3 + 2];
+        rgba[o + 3] = 255;
+      } else if (color === 6) {
+        rgba[o] = out[x * 4];
+        rgba[o + 1] = out[x * 4 + 1];
+        rgba[o + 2] = out[x * 4 + 2];
+        rgba[o + 3] = out[x * 4 + 3];
+      } else if (color === 0) {
+        rgba[o] = rgba[o + 1] = rgba[o + 2] = out[x];
+        rgba[o + 3] = 255;
+      } else {
+        rgba[o] = rgba[o + 1] = rgba[o + 2] = out[x * 2];
+        rgba[o + 3] = out[x * 2 + 1];
+      }
+    }
+  }
+  return { width, height, rgba };
+}
+async function decodeTerrariumPng(input) {
+  return decodeTerrariumRgba(await decodePngRgba(input));
+}
+function median(values) {
+  const list = values.filter(Number.isFinite).slice().sort((a, b) => a - b);
+  if (!list.length) return 0;
+  const mid = Math.floor(list.length / 2);
+  return list.length % 2 ? list[mid] : (list[mid - 1] + list[mid]) / 2;
+}
+function fillMissing(values) {
+  const next = values.slice();
+  for (let pass = 0; pass < 6; pass++) {
+    let missing = 0;
+    for (let i = 0; i < next.length; i++) {
+      if (Number.isFinite(next[i])) continue;
+      missing += 1;
+      let sum = 0;
+      let n = 0;
+      for (const j of [i - 1, i + 1]) {
+        if (j >= 0 && j < next.length && Number.isFinite(next[j])) {
+          sum += next[j];
+          n += 1;
+        }
+      }
+      if (n) next[i] = sum / n;
+    }
+    if (!missing) break;
+  }
+  return next.map((h) => Number.isFinite(h) ? h : 0);
+}
+function centreRelief(heights) {
+  const filled = fillMissing(heights);
+  const rawMin = Math.min(...filled);
+  const rawMax = Math.max(...filled);
+  const relief = rawMax - rawMin;
+  const mid = median(filled);
+  const centred = filled.map((h) => roundMm16(Math.min(TERRAIN_H_MAX, Math.max(TERRAIN_H_MIN, h - mid))));
+  const warning = relief > RELIEF_WARN_M ? `This terrain has ${relief.toFixed(1)} m of relief. Heights were centred on the median and clamped to ±8 m.` : null;
+  return { heights: centred, warning, relief, median: mid };
+}
+function sampleGrid(box, sample) {
+  const heights = [];
+  for (let j = 0; j <= box.rows; j++) {
+    for (let i = 0; i <= box.cols; i++) {
+      heights.push(sample(box.x + i * box.cell, box.z + j * box.cell));
+    }
+  }
+  return heights;
+}
+function terrainFromHeights(box, heights) {
+  return { x: box.x, z: box.z, cell: box.cell, cols: box.cols, rows: box.rows, heights };
+}
+function resampleGeoTiffToTerrain(dem, box, origin) {
+  const raw = sampleGrid(box, (x, z) => {
+    const ll = localToLonLat(x, z, origin);
+    const geo = box.lonlat;
+    const u = (ll.lon - geo.west) / Math.max(1e-12, geo.east - geo.west) * (dem.width - 1);
+    const v = (geo.north - ll.lat) / Math.max(1e-12, geo.north - geo.south) * (dem.height - 1);
+    const h = sampleGeoTiff(dem, u, v);
+    return h == null ? Number.NaN : h;
+  });
+  const centred = centreRelief(raw);
+  return {
+    terrain: terrainFromHeights(box, centred.heights),
+    warning: centred.warning,
+    relief: centred.relief
+  };
+}
+function mosaicSample(tiles, lon, lat, z) {
+  const [fx, fy] = lonLatToTile(lon, lat, z);
+  const tx = Math.floor(fx);
+  const ty = Math.floor(fy);
+  const tile = tiles.get(`${z}/${tx}/${ty}`);
+  if (!tile) return null;
+  const u = (fx - tx) * (tile.width - 1);
+  const v = (fy - ty) * (tile.height - 1);
+  return sampleGeoTiff(tile, u, v);
+}
+function resampleTerrariumToTerrain(tiles, box, origin, zoom) {
+  const z = Math.max(0, Math.min(15, zoom || 15));
+  const raw = sampleGrid(box, (x, zLocal) => {
+    const ll = localToLonLat(x, zLocal, origin);
+    const h = mosaicSample(tiles, ll.lon, ll.lat, z);
+    return h == null ? Number.NaN : h;
+  });
+  const centred = centreRelief(raw);
+  return {
+    terrain: terrainFromHeights(box, centred.heights),
+    warning: centred.warning,
+    relief: centred.relief
+  };
+}
+function terrariumTilesForBox(lonlat, zoom = 15) {
+  const z = Math.max(0, Math.min(15, zoom));
+  const nw = lonLatToTile(lonlat.west, lonlat.north, z);
+  const se = lonLatToTile(lonlat.east, lonlat.south, z);
+  const x0 = Math.floor(Math.min(nw[0], se[0]));
+  const x1 = Math.floor(Math.max(nw[0], se[0]));
+  const y0 = Math.floor(Math.min(nw[1], se[1]));
+  const y1 = Math.floor(Math.max(nw[1], se[1]));
+  const tiles = [];
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) tiles.push({ z, x, y });
+  }
+  return tiles;
+}
+
+// js/map-fetch.js
+var QLD_GEOCODE = "https://spatial-gis.information.qld.gov.au/arcgis/rest/services/Location/QldCompositeLocator/GeocodeServer/findAddressCandidates";
+var QLD_DEM = "https://spatial-img.information.qld.gov.au/arcgis/rest/services/Elevation/QldDem/ImageServer/exportImage";
+var QLD_IMAGERY = "https://spatial-img.information.qld.gov.au/arcgis/rest/services/Basemaps/LatestStateProgram_AllUsers/ImageServer/exportImage";
+var QLD_CADASTRE = "https://spatial-gis.information.qld.gov.au/arcgis/rest/services/PlanningCadastre/LandParcelPropertyFramework/MapServer/4/query";
+var QLD_ROADS = "https://spatial-gis.information.qld.gov.au/arcgis/rest/services/Transportation/RoadsAndTracks/MapServer/10/query";
+var ESRI_IMAGERY = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile";
+var TERRARIUM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium";
+var NOMINATIM = "https://nominatim.openstreetmap.org/search";
+var PHOTON = "https://photon.komoot.io/api/";
+var QLD_ATTRIBUTION = "Elevation, cadastre, roads, and imagery © State of Queensland. Planning-only site import.";
+var GLOBAL_ATTRIBUTION = "Elevation © Mapzen / AWS Terrain Tiles. Imagery © Esri, Maxar, Earthstar Geographics. Geocoding © OpenStreetMap contributors.";
+function fetchOf(opts) {
+  return opts?.fetchImpl || globalThis.fetch;
+}
+async function get(url, opts, as = "json") {
+  const fetchImpl = fetchOf(opts);
+  if (typeof fetchImpl !== "function") throw new Error("This browser cannot fetch map data.");
+  let response;
+  try {
+    response = await fetchImpl(url, { method: "GET" });
+  } catch {
+    throw new Error("The map service could not be reached. Check the connection and try again.");
+  }
+  if (!response || !response.ok) {
+    throw new Error(`The map service returned ${response?.status || "an error"}.`);
+  }
+  if (as === "bytes") return new Uint8Array(await response.arrayBuffer());
+  if (as === "blob") return response.blob();
+  return response.json();
+}
+function qldGeocodeUrl(query) {
+  const params = new URLSearchParams({
+    SingleLine: query,
+    f: "json",
+    maxLocations: "5",
+    outSR: "4326"
+  });
+  return `${QLD_GEOCODE}?${params}`;
+}
+function nominatimUrl(query) {
+  const params = new URLSearchParams({ q: query, format: "json", limit: "5" });
+  return `${NOMINATIM}?${params}`;
+}
+function photonUrl(query) {
+  const params = new URLSearchParams({ q: query, limit: "5" });
+  return `${PHOTON}?${params}`;
+}
+async function searchAddress(query, opts = {}) {
+  const text = String(query || "").trim();
+  if (!text) throw new Error("Type an address, coordinates, or a Google Maps URL.");
+  const preferQld = opts.preferQld || looksLikeQueensland(text);
+  const hits = [];
+  if (preferQld) {
+    try {
+      const data = await get(qldGeocodeUrl(text), opts);
+      for (const row of data?.candidates || []) {
+        const lon = Number(row.location?.x);
+        const lat = Number(row.location?.y);
+        if (Number.isFinite(lat) && Number.isFinite(lon)) {
+          hits.push({ lat, lon, label: row.address || text, source: "qld-locator" });
+        }
+      }
+    } catch (err) {
+      if (!opts.allowFallback) throw err;
+    }
+  }
+  if (!hits.length) {
+    try {
+      const data = await get(photonUrl(text), opts);
+      for (const row of data?.features || []) {
+        const lon = Number(row.geometry?.coordinates?.[0]);
+        const lat = Number(row.geometry?.coordinates?.[1]);
+        const label = row.properties?.name || row.properties?.street || text;
+        if (Number.isFinite(lat) && Number.isFinite(lon)) hits.push({ lat, lon, label, source: "photon" });
+      }
+    } catch {
+    }
+  }
+  if (!hits.length) {
+    const data = await get(nominatimUrl(text), opts);
+    for (const row of Array.isArray(data) ? data : []) {
+      const lat = Number(row.lat);
+      const lon = Number(row.lon);
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        hits.push({ lat, lon, label: row.display_name || text, source: "nominatim" });
+      }
+    }
+  }
+  if (!hits.length) throw new Error("No matching location was found.");
+  return hits;
+}
+async function resolveLocation(text, opts = {}) {
+  const parsed = parseLocationInput(text);
+  if (parsed.kind === "empty") throw new Error("Type an address, coordinates, or a Google Maps URL.");
+  if (parsed.kind === "error") throw new Error(parsed.message);
+  if (parsed.kind === "coords") {
+    return { lat: parsed.lat, lon: parsed.lon, label: `${parsed.lat.toFixed(5)}, ${parsed.lon.toFixed(5)}`, source: parsed.source };
+  }
+  const hits = await searchAddress(parsed.query, { ...opts, preferQld: opts.preferQld ?? looksLikeQueensland(parsed.query) });
+  return hits[0];
+}
+function envelopeQuery(base, lonlat, extra = {}) {
+  const params = new URLSearchParams({
+    geometry: `${lonlat.west},${lonlat.south},${lonlat.east},${lonlat.north}`,
+    geometryType: "esriGeometryEnvelope",
+    inSR: "4326",
+    spatialRel: "esriSpatialRelIntersects",
+    outFields: "*",
+    returnGeometry: "true",
+    outSR: "4326",
+    f: "geojson",
+    ...extra
+  });
+  return `${base}?${params}`;
+}
+function qldDemUrl(lonlat, width, height) {
+  const params = new URLSearchParams({
+    bbox: `${lonlat.west},${lonlat.south},${lonlat.east},${lonlat.north}`,
+    bboxSR: "4326",
+    imageSR: "4326",
+    size: `${width},${height}`,
+    format: "tiff",
+    pixelType: "F32",
+    interpolation: "RSP_BilinearInterpolation",
+    f: "image"
+  });
+  return `${QLD_DEM}?${params}`;
+}
+function qldImageryUrl(lonlat, width, height) {
+  const params = new URLSearchParams({
+    bbox: `${lonlat.west},${lonlat.south},${lonlat.east},${lonlat.north}`,
+    bboxSR: "4326",
+    imageSR: "4326",
+    size: `${width},${height}`,
+    format: "jpg",
+    f: "image"
+  });
+  return `${QLD_IMAGERY}?${params}`;
+}
+function esriTileUrl(z, y, x) {
+  return `${ESRI_IMAGERY}/${z}/${y}/${x}`;
+}
+function terrariumTileUrl(z, x, y) {
+  return `${TERRARIUM}/${z}/${x}/${y}.png`;
+}
+async function fetchElevation(box, origin, opts = {}) {
+  const lonlat = box.lonlat || boxLonLat(box, origin);
+  const nextBox = { ...box, lonlat };
+  if (inQueensland(origin.lat, origin.lon)) {
+    const width = Math.max(8, box.cols + 1);
+    const height = Math.max(8, box.rows + 1);
+    const bytes = await get(qldDemUrl(lonlat, width, height), opts, "bytes");
+    const dem = decodeFloat32GeoTiff(bytes);
+    return { ...resampleGeoTiffToTerrain(dem, nextBox, origin), source: "qld-dem", attribution: QLD_ATTRIBUTION };
+  }
+  const tiles = /* @__PURE__ */ new Map();
+  for (const tile of terrariumTilesForBox(lonlat, 15)) {
+    const bytes = await get(terrariumTileUrl(tile.z, tile.x, tile.y), opts, "bytes");
+    tiles.set(`${tile.z}/${tile.x}/${tile.y}`, await decodeTerrariumPng(bytes));
+  }
+  return {
+    ...resampleTerrariumToTerrain(tiles, nextBox, origin, 15),
+    source: "terrarium",
+    attribution: GLOBAL_ATTRIBUTION
+  };
+}
+function featureName(props, kind) {
+  if (!props) return "";
+  if (kind === "road") return String(props.road_name_full || props.ROAD_NAME || props.name || "").slice(0, 48);
+  return String(props.lotplan || props.LOTPLAN || props.name || "").slice(0, 48);
+}
+function featuresFromGeojson(geojson, origin, box, kind) {
+  const out = [];
+  for (const feature of geojson?.features || []) {
+    const name = featureName(feature.properties, kind);
+    if (kind === "boundary") {
+      for (const ring of geojsonRings(feature.geometry)) {
+        const local = projectRing(ring, origin);
+        const clipped = clipPolygon(local, box);
+        if (clipped.length >= 3) {
+          const row = { kind: "boundary", pts: clipped, closed: true };
+          if (name) row.name = name;
+          out.push(row);
+        }
+      }
+    } else {
+      for (const line of geojsonLines(feature.geometry)) {
+        const local = projectRing(line, origin);
+        for (const part of clipPolyline(local, box)) {
+          const row = { kind: "road", pts: part, width: 4 };
+          if (name) row.name = name;
+          out.push(row);
+        }
+      }
+    }
+  }
+  return out;
+}
+async function fetchCadastre(box, origin, opts = {}) {
+  if (!inQueensland(origin.lat, origin.lon)) return [];
+  const lonlat = box.lonlat || boxLonLat(box, origin);
+  const geojson = await get(envelopeQuery(QLD_CADASTRE, lonlat), opts);
+  return featuresFromGeojson(geojson, origin, box, "boundary");
+}
+async function fetchRoads(box, origin, opts = {}) {
+  if (!inQueensland(origin.lat, origin.lon)) return [];
+  const lonlat = box.lonlat || boxLonLat(box, origin);
+  const geojson = await get(envelopeQuery(QLD_ROADS, lonlat), opts);
+  return featuresFromGeojson(geojson, origin, box, "road");
+}
+async function fetchCadastreAt(lat, lon, opts = {}) {
+  if (!inQueensland(lat, lon)) return null;
+  const params = new URLSearchParams({
+    geometry: `${lon},${lat}`,
+    geometryType: "esriGeometryPoint",
+    inSR: "4326",
+    spatialRel: "esriSpatialRelIntersects",
+    outFields: "*",
+    returnGeometry: "true",
+    outSR: "4326",
+    f: "geojson"
+  });
+  const geojson = await get(`${QLD_CADASTRE}?${params}`, opts);
+  return geojson?.features?.[0] || null;
+}
+async function fetchAerialBytes(box, origin, opts = {}) {
+  const lonlat = box.lonlat || boxLonLat(box, origin);
+  if (inQueensland(origin.lat, origin.lon)) {
+    const size = Math.min(1024, Math.max(256, Math.round(Math.max(box.w, box.d) * 8)));
+    return { bytes: await get(qldImageryUrl(lonlat, size, size), opts, "bytes"), mime: "image/jpeg", lonlat };
+  }
+  return { lonlat, tiles: true };
+}
+function overlayFromBox(box, image, opacity = 0.72) {
+  return {
+    image,
+    x: box.x,
+    z: box.z,
+    w: box.w,
+    d: box.d,
+    opacity
+  };
+}
+function lotRingLocal(feature, origin) {
+  const ring = geojsonRings(feature?.geometry)[0];
+  return ring ? projectRing(ring, origin) : [];
+}
+
+// js/map-ui.js
+var TILE = 256;
+function clamp9(n, lo, hi) {
+  return Math.min(hi, Math.max(lo, n));
+}
+function loadImage(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("The aerial imagery could not be loaded."));
+    img.src = url;
+  });
+}
+async function blobToImage(blob) {
+  const url = URL.createObjectURL(blob);
+  try {
+    return await loadImage(url);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+function jpegDataUrl(canvas, quality) {
+  return canvas.toDataURL("image/jpeg", quality);
+}
+async function compactJpeg(source, maxPx = 1024) {
+  const scale = Math.min(1, maxPx / Math.max(source.width, source.height));
+  const w = Math.max(1, Math.round(source.width * scale));
+  const h = Math.max(1, Math.round(source.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(source, 0, 0, w, h);
+  let quality = 0.72;
+  let url = jpegDataUrl(canvas, quality);
+  while (url.length > 7e5 && quality > 0.42) {
+    quality -= 0.08;
+    url = jpegDataUrl(canvas, quality);
+  }
+  return url;
+}
+function mapImportHtml() {
+  return `<div id="map-import" class="setup-wizard map-import" role="dialog" aria-modal="true" aria-labelledby="map-import-title" hidden>
+    <form class="setup-card wizard-wide map-card" id="map-import-form" autocomplete="off">
+      <h2 id="map-import-title">Import from map</h2>
+      <p class="wizard-lede">Search once, then the site stays in the saved plan. Imagery, elevation, lot lines, and roads are stored locally.</p>
+      <label class="wizard-clear">Address, coordinates, or Google Maps URL
+        <input id="map-location" name="location" autocomplete="off" placeholder="Belli Park QLD or -26.4811, 152.8710" />
+      </label>
+      <div class="wizard-import-row">
+        <button type="button" data-map="search">Search</button>
+        <span id="map-place">No location yet</span>
+      </div>
+      <p class="wizard-warn" id="map-error" hidden></p>
+      <div class="map-stage">
+        <canvas id="map-canvas" class="map-canvas" width="720" height="360" aria-label="Map area picker"></canvas>
+      </div>
+      <p class="wizard-note">Drag to pan, scroll to zoom, drag the box or its corners. North is up. In Queensland, click a lot to fit the box.</p>
+      <div class="map-size-row">
+        <label class="wizard-clear">Width (m)
+          <input id="map-width" inputmode="decimal" value="80" />
+        </label>
+        <label class="wizard-clear">Depth (m)
+          <input id="map-depth" inputmode="decimal" value="80" />
+        </label>
+      </div>
+      <p class="wizard-label">Layers</p>
+      <div class="chips">
+        <label class="wizard-check"><input type="checkbox" id="map-layer-elev" checked /> Elevation</label>
+        <label class="wizard-check"><input type="checkbox" id="map-layer-aerial" checked /> Aerial ground overlay</label>
+        <label class="wizard-check"><input type="checkbox" id="map-layer-lots" checked /> Lot boundaries</label>
+        <label class="wizard-check"><input type="checkbox" id="map-layer-roads" checked /> Roadways</label>
+      </div>
+      <p class="wizard-note" id="map-attribution"></p>
+      <div class="wizard-actions">
+        <button type="button" data-map="cancel">Cancel</button>
+        <button type="button" data-map="import">Import site</button>
+      </div>
+    </form>
+  </div>`;
+}
+function createMapImport(root, options = {}) {
+  const host = root.querySelector("#map-import") || root;
+  let session = null;
+  function els() {
+    return {
+      host: root.querySelector("#map-import"),
+      form: root.querySelector("#map-import-form"),
+      canvas: root.querySelector("#map-canvas"),
+      error: root.querySelector("#map-error"),
+      place: root.querySelector("#map-place"),
+      attr: root.querySelector("#map-attribution"),
+      location: root.querySelector("#map-location"),
+      width: root.querySelector("#map-width"),
+      depth: root.querySelector("#map-depth")
+    };
+  }
+  function setError(message) {
+    const { error } = els();
+    if (!error) return;
+    error.hidden = !message;
+    error.textContent = message || "";
+  }
+  function currentBox() {
+    const { width, depth } = els();
+    const w = Number(width?.value) || session.box.w;
+    const d = Number(depth?.value) || session.box.d;
+    const grid = chooseMapGrid(w, d);
+    session.box.w = grid.w;
+    session.box.d = grid.d;
+    session.box.cell = grid.cell;
+    session.box.cols = grid.cols;
+    session.box.rows = grid.rows;
+    session.box.x = -grid.w / 2 + (session.boxShift?.x || 0);
+    session.box.z = -grid.d / 2 + (session.boxShift?.z || 0);
+    return session.box;
+  }
+  function worldToScreen(x, z) {
+    const canvas = els().canvas;
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2;
+    return {
+      x: cx + (x - session.cam.x) * session.cam.zoom,
+      y: cy - (z - session.cam.z) * session.cam.zoom
+    };
+  }
+  function screenToWorld(px2, py2) {
+    const canvas = els().canvas;
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2;
+    return [session.cam.x + (px2 - cx) / session.cam.zoom, session.cam.z - (py2 - cy) / session.cam.zoom];
+  }
+  function draw() {
+    const { canvas } = els();
+    if (!canvas || !session) return;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#d7e0d2";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (session.imagery) {
+      const a = worldToScreen(session.imagery.x, session.imagery.z + session.imagery.d);
+      const b = worldToScreen(session.imagery.x + session.imagery.w, session.imagery.z);
+      ctx.drawImage(session.imagery.image, a.x, a.y, b.x - a.x, b.y - a.y);
+    }
+    if (session.lot?.length) {
+      ctx.strokeStyle = "#f4d35e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      session.lot.forEach((p, i) => {
+        const q = worldToScreen(p[0], p[1]);
+        if (i === 0) ctx.moveTo(q.x, q.y);
+        else ctx.lineTo(q.x, q.y);
+      });
+      ctx.closePath();
+      ctx.stroke();
+    }
+    const box = currentBox();
+    const nw = worldToScreen(box.x, box.z + box.d);
+    const se = worldToScreen(box.x + box.w, box.z);
+    ctx.strokeStyle = "#c45c2a";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(nw.x, nw.y, se.x - nw.x, se.y - nw.y);
+    ctx.fillStyle = "rgba(196, 92, 42, 0.12)";
+    ctx.fillRect(nw.x, nw.y, se.x - nw.x, se.y - nw.y);
+    for (const [hx, hz] of [
+      [box.x, box.z],
+      [box.x + box.w, box.z],
+      [box.x + box.w, box.z + box.d],
+      [box.x, box.z + box.d]
+    ]) {
+      const p = worldToScreen(hx, hz);
+      ctx.fillStyle = "#c45c2a";
+      ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
+    }
+    canvas.dataset.ready = session.origin ? "1" : "0";
+    canvas.dataset.lat = session.origin ? String(session.origin.lat) : "";
+    canvas.dataset.lon = session.origin ? String(session.origin.lon) : "";
+    canvas.dataset.boxW = String(box.w);
+    canvas.dataset.boxD = String(box.d);
+  }
+  async function loadImagery() {
+    if (!session?.origin) return;
+    const canvas = els().canvas;
+    const spanM = canvas.width / session.cam.zoom * 1.2;
+    const half = spanM / 2;
+    const origin = session.origin;
+    const sw = localToLonLat(session.cam.x - half, session.cam.z - half, origin);
+    const ne = localToLonLat(session.cam.x + half, session.cam.z + half, origin);
+    const lonlat = {
+      west: Math.min(sw.lon, ne.lon),
+      south: Math.min(sw.lat, ne.lat),
+      east: Math.max(sw.lon, ne.lon),
+      north: Math.max(sw.lat, ne.lat)
+    };
+    try {
+      if (inQueensland(origin.lat, origin.lon)) {
+        const url = qldImageryUrl(lonlat, Math.min(1024, canvas.width), Math.min(1024, canvas.height));
+        const img = await loadImage(url);
+        const a = lonLatToLocal(lonlat.west, lonlat.south, origin);
+        const b = lonLatToLocal(lonlat.east, lonlat.north, origin);
+        session.imagery = { image: img, x: a[0], z: a[1], w: b[0] - a[0], d: b[1] - a[1] };
+      } else {
+        const z = clamp9(Math.round(Math.log2(session.cam.zoom * 2.2)), 3, 18);
+        const nw = lonLatToTile(lonlat.west, lonlat.north, z);
+        const se = lonLatToTile(lonlat.east, lonlat.south, z);
+        const x0 = Math.floor(Math.min(nw[0], se[0]));
+        const x1 = Math.floor(Math.max(nw[0], se[0]));
+        const y0 = Math.floor(Math.min(nw[1], se[1]));
+        const y1 = Math.floor(Math.max(nw[1], se[1]));
+        const mosaic = document.createElement("canvas");
+        mosaic.width = (x1 - x0 + 1) * TILE;
+        mosaic.height = (y1 - y0 + 1) * TILE;
+        const mctx = mosaic.getContext("2d");
+        for (let y = y0; y <= y1; y++) {
+          for (let x = x0; x <= x1; x++) {
+            try {
+              const img = await loadImage(esriTileUrl(z, y, x));
+              mctx.drawImage(img, (x - x0) * TILE, (y - y0) * TILE);
+            } catch {
+            }
+          }
+        }
+        const nwLl = tileToLonLat(x0, y0, z);
+        const seLl = tileToLonLat(x1 + 1, y1 + 1, z);
+        const a = lonLatToLocal(nwLl.lon, seLl.lat, origin);
+        const b = lonLatToLocal(seLl.lon, nwLl.lat, origin);
+        session.imagery = { image: mosaic, x: a[0], z: a[1], w: b[0] - a[0], d: b[1] - a[1] };
+      }
+      draw();
+    } catch (err) {
+      setError(err.message || "The aerial imagery could not be loaded.");
+    }
+  }
+  async function search() {
+    const { location, place, attr } = els();
+    setError("");
+    const parsed = parseLocationInput(location.value);
+    if (parsed.kind === "error") {
+      setError(parsed.message);
+      return;
+    }
+    try {
+      const hit = await resolveLocation(location.value, { fetchImpl: options.fetchImpl });
+      session.origin = { lat: hit.lat, lon: hit.lon };
+      session.cam = { x: 0, z: 0, zoom: 2.4 };
+      session.boxShift = { x: 0, z: 0 };
+      session.lot = null;
+      place.textContent = hit.label || `${hit.lat.toFixed(5)}, ${hit.lon.toFixed(5)}`;
+      attr.textContent = inQueensland(hit.lat, hit.lon) ? QLD_ATTRIBUTION : GLOBAL_ATTRIBUTION;
+      const lots = root.querySelector("#map-layer-lots");
+      const roads = root.querySelector("#map-layer-roads");
+      if (lots) lots.checked = inQueensland(hit.lat, hit.lon);
+      if (roads) roads.checked = inQueensland(hit.lat, hit.lon);
+      await loadImagery();
+    } catch (err) {
+      setError(err.message || "The location could not be found.");
+    }
+  }
+  async function importSite() {
+    if (!session?.origin) {
+      setError("Search for a location first.");
+      return;
+    }
+    setError("");
+    const box = currentBox();
+    const origin = session.origin;
+    box.lonlat = boxLonLat(box, origin);
+    const wantElev = root.querySelector("#map-layer-elev")?.checked !== false;
+    const wantAerial = root.querySelector("#map-layer-aerial")?.checked !== false;
+    const wantLots = root.querySelector("#map-layer-lots")?.checked !== false;
+    const wantRoads = root.querySelector("#map-layer-roads")?.checked !== false;
+    try {
+      let terrain = null;
+      let warning = "";
+      let source = inQueensland(origin.lat, origin.lon) ? "qld-dem" : "terrarium";
+      let attribution = inQueensland(origin.lat, origin.lon) ? QLD_ATTRIBUTION : GLOBAL_ATTRIBUTION;
+      if (wantElev) {
+        const elev = await fetchElevation(box, origin, { fetchImpl: options.fetchImpl });
+        terrain = elev.terrain;
+        warning = elev.warning || "";
+        source = elev.source;
+        attribution = elev.attribution;
+      } else {
+        const grid = chooseMapGrid(box.w, box.d);
+        terrain = {
+          x: box.x,
+          z: box.z,
+          cell: grid.cell,
+          cols: grid.cols,
+          rows: grid.rows,
+          heights: Array.from({ length: (grid.cols + 1) * (grid.rows + 1) }, () => 0)
+        };
+      }
+      const features = [];
+      if (wantLots) features.push(...await fetchCadastre(box, origin, { fetchImpl: options.fetchImpl }));
+      if (wantRoads) features.push(...await fetchRoads(box, origin, { fetchImpl: options.fetchImpl }));
+      let overlay = null;
+      if (wantAerial) {
+        const aerial = await fetchAerialBytes(box, origin, { fetchImpl: options.fetchImpl });
+        let image;
+        if (aerial.bytes) {
+          const blob = new Blob([aerial.bytes], { type: aerial.mime || "image/jpeg" });
+          image = await blobToImage(blob);
+        } else {
+          image = await stitchBox(box, origin);
+        }
+        overlay = overlayFromBox(box, await compactJpeg(image), 0.72);
+      }
+      const result = {
+        terrain,
+        warning,
+        features,
+        overlay,
+        geo: {
+          lat: origin.lat,
+          lon: origin.lon,
+          source,
+          attribution,
+          importedAt: (/* @__PURE__ */ new Date()).toISOString()
+        },
+        attribution
+      };
+      close();
+      options.onImport?.(result);
+    } catch (err) {
+      setError(err.message || "The site could not be imported.");
+    }
+  }
+  async function stitchBox(box, origin) {
+    const lonlat = box.lonlat || boxLonLat(box, origin);
+    const z = 18;
+    const nw = lonLatToTile(lonlat.west, lonlat.north, z);
+    const se = lonLatToTile(lonlat.east, lonlat.south, z);
+    const x0 = Math.floor(Math.min(nw[0], se[0]));
+    const x1 = Math.floor(Math.max(nw[0], se[0]));
+    const y0 = Math.floor(Math.min(nw[1], se[1]));
+    const y1 = Math.floor(Math.max(nw[1], se[1]));
+    const mosaic = document.createElement("canvas");
+    mosaic.width = Math.max(1, (x1 - x0 + 1) * TILE);
+    mosaic.height = Math.max(1, (y1 - y0 + 1) * TILE);
+    const ctx = mosaic.getContext("2d");
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const img = await loadImage(esriTileUrl(z, y, x));
+        ctx.drawImage(img, (x - x0) * TILE, (y - y0) * TILE);
+      }
+    }
+    return mosaic;
+  }
+  function hitHandle(px2, py2) {
+    const box = currentBox();
+    const handles = [
+      ["sw", box.x, box.z],
+      ["se", box.x + box.w, box.z],
+      ["ne", box.x + box.w, box.z + box.d],
+      ["nw", box.x, box.z + box.d]
+    ];
+    for (const [id, x, z] of handles) {
+      const p = worldToScreen(x, z);
+      if (Math.hypot(p.x - px2, p.y - py2) <= 10) return id;
+    }
+    const [wx, wz] = screenToWorld(px2, py2);
+    if (wx >= box.x && wx <= box.x + box.w && wz >= box.z && wz <= box.z + box.d) return "move";
+    return "pan";
+  }
+  function bindCanvas(canvas) {
+    let drag = null;
+    canvas.addEventListener("pointerdown", (e) => {
+      if (!session?.origin) return;
+      canvas.setPointerCapture(e.pointerId);
+      const rect2 = canvas.getBoundingClientRect();
+      const px2 = (e.clientX - rect2.left) / rect2.width * canvas.width;
+      const py2 = (e.clientY - rect2.top) / rect2.height * canvas.height;
+      drag = { mode: hitHandle(px2, py2), px: px2, py: py2, box: { ...session.box }, shift: { ...session.boxShift || { x: 0, z: 0 } }, cam: { ...session.cam } };
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!drag || !session) return;
+      const rect2 = canvas.getBoundingClientRect();
+      const px2 = (e.clientX - rect2.left) / rect2.width * canvas.width;
+      const py2 = (e.clientY - rect2.top) / rect2.height * canvas.height;
+      const dx = (px2 - drag.px) / session.cam.zoom;
+      const dz = -(py2 - drag.py) / session.cam.zoom;
+      if (drag.mode === "pan") {
+        session.cam.x = drag.cam.x - dx;
+        session.cam.z = drag.cam.z - dz;
+      } else if (drag.mode === "move") {
+        session.boxShift = { x: drag.shift.x + dx, z: drag.shift.z + dz };
+      } else {
+        const { width, depth } = els();
+        let w = drag.box.w;
+        let d = drag.box.d;
+        if (drag.mode.includes("e")) w = drag.box.w + dx;
+        if (drag.mode.includes("w")) w = drag.box.w - dx;
+        if (drag.mode.includes("n")) d = drag.box.d + dz;
+        if (drag.mode.includes("s")) d = drag.box.d - dz;
+        width.value = String(Math.round(clamp9(w, 8, 160)));
+        depth.value = String(Math.round(clamp9(d, 8, 160)));
+      }
+      draw();
+    });
+    canvas.addEventListener("pointerup", async (e) => {
+      if (!drag || !session?.origin) {
+        drag = null;
+        return;
+      }
+      const moved = Math.hypot(e.clientX - (drag.clientX || e.clientX), 0);
+      const mode = drag.mode;
+      drag = null;
+      if (mode === "pan") loadImagery();
+      if (mode === "pan" || mode === "move") return;
+      void moved;
+    });
+    canvas.addEventListener("click", async (e) => {
+      if (!session?.origin || !inQueensland(session.origin.lat, session.origin.lon)) return;
+      const rect2 = canvas.getBoundingClientRect();
+      const px2 = (e.clientX - rect2.left) / rect2.width * canvas.width;
+      const py2 = (e.clientY - rect2.top) / rect2.height * canvas.height;
+      if (hitHandle(px2, py2) !== "pan") return;
+      const [x, z] = screenToWorld(px2, py2);
+      const ll = localToLonLat(x, z, session.origin);
+      try {
+        const feature = await fetchCadastreAt(ll.lat, ll.lon, { fetchImpl: options.fetchImpl });
+        if (!feature) return;
+        session.lot = lotRingLocal(feature, session.origin);
+        if (session.lot.length) {
+          const xs = session.lot.map((p) => p[0]);
+          const zs = session.lot.map((p) => p[1]);
+          const w = Math.max(...xs) - Math.min(...xs);
+          const d = Math.max(...zs) - Math.min(...zs);
+          const { width, depth } = els();
+          width.value = String(Math.round(clamp9(w + 8, 8, 160)));
+          depth.value = String(Math.round(clamp9(d + 8, 8, 160)));
+          session.boxShift = { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 };
+        }
+        draw();
+      } catch (err) {
+        setError(err.message || "The lot boundary could not be loaded.");
+      }
+    });
+    canvas.addEventListener(
+      "wheel",
+      (e) => {
+        if (!session?.origin) return;
+        e.preventDefault();
+        session.cam.zoom = clamp9(session.cam.zoom * (e.deltaY < 0 ? 1.12 : 0.9), 0.6, 18);
+        draw();
+        loadImagery();
+      },
+      { passive: false }
+    );
+  }
+  function open() {
+    const ui = els();
+    if (!ui.host) return;
+    session = {
+      origin: null,
+      cam: { x: 0, z: 0, zoom: 2.4 },
+      box: siteBoxFromSize(80, 80),
+      boxShift: { x: 0, z: 0 },
+      imagery: null,
+      lot: null
+    };
+    ui.host.hidden = false;
+    setError("");
+    if (ui.place) ui.place.textContent = "No location yet";
+    if (ui.attr) ui.attr.textContent = "";
+    draw();
+    if (ui.canvas && !ui.canvas.dataset.bound) {
+      bindCanvas(ui.canvas);
+      ui.canvas.dataset.bound = "1";
+    }
+    ui.form?.addEventListener("submit", (e) => e.preventDefault());
+  }
+  function close() {
+    const ui = els();
+    if (ui.host) ui.host.hidden = true;
+    session = null;
+  }
+  root.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-map]");
+    if (!btn || !root.querySelector("#map-import")?.contains(btn)) return;
+    if (btn.dataset.map === "search") search();
+    if (btn.dataset.map === "cancel") close();
+    if (btn.dataset.map === "import") importSite();
+  });
+  root.querySelector("#map-width")?.addEventListener("change", () => {
+    if (session) draw();
+  });
+  root.querySelector("#map-depth")?.addEventListener("change", () => {
+    if (session) draw();
+  });
+  return { open, close, draw, search };
+}
+
+// js/app.js
 init_terrain();
 init_sun();
 
@@ -55257,6 +57192,10 @@ function createState() {
     showBarriers: false,
     showElectrical: true,
     showPlumbing: true,
+    showSiteElevation: true,
+    showSiteOverlay: true,
+    showSiteBoundaries: true,
+    showSiteRoads: true,
     planPlane: "all",
     planRailOpen: true,
     layers3d: { ground: "solid", exterior: "solid", interior: "solid", roof: "solid", services: "solid" },
@@ -55684,6 +57623,8 @@ function mount(root) {
   if (!root) return () => {
   };
   root.innerHTML = shellHtml();
+  const mapHost = root.querySelector("#map-import");
+  if (mapHost) mapHost.outerHTML = mapImportHtml();
   const $ = (sel) => root.querySelector(sel);
   const canvas2d = $("#plan-canvas");
   const canvas3d = $("#view-canvas");
@@ -55704,6 +57645,35 @@ function mount(root) {
   };
   const state = createState();
   const persist = createPersist(() => state);
+  const mapImport = createMapImport(root, {
+    onImport(result) {
+      if (mapTarget === "wizard" && wizardDraft) {
+        wizardDraft = applyMapImportToDraft(wizardDraft, result);
+        renderWizard();
+        return;
+      }
+      commands.edit(() => {
+        state.site = normalizeSite({
+          ...state.site || defaultSite(),
+          grade: 0,
+          terrain: result.terrain,
+          geo: result.geo,
+          features: result.features,
+          overlay: result.overlay
+        });
+        seatTerrainUnderPlan(state);
+        return true;
+      });
+      const panel = $("#terrain-panel");
+      if (panel) panel.dataset.ready = "";
+      if (result.warning) flash(result.warning);
+      else flash("Map site imported.");
+    }
+  });
+  function openMapImport(target) {
+    mapTarget = target;
+    mapImport.open();
+  }
   let splash = null;
   let wizardDraft = null;
   let view3d = null;
@@ -55713,6 +57683,7 @@ function mount(root) {
   let wizardCam = null;
   let wizardPreviewGen = 0;
   let dragging = null;
+  let mapTarget = "terrain";
   let inspectorSig = "";
   let flashTimer = 0;
   let toastTimer = 0;
@@ -56231,7 +58202,7 @@ function mount(root) {
     wizardDraft = applyImportToDraft(wizardDraft, result);
   }
   function syncGenerateTerrain() {
-    if (!wizardDraft || wizardDraft.source === "import") return;
+    if (!wizardDraft || wizardDraft.source === "import" || wizardDraft.source === "map") return;
     wizardDraft.site = siteFromGenerate({
       preset: wizardDraft.preset,
       grade: wizardDraft.grade,
@@ -56287,6 +58258,11 @@ function mount(root) {
           renderWizard();
           return;
         }
+        if (wizardDraft.source === "map" && !wizardDraft.site?.geo) {
+          wizardDraft.importError = "Import a map site, or switch to Generate.";
+          renderWizard();
+          return;
+        }
         syncGenerateTerrain();
       }
       wizardDraft.step = Math.min(3, wizardDraft.step + 1);
@@ -56307,10 +58283,11 @@ function mount(root) {
       setTerrainMode(true);
     });
     el.querySelector("[data-setup=pick-terrain]")?.addEventListener("click", () => $("#terrain-in").click());
+    el.querySelector("[data-setup=open-map]")?.addEventListener("click", () => openMapImport("wizard"));
     el.querySelectorAll("[data-source]").forEach((btn) => {
       btn.addEventListener("click", () => {
         wizardDraft.source = btn.dataset.source;
-        if (wizardDraft.source === "generate" && wizardDraft.preset === "import") wizardDraft.preset = "flat";
+        if (wizardDraft.source === "generate" && (wizardDraft.preset === "import" || wizardDraft.preset === "map")) wizardDraft.preset = "flat";
         renderWizard();
       });
     });
@@ -58779,6 +60756,19 @@ function mount(root) {
       state.terrainWand = [];
       return;
     }
+    if (e.target.closest("#terrain-map")) {
+      openMapImport("terrain");
+      return;
+    }
+    const siteLayer = e.target.closest("#site-elev, #site-overlay, #site-bounds, #site-roads");
+    if (siteLayer) {
+      if (siteLayer.id === "site-elev") state.showSiteElevation = siteLayer.checked;
+      if (siteLayer.id === "site-overlay") state.showSiteOverlay = siteLayer.checked;
+      if (siteLayer.id === "site-bounds") state.showSiteBoundaries = siteLayer.checked;
+      if (siteLayer.id === "site-roads") state.showSiteRoads = siteLayer.checked;
+      render();
+      return;
+    }
     if (e.target.closest("#mep-btn")) mepPopover(e.target.closest("#mep-btn"));
     if (e.target.closest("#furnish-btn, #furnish-menu-btn")) {
       closeMenus();
@@ -58843,6 +60833,17 @@ function mount(root) {
       wizardDraft.importName = file.name;
       renderWizard();
     }
+  });
+  root.addEventListener("change", (e) => {
+    if (e.target?.id !== "site-overlay-opacity" || !state.site?.overlay) return;
+    const opacity = Number(e.target.value);
+    if (!Number.isFinite(opacity)) return;
+    commands.edit(() => {
+      state.site = { ...state.site, overlay: { ...state.site.overlay, opacity } };
+      return true;
+    });
+    const panel = $("#terrain-panel");
+    if (panel) panel.dataset.ready = "";
   });
   $("#furn-search")?.addEventListener("input", filterFurnPalette);
   filterFurnPalette();

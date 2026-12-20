@@ -10,6 +10,7 @@ import { groundMat } from "./look3d.js";
 import { roofModel } from "./roof.js";
 import { floorYOf, groundHeight, hasRelief, hasSections, slopeGridY } from "./site.js";
 import { hasTerrain, hasWater, vertexIndex, vertexXZ, waterCells } from "./terrain.js";
+import { syncSiteMap } from "./map-scene.js";
 import { sunPosition } from "./sun.js";
 
 export const CLICK_PX = 5;
@@ -109,6 +110,7 @@ export function createView3D(canvas) {
   let waterMesh = null;
   let hoverRing = null;
   let wandMesh = null;
+  let siteMap = null;
   let lastPlan = null;
   let terrainOn = false;
   let onTerrainDown = null;
@@ -560,6 +562,13 @@ export function createView3D(canvas) {
     clearHouse();
     syncGround(plan);
     syncWater(plan);
+    const mapped = syncSiteMap(scene, plan, siteMap?.group, () => {
+      dirty = true;
+    });
+    siteMap = mapped;
+    canvas.dataset.mapOverlay = String(mapped.overlayCount);
+    canvas.dataset.mapBoundaries = String(mapped.boundCount);
+    canvas.dataset.mapRoads = String(mapped.roadCount);
     syncWand(plan);
     syncHover(plan);
     addGrid(plan);
@@ -578,6 +587,7 @@ export function createView3D(canvas) {
     canvas.dataset.stumpMin = stumpCount ? stumpMin.toFixed(3) : "0";
     placeSun(plan);
     applyPlanLayers(plan);
+    if (hasRelief(plan) || basementCuts(plan).length) ground.visible = false;
   }
 
   function fit(plan) {
