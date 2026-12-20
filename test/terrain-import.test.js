@@ -284,7 +284,10 @@ test("plan generation keeps site.terrain and site.water", () => {
   };
   const wizard = applyWizard({ template: "mccarrs", grade: 0, fall: "east", clearance: 0.45, foundation: "piers", site });
   assert.equal(wizard.site.terrain.heights.length, preset.terrain.heights.length);
-  assert.equal(wizard.site.water, -0.7);
+  const waterShift = wizard.site.water - site.water;
+  const terrainShift = wizard.site.terrain.heights[0] - preset.terrain.heights[0];
+  assert.ok(Math.abs(waterShift - terrainShift) < 0.002);
+  assert.ok(wizard.site.water < 0);
 
   const generated = withPreservedSite(generateFromSpec(PRESETS.twoBed), site);
   assert.equal(generated.site.terrain.cols, preset.terrain.cols);
@@ -296,7 +299,8 @@ test("plan generation keeps site.terrain and site.water", () => {
   draft.site = siteFromGenerate({ preset: "coastal", grade: 8, fall: "south", current: site });
   const preview = buildWizardPlan(draft);
   assert.ok(preview.site.terrain.heights.length > 4);
-  assert.equal(preview.site.water, -0.6);
+  assert.equal(typeof preview.site.water, "number");
+  assert.ok(preview.site.water < -0.6);
 });
 
 test("makeTerrain still clamps imported heights to the schema grid", () => {

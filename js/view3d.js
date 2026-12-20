@@ -565,6 +565,16 @@ export function createView3D(canvas) {
     addGrid(plan);
     const built = buildHouse(plan, selectedRoomId);
     while (built.children.length) house.add(built.children[0]);
+    let stumpCount = 0;
+    let stumpMin = Infinity;
+    house.traverse((obj) => {
+      if (obj.name !== "stump") return;
+      stumpCount += 1;
+      const h = obj.geometry?.parameters?.height;
+      if (Number.isFinite(h)) stumpMin = Math.min(stumpMin, h);
+    });
+    canvas.dataset.stumpCount = String(stumpCount);
+    canvas.dataset.stumpMin = stumpCount ? stumpMin.toFixed(3) : "0";
     placeSun(plan);
     applyPlanLayers(plan);
   }

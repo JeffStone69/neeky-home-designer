@@ -72,6 +72,15 @@ export function cloneTerrain(raw) {
   return { ...terrain, heights: terrain.heights.slice() };
 }
 
+export function offsetTerrain(raw, delta) {
+  const terrain = cloneTerrain(raw);
+  if (!terrain) return null;
+  const shift = Number(delta);
+  if (!Number.isFinite(shift) || shift === 0) return terrain;
+  terrain.heights = terrain.heights.map((h) => clampH(h + shift));
+  return terrain;
+}
+
 export function normalizeWater(raw) {
   if (raw == null || raw === "") return null;
   const n = Number(raw);
