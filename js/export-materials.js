@@ -9,8 +9,9 @@
 // A line with wastage true is an order: its quantity already includes the
 // summary wastage. Net, when present, is the count before that allowance.
 // Electrical counts, cable length, plumbing counts, pipe length, flashing,
-// gutters, and footing heights do not take wastage. Insulation order area
-// includes wastage; the net area does not.
+// gutters, footing heights, and paint area do not take wastage. Insulation
+// order area includes wastage; the net area does not. Paint net is the
+// coat area.
 
 import { APP, SCHEMA_VERSION } from "./constants.js";
 import { CABLE, CABLE_TYPES, ELECTRICAL_NOTE, FITTING, FITTING_KINDS, cableLength, cableLengths, fittingCounts } from "./electrical.js";
@@ -171,6 +172,17 @@ function pushInsulation(items, qty) {
   );
 }
 
+function pushPaint(items, rows) {
+  for (const row of rows || []) {
+    const coats = row.coats == null ? "mixed coats" : `${row.coats} coats`;
+    items.push(
+      item("paint", row.color.slice(1), `Paint ${row.color} · ${coats}`, metres(row.area), "m2", {
+        net: metres(row.coatsArea),
+      }),
+    );
+  }
+}
+
 function pushPlumbing(items, plan) {
   const counts = fixtureCounts(plan?.fixtures);
   for (const kind of FIXTURE_KINDS) {
@@ -236,6 +248,7 @@ export function materialsBill(plan) {
   pushElectrical(items, plan);
   pushPlumbing(items, plan);
   pushInsulation(items, result.insulation);
+  pushPaint(items, result.paint);
   const foundation = result.footings?.foundation || plan?.site?.foundation || null;
   return {
     app: APP,

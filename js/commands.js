@@ -36,6 +36,7 @@ import {
   uid,
   wallLen,
 } from "./geom.js";
+import { clonePaint } from "./paint.js";
 import { objectBy } from "./pick.js";
 
 export function createCommands(state, api) {
@@ -422,8 +423,13 @@ export function createCommands(state, api) {
     t = clamp(t, 0.08, 0.92);
     const p = [wall.a[0] + (wall.b[0] - wall.a[0]) * t, wall.a[1] + (wall.b[1] - wall.a[1]) * t];
     const L = wallLen(wall);
+    const paint = clonePaint(wall.paint);
     const w1 = { id: wall.id, a: [...wall.a], b: [...p] };
     const w2 = { id: uid("w"), a: [...p], b: [...wall.b] };
+    if (paint) {
+      w1.paint = clonePaint(paint);
+      w2.paint = clonePaint(paint);
+    }
     for (const op of state.openings) {
       if (op.wallId !== wall.id) continue;
       const along = op.t * L;

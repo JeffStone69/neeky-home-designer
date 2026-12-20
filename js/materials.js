@@ -35,6 +35,7 @@ import { STUD_SPACING, WALL_HEIGHT } from "./constants.js";
 import { insulationOrderLines, insulationTakeoff } from "./insulation.js";
 import { framingMembers } from "./framing.js";
 import { electricalOrderLines } from "./electrical.js";
+import { paintOrderLines, paintTakeoff } from "./paint.js";
 import { plumbingOrderLines } from "./plumbing.js";
 import { closedFaces, grossFloorArea, pointInPoly, wallLen } from "./geom.js";
 import { POWER_NOTE, formatNum, wrapWords } from "./power.js";
@@ -375,6 +376,7 @@ export function takeoff(plan, opts = {}) {
     electrical: electricalOrderLines(plan),
     plumbing: plumbingOrderLines(plan),
     insulation: insulationTakeoff(plan, wastage),
+    paint: paintTakeoff(plan),
     footings: footingSchedule(plan),
     basement: basementQuantities(plan),
   };
@@ -423,5 +425,6 @@ export function materialsSheetLines(plan) {
   lines.push(...electricalOrderLines(plan));
   lines.push(...plumbingOrderLines(plan));
   lines.push(...insulationOrderLines(plan, r.wastage));
+  lines.push(...paintOrderLines(plan));
   return lines;
 }

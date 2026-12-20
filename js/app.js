@@ -39,6 +39,7 @@ import {
   kickerFor,
   menuHtml,
   mountField,
+  inspText,
   nameField,
   paletteHtml,
   roomAreaText,
@@ -63,6 +64,7 @@ import {
 } from "./panels.js";
 import { cloneInsulation } from "./insulation.js";
 import { cloneMaterials, takeoff } from "./materials.js";
+import { setWallFaceCoats, setWallFaceColor, wallFaceLabels } from "./paint.js";
 import { fitWarnings } from "./warnings.js";
 import {
   EQUIP,
@@ -1728,6 +1730,10 @@ export function mount(root) {
       return obj.name || (obj.type === "tank" ? "Blue-tongue" : FURN[obj.type]?.label || "");
     }
     if (field === "len") return fmtNum(wallLen(obj));
+    if (field === "paintLeft") return obj.paint?.left?.color || "";
+    if (field === "paintRight") return obj.paint?.right?.color || "";
+    if (field === "coatsLeft") return obj.paint?.left ? String(obj.paint.left.coats) : "";
+    if (field === "coatsRight") return obj.paint?.right ? String(obj.paint.right.coats) : "";
     if (field === "width") return fmtNum(obj.width);
     if (field === "height") return fmtNum(obj.height);
     if (field === "sill") return fmtNum(obj.sill || 0);
@@ -1766,6 +1772,16 @@ export function mount(root) {
     }
     if (kind === "equipment" && field === "mount") {
       if (MOUNTS.includes(raw)) obj.mount = raw;
+      return;
+    }
+    if (kind === "wall" && (field === "paintLeft" || field === "paintRight")) {
+      setWallFaceColor(obj, field === "paintLeft" ? "left" : "right", raw);
+      return;
+    }
+    if (kind === "wall" && (field === "coatsLeft" || field === "coatsRight")) {
+      const coats = typeof raw === "number" ? raw : parseLen(raw);
+      if (coats == null) return;
+      setWallFaceCoats(obj, field === "coatsLeft" ? "left" : "right", coats);
       return;
     }
     const n = typeof raw === "number" ? raw : parseLen(raw);
@@ -1821,7 +1837,16 @@ export function mount(root) {
     const sel = state.selection;
     const obj = selectedObj(state);
     if (!sel || !obj) return "";
-    if (sel.kind === "wall") return inspField("len", "Length m", fieldValue(obj, "len"), true);
+    if (sel.kind === "wall") {
+      const labels = wallFaceLabels(obj, state.walls);
+      return [
+        inspField("len", "Length m", fieldValue(obj, "len"), true),
+        inspText("paintLeft", `${labels.left} colour`, fieldValue(obj, "paintLeft")),
+        inspField("coatsLeft", `${labels.left} coats`, fieldValue(obj, "coatsLeft")),
+        inspText("paintRight", `${labels.right} colour`, fieldValue(obj, "paintRight")),
+        inspField("coatsRight", `${labels.right} coats`, fieldValue(obj, "coatsRight")),
+      ].join("");
+    }
     if (sel.kind === "opening") {
       const bits = [inspField("width", "Width m", fieldValue(obj, "width")), inspField("height", "Height m", fieldValue(obj, "height"))];
       if (obj.type === "window") bits.push(inspField("sill", "Sill m", fieldValue(obj, "sill"), true));

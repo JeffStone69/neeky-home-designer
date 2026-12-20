@@ -10,6 +10,7 @@ import {
 import { FURN } from "./furniture.js";
 import { uid } from "./geom.js";
 import { cloneInsulation } from "./insulation.js";
+import { clonePaint, serializePaint } from "./paint.js";
 import { cloneMaterials, defaultMaterials } from "./materials.js";
 import { EQUIP_KINDS, MOUNTS, cleanEquipment, clonePower, defaultPower } from "./power.js";
 import { CABLE_TYPES, FITTING_KINDS, cableType } from "./electrical.js";
@@ -147,6 +148,25 @@ export function validatePlan(data) {
   (Array.isArray(walls) ? walls : []).forEach((w, i) => {
     if (!w || !finitePair(w.a) || !finitePair(w.b)) {
       errors.push(`Wall ${i + 1} has a coordinate that is not a finite number.`);
+    }
+    if (w?.paint == null) return;
+    if (typeof w.paint !== "object" || Array.isArray(w.paint)) {
+      errors.push(`Wall ${i + 1} paint must be an object.`);
+      return;
+    }
+    for (const side of ["left", "right"]) {
+      const face = w.paint[side];
+      if (face == null) continue;
+      if (typeof face !== "object" || Array.isArray(face)) {
+        errors.push(`Wall ${i + 1} ${side} paint must be an object.`);
+        continue;
+      }
+      if (face.color != null && !/^#?[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(String(face.color).trim())) {
+        errors.push(`Wall ${i + 1} ${side} paint colour must be a hex colour.`);
+      }
+      if (face.coats != null && !Number.isFinite(Number(face.coats))) {
+        errors.push(`Wall ${i + 1} ${side} paint coats is not a finite number.`);
+      }
     }
   });
   const wallCount = Array.isArray(walls) ? walls.length : 0;
@@ -435,7 +455,12 @@ export function validatePlan(data) {
 }
 
 export function serializePlan(state) {
-  const walls = (state.walls || []).map((w) => ({ a: [w.a[0], w.a[1]], b: [w.b[0], w.b[1]] }));
+  const walls = (state.walls || []).map((w) => {
+    const row = { a: [w.a[0], w.a[1]], b: [w.b[0], w.b[1]] };
+    const paint = serializePaint(w.paint);
+    if (paint) row.paint = paint;
+    return row;
+  });
   const openings = [];
   for (const o of state.openings || []) {
     const wallIndex = state.walls.findIndex((w) => w.id === o.wallId);
@@ -552,11 +577,16 @@ export function serializePlan(state) {
 }
 
 export function deserializePlan(data) {
-  const walls = (data.walls || []).map((w) => ({
-    id: uid("w"),
-    a: finitePair(w.a),
-    b: finitePair(w.b),
-  }));
+  const walls = (data.walls || []).map((w) => {
+    const wall = {
+      id: uid("w"),
+      a: finitePair(w.a),
+      b: finitePair(w.b),
+    };
+    const paint = clonePaint(w.paint);
+    if (paint) wall.paint = paint;
+    return wall;
+  });
   const openings = (data.openings || []).map((o) => {
     const wall = walls[o.wallIndex];
     return {

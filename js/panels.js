@@ -416,7 +416,18 @@ export function materialsResultHtml(result, warnings) {
     <p class="solar-note">${escapeHtml(MATERIALS_NOTE)}</p>
     <p class="solar-note">${escapeHtml(MATERIALS_LIMIT)}</p>
     ${electricalParagraphs(result.electrical)}
-    ${plumbingParagraphs(result.plumbing)}`;
+    ${plumbingParagraphs(result.plumbing)}
+    ${paintParagraphs(result.paint)}`;
+}
+
+function paintParagraphs(rows) {
+  if (!rows?.length) return "";
+  return rows
+    .map((row) => {
+      const coats = row.coats == null ? `${formatNum(row.coatsArea)} m² coats` : `${row.coats} coats`;
+      return `<p>Paint ${escapeHtml(row.color)} ${formatNum(row.area)} m² · ${escapeHtml(coats)}</p>`;
+    })
+    .join("");
 }
 
 const ELECTRICAL_QTY =
@@ -827,6 +838,10 @@ export function mountField(value) {
 
 export function inspField(name, label, value, span) {
   return `<label class="insp-field${span ? " span2" : ""}">${label}<input data-field="${name}" inputmode="decimal" autocomplete="off" value="${escapeHtml(value)}" /></label>`;
+}
+
+export function inspText(name, label, value, span) {
+  return `<label class="insp-field${span ? " span2" : ""}">${label}<input data-field="${name}" autocomplete="off" spellcheck="false" value="${escapeHtml(value)}" /></label>`;
 }
 
 export function nameField(value) {

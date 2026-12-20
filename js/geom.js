@@ -1,5 +1,30 @@
 import { JOIN_TOL, MIN_ROOM_AREA, SNAP, WALL_THICK } from "./constants.js";
 
+function copyPaint(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out = {};
+  if (raw.left && typeof raw.left === "object") out.left = { ...raw.left };
+  if (raw.right && typeof raw.right === "object") out.right = { ...raw.right };
+  return out.left || out.right ? out : null;
+}
+
+function copyWall(wall) {
+  const out = { ...wall, a: [...wall.a], b: [...wall.b] };
+  const paint = copyPaint(wall.paint);
+  if (paint) out.paint = paint;
+  else delete out.paint;
+  return out;
+}
+
+function orientWallPaint(wall, a, b) {
+  const paint = copyPaint(wall?.paint);
+  if (!paint) return null;
+  const wx = wall.b[0] - wall.a[0];
+  const wz = wall.b[1] - wall.a[1];
+  if (wx * (b[0] - a[0]) + wz * (b[1] - a[1]) < 0) return copyPaint({ left: paint.right, right: paint.left });
+  return paint;
+}
+
 export function uid(prefix = "id") {
   return `${prefix}_${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-3)}`;
 }
@@ -109,7 +134,7 @@ export function mergeCollinear(walls, pins = []) {
   };
   for (let i = 0; i < walls.length; i++) {
     if (used.has(i)) continue;
-    let acc = { ...walls[i], a: [...walls[i].a], b: [...walls[i].b] };
+    let acc = copyWall(walls[i]);
     used.add(i);
     let grew = true;
     while (grew) {
@@ -136,7 +161,8 @@ export function mergeCollinear(walls, pins = []) {
             }
           }
         }
-        acc = { ...acc, a: [...a], b: [...b] };
+        const paint = orientWallPaint(acc, a, b) || orientWallPaint(walls[j], a, b);
+        acc = copyWall({ ...acc, a: [...a], b: [...b], paint: paint || undefined });
         used.add(j);
         grew = true;
       }
@@ -147,7 +173,7 @@ export function mergeCollinear(walls, pins = []) {
 }
 
 export function planarize(walls) {
-  let segs = walls.map((w) => ({ ...w, a: [...w.a], b: [...w.b] }));
+  let segs = walls.map((w) => copyWall(w));
   let changed = true;
   let guard = 0;
   while (changed && guard++ < 12) {
@@ -179,13 +205,13 @@ export function planarize(walls) {
       let first = true;
       for (const c of uniq) {
         if (dist(prev, c.p) > 1e-4) {
-          next.push({ ...w, id: first ? w.id : uid("w"), a: [...prev], b: [...c.p] });
+          next.push({ ...copyWall(w), id: first ? w.id : uid("w"), a: [...prev], b: [...c.p] });
           first = false;
         }
         prev = c.p;
       }
       if (dist(prev, w.b) > 1e-4) {
-        next.push({ ...w, id: first ? w.id : uid("w"), a: [...prev], b: [...w.b] });
+        next.push({ ...copyWall(w), id: first ? w.id : uid("w"), a: [...prev], b: [...w.b] });
       }
     }
     segs = next;
@@ -689,7 +715,7 @@ function prunePins(walls, pins) {
 
 export function normalizePlan(plan) {
   const pins = (plan.pins || []).map((p) => [...p]);
-  const oldWalls = (plan.walls || []).map((w) => ({ ...w, a: [...w.a], b: [...w.b] }));
+  const oldWalls = (plan.walls || []).map((w) => copyWall(w));
   const walls = mergeCollinear(planarize(oldWalls), pins);
   const openings = rebindOpenings(plan.openings || [], oldWalls, walls);
   const rooms = assignLabels(computeRooms(walls), plan.labels || []);

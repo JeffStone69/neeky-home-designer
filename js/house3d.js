@@ -9,6 +9,7 @@ import { fittingMountH } from "./au-standards.js";
 import { CABLE, FITTING_KINDS, cableType } from "./electrical.js";
 import { pointInPoly } from "./geom.js";
 import { INSULATION_THICK, fillCavityFaces, roofCavityQuads } from "./insulation.js";
+import { paintFaceColor } from "./paint.js";
 import { FIXTURE_KINDS, PIPE, pipeType } from "./plumbing.js";
 import { EQUIP } from "./power.js";
 import { roofModel } from "./roof.js";
@@ -36,6 +37,16 @@ const roofGlass = new THREE.MeshLambertMaterial({
   depthWrite: false,
 });
 const serviceMats = new Map();
+const paintMats = new Map();
+
+function paintMat(color) {
+  let mat = paintMats.get(color);
+  if (!mat) {
+    mat = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
+    paintMats.set(color, mat);
+  }
+  return mat;
+}
 
 function serviceMat(color) {
   let mat = serviceMats.get(color);
@@ -209,6 +220,29 @@ export function buildHouse(plan, selectedRoomId = null) {
     mesh.position.set(wall.a[0], 0, wall.a[1]);
     mesh.userData.wallId = wall.id;
     house.add(mesh);
+
+    if (!selected && !reveal) {
+      const addFace = (side, sign) => {
+        const color = paintFaceColor(wall, side);
+        if (!color) return;
+        const face = new THREE.Mesh(new THREE.ShapeGeometry(shape), paintMat(color));
+        face.name = "paint";
+        face.castShadow = true;
+        face.receiveShadow = true;
+        face.rotation.y = -ang;
+        const half = WALL_THICK / 2 + 0.002;
+        face.position.set(
+          wall.a[0] + -Math.sin(ang) * sign * half,
+          0,
+          wall.a[1] + Math.cos(ang) * sign * half,
+        );
+        face.userData.wallId = wall.id;
+        face.userData.paintSide = side;
+        house.add(face);
+      };
+      addFace("left", 1);
+      addFace("right", -1);
+    }
 
     for (const op of openings) decorateOpening(wall, op, ang, len);
   }

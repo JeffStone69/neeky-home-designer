@@ -1566,6 +1566,28 @@ var init_constants = __esm({
 });
 
 // js/geom.js
+function copyPaint(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out = {};
+  if (raw.left && typeof raw.left === "object") out.left = { ...raw.left };
+  if (raw.right && typeof raw.right === "object") out.right = { ...raw.right };
+  return out.left || out.right ? out : null;
+}
+function copyWall(wall) {
+  const out = { ...wall, a: [...wall.a], b: [...wall.b] };
+  const paint = copyPaint(wall.paint);
+  if (paint) out.paint = paint;
+  else delete out.paint;
+  return out;
+}
+function orientWallPaint(wall, a, b) {
+  const paint = copyPaint(wall?.paint);
+  if (!paint) return null;
+  const wx = wall.b[0] - wall.a[0];
+  const wz = wall.b[1] - wall.a[1];
+  if (wx * (b[0] - a[0]) + wz * (b[1] - a[1]) < 0) return copyPaint({ left: paint.right, right: paint.left });
+  return paint;
+}
 function uid(prefix = "id") {
   return `${prefix}_${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-3)}`;
 }
@@ -1659,7 +1681,7 @@ function mergeCollinear(walls, pins = []) {
   };
   for (let i = 0; i < walls.length; i++) {
     if (used.has(i)) continue;
-    let acc = { ...walls[i], a: [...walls[i].a], b: [...walls[i].b] };
+    let acc = copyWall(walls[i]);
     used.add(i);
     let grew = true;
     while (grew) {
@@ -1686,7 +1708,8 @@ function mergeCollinear(walls, pins = []) {
             }
           }
         }
-        acc = { ...acc, a: [...a], b: [...b] };
+        const paint = orientWallPaint(acc, a, b) || orientWallPaint(walls[j], a, b);
+        acc = copyWall({ ...acc, a: [...a], b: [...b], paint: paint || void 0 });
         used.add(j);
         grew = true;
       }
@@ -1696,7 +1719,7 @@ function mergeCollinear(walls, pins = []) {
   return out;
 }
 function planarize(walls) {
-  let segs = walls.map((w) => ({ ...w, a: [...w.a], b: [...w.b] }));
+  let segs = walls.map((w) => copyWall(w));
   let changed = true;
   let guard = 0;
   while (changed && guard++ < 12) {
@@ -1728,13 +1751,13 @@ function planarize(walls) {
       let first = true;
       for (const c of uniq) {
         if (dist(prev, c.p) > 1e-4) {
-          next.push({ ...w, id: first ? w.id : uid("w"), a: [...prev], b: [...c.p] });
+          next.push({ ...copyWall(w), id: first ? w.id : uid("w"), a: [...prev], b: [...c.p] });
           first = false;
         }
         prev = c.p;
       }
       if (dist(prev, w.b) > 1e-4) {
-        next.push({ ...w, id: first ? w.id : uid("w"), a: [...prev], b: [...w.b] });
+        next.push({ ...copyWall(w), id: first ? w.id : uid("w"), a: [...prev], b: [...w.b] });
       }
     }
     segs = next;
@@ -2197,7 +2220,7 @@ function prunePins(walls, pins) {
 }
 function normalizePlan(plan) {
   const pins = (plan.pins || []).map((p) => [...p]);
-  const oldWalls = (plan.walls || []).map((w) => ({ ...w, a: [...w.a], b: [...w.b] }));
+  const oldWalls = (plan.walls || []).map((w) => copyWall(w));
   const walls = mergeCollinear(planarize(oldWalls), pins);
   const openings = rebindOpenings(plan.openings || [], oldWalls, walls);
   const rooms = assignLabels(computeRooms(walls), plan.labels || []);
@@ -5109,6 +5132,172 @@ var init_furniture = __esm({
   }
 });
 
+// js/paint.js
+function roundMm3(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function normalizeColor(value) {
+  if (typeof value !== "string") return null;
+  let text = value.trim().toLowerCase();
+  if (!text) return null;
+  if (text[0] !== "#") text = `#${text}`;
+  if (/^#[0-9a-f]{3}$/.test(text)) {
+    text = `#${text[1]}${text[1]}${text[2]}${text[2]}${text[3]}${text[3]}`;
+  }
+  return HEX.test(text) ? text : null;
+}
+function normalizeCoats(value) {
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n)) return DEFAULT_COATS;
+  return Math.min(MAX_COATS, Math.max(1, n));
+}
+function cleanFace(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const color = normalizeColor(raw.color);
+  if (!color) return null;
+  return { color, coats: raw.coats == null ? DEFAULT_COATS : normalizeCoats(raw.coats) };
+}
+function clonePaint(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const left = cleanFace(raw.left);
+  const right = cleanFace(raw.right);
+  if (!left && !right) return null;
+  const out = {};
+  if (left) out.left = left;
+  if (right) out.right = right;
+  return out;
+}
+function cloneWall(wall) {
+  const out = { ...wall, a: [...wall.a], b: [...wall.b] };
+  const paint = clonePaint(wall.paint);
+  if (paint) out.paint = paint;
+  else delete out.paint;
+  return out;
+}
+function serializePaint(raw) {
+  return clonePaint(raw);
+}
+function openingHole(opening, length) {
+  const width = Math.min(Math.max(Number(opening.width) || 0, 0), length);
+  const height = Math.min(Math.max(Number(opening.height) || 0, 0), WALL_HEIGHT);
+  if (!(width > 0.01) || !(height > 0.01)) return 0;
+  return width * height;
+}
+function wallFaceArea(wall, openings) {
+  const length = wallLen(wall);
+  if (!(length > 1e-6)) return 0;
+  let hole = 0;
+  for (const opening of openings || []) {
+    if (!opening || opening.wallId !== wall.id) continue;
+    hole += openingHole(opening, length);
+  }
+  return roundMm3(Math.max(0, length * WALL_HEIGHT - hole));
+}
+function interiorsOf(walls) {
+  return closedFaces(walls || []).filter((face) => face.area > 1e-4);
+}
+function sideInside(wall, sign2, interiors) {
+  const length = wallLen(wall);
+  if (!(length > 1e-6)) return false;
+  const dx = (wall.b[0] - wall.a[0]) / length;
+  const dz = (wall.b[1] - wall.a[1]) / length;
+  const mx = (wall.a[0] + wall.b[0]) / 2;
+  const mz = (wall.a[1] + wall.b[1]) / 2;
+  const p = [mx + -dz * 0.05 * sign2, mz + dx * 0.05 * sign2];
+  return interiors.some((face) => pointInPoly(p, face.points));
+}
+function wallFaceRoles(wall, walls) {
+  const interiors = walls?.length ? interiorsOf(walls) : [];
+  return {
+    left: sideInside(wall, 1, interiors) ? "inside" : "outside",
+    right: sideInside(wall, -1, interiors) ? "inside" : "outside"
+  };
+}
+function wallFaceLabels(wall, walls) {
+  const roles = wallFaceRoles(wall, walls);
+  if (roles.left !== roles.right) {
+    return {
+      left: roles.left === "inside" ? "Inside" : "Outside",
+      right: roles.right === "inside" ? "Inside" : "Outside"
+    };
+  }
+  return { left: "Left face", right: "Right face" };
+}
+function setWallFaceColor(wall, side, color) {
+  if (!PAINT_SIDES.includes(side) || !wall) return;
+  const paint = clonePaint(wall.paint) || {};
+  const next = normalizeColor(color);
+  if (!next) delete paint[side];
+  else paint[side] = { color: next, coats: paint[side]?.coats ?? DEFAULT_COATS };
+  if (!paint.left && !paint.right) delete wall.paint;
+  else wall.paint = paint;
+}
+function setWallFaceCoats(wall, side, coats) {
+  if (!PAINT_SIDES.includes(side) || !wall?.paint?.[side]) return;
+  const paint = clonePaint(wall.paint);
+  if (!paint?.[side]) return;
+  paint[side] = { color: paint[side].color, coats: normalizeCoats(coats) };
+  wall.paint = paint;
+}
+function paintTakeoff(plan) {
+  const walls = plan?.walls || [];
+  const openings = plan?.openings || [];
+  const groups = /* @__PURE__ */ new Map();
+  for (const wall of walls) {
+    const paint = clonePaint(wall.paint);
+    if (!paint) continue;
+    const area2 = wallFaceArea(wall, openings);
+    if (!(area2 > 0)) continue;
+    for (const side of PAINT_SIDES) {
+      const face = paint[side];
+      if (!face) continue;
+      const cur = groups.get(face.color) || {
+        color: face.color,
+        area: 0,
+        coatsArea: 0,
+        coats: face.coats,
+        mixed: false
+      };
+      cur.area += area2;
+      cur.coatsArea += area2 * face.coats;
+      if (cur.coats !== face.coats) cur.mixed = true;
+      groups.set(face.color, cur);
+    }
+  }
+  return [...groups.values()].map((row) => ({
+    color: row.color,
+    area: roundMm3(row.area),
+    coatsArea: roundMm3(row.coatsArea),
+    coats: row.mixed ? null : row.coats
+  })).sort((a, b) => a.color.localeCompare(b.color));
+}
+function paintOrderLines(plan) {
+  const rows = paintTakeoff(plan);
+  if (!rows.length) return [];
+  return [
+    "Paint",
+    ...rows.map((row) => {
+      const coats = row.coats == null ? `${formatNum(row.coatsArea)} m2 coats` : `${row.coats} coats`;
+      return `Paint ${row.color} ${formatNum(row.area)} m2 · ${coats}`;
+    })
+  ];
+}
+function paintFaceColor(wall, side) {
+  return clonePaint(wall?.paint)?.[side]?.color || null;
+}
+var DEFAULT_COATS, MAX_COATS, PAINT_SIDES, HEX;
+var init_paint = __esm({
+  "js/paint.js"() {
+    init_constants();
+    init_geom();
+    init_power();
+    DEFAULT_COATS = 2;
+    MAX_COATS = 5;
+    PAINT_SIDES = ["left", "right"];
+    HEX = /^#([0-9a-f]{6})$/;
+  }
+});
+
 // js/roof.js
 function finite2(v, fallback) {
   const n = Number(v);
@@ -5117,7 +5306,7 @@ function finite2(v, fallback) {
 function clamp3(n, lo, hi) {
   return Math.min(hi, Math.max(lo, n));
 }
-function roundMm3(n) {
+function roundMm4(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function defaultRoof() {
@@ -5179,15 +5368,15 @@ function roofModel(walls, roof) {
   const slopeAxis = spec.shape === "gable" ? box.w >= box.h ? "z" : "x" : spec.high === "east" || spec.high === "west" ? "x" : "z";
   const span = slopeAxis === "z" ? box.h : box.w;
   const cross = slopeAxis === "z" ? box.w : box.h;
-  const along3 = roundMm3(cross + 2 * spec.gable);
-  const run = roundMm3(span + 2 * spec.eave);
+  const along3 = roundMm4(cross + 2 * spec.gable);
+  const run = roundMm4(span + 2 * spec.eave);
   const pitchRad = spec.pitch * Math.PI / 180;
   const cos = Math.cos(pitchRad) || 1;
   const tan = Math.tan(pitchRad);
   const fillRaw = spec.fillWalls === false || !(tan > 0) ? 0 : spec.shape === "gable" ? 0.5 * span * span * tan : cross * span * tan + span * span * tan;
-  const fillWallArea = roundMm3(fillRaw);
-  const slope = roundMm3(run / cos);
-  const area2 = roundMm3(slope * along3);
+  const fillWallArea = roundMm4(fillRaw);
+  const slope = roundMm4(run / cos);
+  const area2 = roundMm4(slope * along3);
   const eavePad = slopeAxis === "z" ? spec.eave : spec.gable;
   const vergePad = slopeAxis === "z" ? spec.gable : spec.eave;
   const minX = box.minX - vergePad;
@@ -5204,9 +5393,9 @@ function roofModel(walls, roof) {
   let quads;
   let ridge = null;
   if (spec.shape === "gable") {
-    const halfRun = roundMm3(span / 2 + spec.eave);
-    const halfSlope = roundMm3(halfRun / cos);
-    const halfArea = roundMm3(halfSlope * along3);
+    const halfRun = roundMm4(span / 2 + spec.eave);
+    const halfSlope = roundMm4(halfRun / cos);
+    const halfArea = roundMm4(halfSlope * along3);
     if (slopeAxis === "z") {
       const midZ = (box.minZ + box.maxZ) / 2;
       planes = [
@@ -5266,7 +5455,7 @@ function roofModel(walls, roof) {
   const sheetCount2 = (along3 > 1e-6 ? Math.ceil(along3 / COVER_WIDTH - 1e-9) : 0) * planes.length;
   const gutters = planes.map((plane) => ({ face: plane.face, length: plane.along }));
   const gutterLength = gutters.reduce((sum, gutter) => sum + gutter.length, 0);
-  const catchment = roundMm3(along3 * run);
+  const catchment = roundMm4(along3 * run);
   const heightSpec = { shape: spec.shape, slopeAxis, high: spec.high, box, tan };
   return {
     shape: spec.shape,
@@ -5375,7 +5564,7 @@ function finite3(v, fallback) {
 function clamp4(n, lo, hi) {
   return Math.min(hi, Math.max(lo, n));
 }
-function roundMm4(n) {
+function roundMm5(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function defaultInsulation() {
@@ -5393,7 +5582,7 @@ function normalizeInsulation(raw) {
 function cloneInsulation(raw) {
   return normalizeInsulation(raw);
 }
-function openingHole(opening, length) {
+function openingHole2(opening, length) {
   const width = Math.min(Math.max(Number(opening.width) || 0, 0), length);
   const height = Math.min(Math.max(Number(opening.height) || 0, 0), WALL_HEIGHT);
   if (!(width > 0.01) || !(height > 0.01)) return 0;
@@ -5409,11 +5598,11 @@ function wallCavityArea(plan) {
     let hole = 0;
     for (const opening of openings) {
       if (!opening || opening.wallId !== wall.id) continue;
-      hole += openingHole(opening, length);
+      hole += openingHole2(opening, length);
     }
     area2 += Math.max(0, length * WALL_HEIGHT - hole);
   }
-  return roundMm4(area2);
+  return roundMm5(area2);
 }
 function fillCavityArea(plan) {
   const model = roofModel(plan?.walls, plan?.roof);
@@ -5427,14 +5616,14 @@ function roofCavityArea(plan) {
   const span = model.slopeAxis === "z" ? model.box.h : model.box.w;
   const cross = model.slopeAxis === "z" ? model.box.w : model.box.h;
   if (!(span > 1e-6) || !(cross > 1e-6)) return 0;
-  return roundMm4(span / cos * cross);
+  return roundMm5(span / cos * cross);
 }
 function insulationTakeoff(plan, wastage = 0) {
   const spec = normalizeInsulation(plan?.insulation);
   const wallArea = wallCavityArea(plan);
   const fillArea = fillCavityArea(plan);
   const roofArea = roofCavityArea(plan);
-  const area2 = roundMm4(wallArea + fillArea + roofArea);
+  const area2 = roundMm5(wallArea + fillArea + roofArea);
   const waste = Number.isFinite(Number(wastage)) ? Math.min(1, Math.max(0, Number(wastage))) : 0;
   return {
     type: spec.type,
@@ -5443,7 +5632,7 @@ function insulationTakeoff(plan, wastage = 0) {
     fillArea,
     roofArea,
     area: area2,
-    orderArea: roundMm4(area2 * (1 + waste))
+    orderArea: roundMm5(area2 * (1 + waste))
   };
 }
 function mergeSpans(spans) {
@@ -5634,7 +5823,7 @@ var init_insulation = __esm({
 });
 
 // js/framing.js
-function roundMm5(n) {
+function roundMm6(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function stations(length, spacing) {
@@ -5643,7 +5832,7 @@ function stations(length, spacing) {
   const out = [];
   for (let i = 0; i < n; i++) {
     const d = i === n - 1 ? length : Math.min(length, i * spacing);
-    const v = roundMm5(d);
+    const v = roundMm6(d);
     if (!out.length || Math.abs(out[out.length - 1] - v) > 1e-4) out.push(v);
   }
   return out;
@@ -5669,10 +5858,10 @@ function platePieces(length, doors) {
   const pieces = [];
   let cursor = 0;
   for (const gap of merged) {
-    if (gap.a - cursor > 1e-4) pieces.push({ start: cursor, end: gap.a, length: roundMm5(gap.a - cursor) });
+    if (gap.a - cursor > 1e-4) pieces.push({ start: cursor, end: gap.a, length: roundMm6(gap.a - cursor) });
     cursor = gap.b;
   }
-  if (length - cursor > 1e-4) pieces.push({ start: cursor, end: length, length: roundMm5(length - cursor) });
+  if (length - cursor > 1e-4) pieces.push({ start: cursor, end: length, length: roundMm6(length - cursor) });
   return pieces;
 }
 function along2(wall, dist2, length) {
@@ -5681,12 +5870,12 @@ function along2(wall, dist2, length) {
 }
 function jackStation(edge, span, length, grid) {
   const hit = grid.some((d2) => Math.abs(d2 - edge) < 0.02);
-  if (!hit) return roundMm5(edge);
+  if (!hit) return roundMm6(edge);
   const centre = (span.a + span.b) / 2;
   const outside = edge <= centre ? -1 : 1;
   let d = edge + outside * JACK_NUDGE;
   if (d < 0.02 || d > length - 0.02) d = edge - outside * JACK_NUDGE;
-  return roundMm5(Math.min(length, Math.max(0, d)));
+  return roundMm6(Math.min(length, Math.max(0, d)));
 }
 function bearerRuns(stumps) {
   const rows = /* @__PURE__ */ new Map();
@@ -5797,7 +5986,7 @@ function pushTopPlate(plates, a, b, y0, y1, role) {
     role,
     a: [a[0], a[1]],
     b: [b[0], b[1]],
-    length: roundMm5(length),
+    length: roundMm6(length),
     rot: Math.atan2(dz, dx),
     y0,
     y1
@@ -5877,7 +6066,7 @@ function nogginsOnWall(wall, wallStuds, spans, length, rot) {
       wallId: wall.id,
       a: along2(wall, left + STUD_THICK / 2, length),
       b: along2(wall, right - STUD_THICK / 2, length),
-      length: roundMm5(gap),
+      length: roundMm6(gap),
       rot,
       y
     });
@@ -37571,6 +37760,14 @@ void main() {
 });
 
 // js/house3d.js
+function paintMat(color) {
+  let mat = paintMats.get(color);
+  if (!mat) {
+    mat = new MeshLambertMaterial({ color, side: DoubleSide });
+    paintMats.set(color, mat);
+  }
+  return mat;
+}
 function serviceMat(color) {
   let mat = serviceMats.get(color);
   if (!mat) {
@@ -37700,6 +37897,28 @@ function buildHouse(plan, selectedRoomId = null) {
     mesh.position.set(wall.a[0], 0, wall.a[1]);
     mesh.userData.wallId = wall.id;
     house.add(mesh);
+    if (!selected && !reveal2) {
+      const addFace = (side, sign2) => {
+        const color = paintFaceColor(wall, side);
+        if (!color) return;
+        const face = new Mesh(new ShapeGeometry(shape), paintMat(color));
+        face.name = "paint";
+        face.castShadow = true;
+        face.receiveShadow = true;
+        face.rotation.y = -ang;
+        const half = WALL_THICK / 2 + 2e-3;
+        face.position.set(
+          wall.a[0] + -Math.sin(ang) * sign2 * half,
+          0,
+          wall.a[1] + Math.cos(ang) * sign2 * half
+        );
+        face.userData.wallId = wall.id;
+        face.userData.paintSide = side;
+        house.add(face);
+      };
+      addFace("left", 1);
+      addFace("right", -1);
+    }
     for (const op of openings) decorateOpening(wall, op, ang, len);
   }
   function floorMesh(room2, selected) {
@@ -38307,7 +38526,7 @@ function buildHouse(plan, selectedRoomId = null) {
   addServices(plan);
   return house;
 }
-var wallMat, wallReveal, wallSel, floorMat, floorSel, frameMat, doorMat, roofMat, roofGlass, serviceMats, FITTING_3D, FIXTURE_3D, timber, studMat, rafterMat, stumpMat, bearerMat, stepMat, basementFloorMat, retainMat, rampMat, bayMat, insulationMat;
+var wallMat, wallReveal, wallSel, floorMat, floorSel, frameMat, doorMat, roofMat, roofGlass, serviceMats, paintMats, FITTING_3D, FIXTURE_3D, timber, studMat, rafterMat, stumpMat, bearerMat, stepMat, basementFloorMat, retainMat, rampMat, bayMat, insulationMat;
 var init_house3d = __esm({
   "js/house3d.js"() {
     init_three_module();
@@ -38320,6 +38539,7 @@ var init_house3d = __esm({
     init_electrical();
     init_geom();
     init_insulation();
+    init_paint();
     init_plumbing();
     init_power();
     init_roof();
@@ -38346,6 +38566,7 @@ var init_house3d = __esm({
       depthWrite: false
     });
     serviceMats = /* @__PURE__ */ new Map();
+    paintMats = /* @__PURE__ */ new Map();
     FITTING_3D = {
       point: { color: 12868646, y: 0.4, box: [0.14, 0.14, 0.08] },
       light: { color: 15782762, y: 2.48, sphere: 0.1 },
@@ -39929,6 +40150,7 @@ init_elements();
 init_power();
 init_furniture();
 init_geom();
+init_paint();
 
 // js/pick.js
 init_electrical();
@@ -40410,8 +40632,13 @@ function createCommands(state, api) {
     t = clamp(t, 0.08, 0.92);
     const p = [wall.a[0] + (wall.b[0] - wall.a[0]) * t, wall.a[1] + (wall.b[1] - wall.a[1]) * t];
     const L = wallLen(wall);
+    const paint = clonePaint(wall.paint);
     const w1 = { id: wall.id, a: [...wall.a], b: [...p] };
     const w2 = { id: uid("w"), a: [...p], b: [...wall.b] };
+    if (paint) {
+      w1.paint = clonePaint(paint);
+      w2.paint = clonePaint(paint);
+    }
     for (const op of state.openings) {
       if (op.wallId !== wall.id) continue;
       const along3 = op.t * L;
@@ -40973,6 +41200,7 @@ init_constants();
 init_insulation();
 init_framing();
 init_electrical();
+init_paint();
 init_plumbing();
 init_geom();
 init_power();
@@ -41001,7 +41229,7 @@ function normalizeWastage(value) {
   if (!Number.isFinite(n)) return DEFAULT_WASTAGE;
   return Math.min(1, Math.max(0, n));
 }
-function roundMm6(n) {
+function roundMm7(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function orderCount(count, wastage) {
@@ -41014,11 +41242,11 @@ function sheetCount(area2, wastage) {
 }
 function splitToStock(length) {
   const parts = [];
-  let left = roundMm6(length);
+  let left = roundMm7(length);
   if (!(left > 0)) return parts;
   while (left > MAX_STOCK + 1e-9) {
     parts.push(MAX_STOCK);
-    left = roundMm6(left - MAX_STOCK);
+    left = roundMm7(left - MAX_STOCK);
   }
   if (left > 1e-6) parts.push(left);
   return parts;
@@ -41083,10 +41311,10 @@ function platePieces2(length, doors) {
   const pieces = [];
   let cursor = 0;
   for (const gap of merged) {
-    if (gap.a - cursor > 1e-4) pieces.push(roundMm6(gap.a - cursor));
+    if (gap.a - cursor > 1e-4) pieces.push(roundMm7(gap.a - cursor));
     cursor = gap.b;
   }
-  if (length - cursor > 1e-4) pieces.push(roundMm6(length - cursor));
+  if (length - cursor > 1e-4) pieces.push(roundMm7(length - cursor));
   return pieces;
 }
 function memberCuts(kind, length, count, wastage) {
@@ -41278,6 +41506,7 @@ function takeoff(plan, opts = {}) {
     electrical: electricalOrderLines(plan),
     plumbing: plumbingOrderLines(plan),
     insulation: insulationTakeoff(plan, wastage),
+    paint: paintTakeoff(plan),
     footings: footingSchedule(plan),
     basement: basementQuantities(plan)
   };
@@ -41323,6 +41552,7 @@ function materialsSheetLines(plan) {
   lines.push(...electricalOrderLines(plan));
   lines.push(...plumbingOrderLines(plan));
   lines.push(...insulationOrderLines(plan, r.wastage));
+  lines.push(...paintOrderLines(plan));
   return lines;
 }
 
@@ -41347,12 +41577,12 @@ var PLURAL = {
   bearer: "bearers",
   stump: "stumps"
 };
-function roundMm7(n) {
+function roundMm8(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function add2(groups, kind, length, count = 1) {
   if (!(count > 0) || !(length > STOCK_MAX + 1e-9)) return;
-  const sized = roundMm7(length);
+  const sized = roundMm8(length);
   const key = `${kind}|${sized.toFixed(3)}`;
   const group = groups.get(key) || { kind, length: sized, count: 0 };
   group.count += count;
@@ -41550,6 +41780,16 @@ function pushInsulation(items, qty) {
     })
   );
 }
+function pushPaint(items, rows) {
+  for (const row of rows || []) {
+    const coats = row.coats == null ? "mixed coats" : `${row.coats} coats`;
+    items.push(
+      item("paint", row.color.slice(1), `Paint ${row.color} · ${coats}`, metres(row.area), "m2", {
+        net: metres(row.coatsArea)
+      })
+    );
+  }
+}
 function pushPlumbing(items, plan) {
   const counts = fixtureCounts(plan?.fixtures);
   for (const kind of FIXTURE_KINDS) {
@@ -41613,6 +41853,7 @@ function materialsBill(plan) {
   pushElectrical(items, plan);
   pushPlumbing(items, plan);
   pushInsulation(items, result.insulation);
+  pushPaint(items, result.paint);
   const foundation = result.footings?.foundation || plan?.site?.foundation || null;
   return {
     app: APP,
@@ -44202,6 +44443,7 @@ init_constants();
 init_furniture();
 init_geom();
 init_insulation();
+init_paint();
 init_power();
 init_electrical();
 init_plumbing();
@@ -44317,6 +44559,25 @@ function validatePlan(data) {
   (Array.isArray(walls) ? walls : []).forEach((w, i) => {
     if (!w || !finitePair(w.a) || !finitePair(w.b)) {
       errors.push(`Wall ${i + 1} has a coordinate that is not a finite number.`);
+    }
+    if (w?.paint == null) return;
+    if (typeof w.paint !== "object" || Array.isArray(w.paint)) {
+      errors.push(`Wall ${i + 1} paint must be an object.`);
+      return;
+    }
+    for (const side of ["left", "right"]) {
+      const face = w.paint[side];
+      if (face == null) continue;
+      if (typeof face !== "object" || Array.isArray(face)) {
+        errors.push(`Wall ${i + 1} ${side} paint must be an object.`);
+        continue;
+      }
+      if (face.color != null && !/^#?[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(String(face.color).trim())) {
+        errors.push(`Wall ${i + 1} ${side} paint colour must be a hex colour.`);
+      }
+      if (face.coats != null && !Number.isFinite(Number(face.coats))) {
+        errors.push(`Wall ${i + 1} ${side} paint coats is not a finite number.`);
+      }
     }
   });
   const wallCount = Array.isArray(walls) ? walls.length : 0;
@@ -44604,7 +44865,12 @@ function validatePlan(data) {
   return errors;
 }
 function serializePlan(state) {
-  const walls = (state.walls || []).map((w) => ({ a: [w.a[0], w.a[1]], b: [w.b[0], w.b[1]] }));
+  const walls = (state.walls || []).map((w) => {
+    const row = { a: [w.a[0], w.a[1]], b: [w.b[0], w.b[1]] };
+    const paint = serializePaint(w.paint);
+    if (paint) row.paint = paint;
+    return row;
+  });
   const openings = [];
   for (const o of state.openings || []) {
     const wallIndex = state.walls.findIndex((w) => w.id === o.wallId);
@@ -44720,11 +44986,16 @@ function serializePlan(state) {
   };
 }
 function deserializePlan(data) {
-  const walls = (data.walls || []).map((w) => ({
-    id: uid("w"),
-    a: finitePair(w.a),
-    b: finitePair(w.b)
-  }));
+  const walls = (data.walls || []).map((w) => {
+    const wall = {
+      id: uid("w"),
+      a: finitePair(w.a),
+      b: finitePair(w.b)
+    };
+    const paint = clonePaint(w.paint);
+    if (paint) wall.paint = paint;
+    return wall;
+  });
   const openings = (data.openings || []).map((o) => {
     const wall = walls[o.wallIndex];
     return {
@@ -47472,7 +47743,15 @@ function materialsResultHtml(result, warnings) {
     <p class="solar-note">${escapeHtml(MATERIALS_NOTE)}</p>
     <p class="solar-note">${escapeHtml(MATERIALS_LIMIT)}</p>
     ${electricalParagraphs(result.electrical)}
-    ${plumbingParagraphs(result.plumbing)}`;
+    ${plumbingParagraphs(result.plumbing)}
+    ${paintParagraphs(result.paint)}`;
+}
+function paintParagraphs(rows) {
+  if (!rows?.length) return "";
+  return rows.map((row) => {
+    const coats = row.coats == null ? `${formatNum(row.coatsArea)} m² coats` : `${row.coats} coats`;
+    return `<p>Paint ${escapeHtml(row.color)} ${formatNum(row.area)} m² · ${escapeHtml(coats)}</p>`;
+  }).join("");
 }
 var ELECTRICAL_QTY = /^(Electrical|Power points|Lights|Switches|Switchboard|Data points|Smoke alarms|EV points|Cable|Power cable|Lighting cable|Data cable|Submain)\b/;
 var PLUMBING_QTY = /^(Plumbing|Kitchen sinks|Basins|Showers|WCs|Laundry tubs|Hot-water units|Tanks|Cold supply|Hot supply|Waste|Stormwater)\b/;
@@ -47822,6 +48101,9 @@ function mountField(value) {
 function inspField(name, label, value, span) {
   return `<label class="insp-field${span ? " span2" : ""}">${label}<input data-field="${name}" inputmode="decimal" autocomplete="off" value="${escapeHtml(value)}" /></label>`;
 }
+function inspText(name, label, value, span) {
+  return `<label class="insp-field${span ? " span2" : ""}">${label}<input data-field="${name}" autocomplete="off" spellcheck="false" value="${escapeHtml(value)}" /></label>`;
+}
 function nameField(value) {
   return `<label class="insp-field span2">Name<input data-field="name" maxlength="32" autocomplete="off" value="${escapeHtml(value)}" /></label>`;
 }
@@ -47930,6 +48212,7 @@ function roomAreaText(room2) {
 
 // js/app.js
 init_insulation();
+init_paint();
 init_power();
 init_roof();
 init_site();
@@ -47941,6 +48224,7 @@ init_electrical();
 init_plumbing();
 init_furniture();
 init_insulation();
+init_paint();
 init_power();
 init_roof();
 init_basement();
@@ -47999,7 +48283,7 @@ function createState() {
 }
 function snapshot(state) {
   return {
-    walls: state.walls.map((w) => ({ ...w, a: [...w.a], b: [...w.b] })),
+    walls: state.walls.map((w) => cloneWall(w)),
     openings: state.openings.map((o) => ({ ...o })),
     labels: state.labels.map((l) => ({ ...l, at: [...l.at] })),
     furniture: state.furniture.map(cloneFurn),
@@ -49693,6 +49977,10 @@ function mount(root) {
       return obj.name || (obj.type === "tank" ? "Blue-tongue" : FURN[obj.type]?.label || "");
     }
     if (field === "len") return fmtNum(wallLen(obj));
+    if (field === "paintLeft") return obj.paint?.left?.color || "";
+    if (field === "paintRight") return obj.paint?.right?.color || "";
+    if (field === "coatsLeft") return obj.paint?.left ? String(obj.paint.left.coats) : "";
+    if (field === "coatsRight") return obj.paint?.right ? String(obj.paint.right.coats) : "";
     if (field === "width") return fmtNum(obj.width);
     if (field === "height") return fmtNum(obj.height);
     if (field === "sill") return fmtNum(obj.sill || 0);
@@ -49730,6 +50018,16 @@ function mount(root) {
     }
     if (kind === "equipment" && field === "mount") {
       if (MOUNTS.includes(raw)) obj.mount = raw;
+      return;
+    }
+    if (kind === "wall" && (field === "paintLeft" || field === "paintRight")) {
+      setWallFaceColor(obj, field === "paintLeft" ? "left" : "right", raw);
+      return;
+    }
+    if (kind === "wall" && (field === "coatsLeft" || field === "coatsRight")) {
+      const coats = typeof raw === "number" ? raw : parseLen(raw);
+      if (coats == null) return;
+      setWallFaceCoats(obj, field === "coatsLeft" ? "left" : "right", coats);
       return;
     }
     const n = typeof raw === "number" ? raw : parseLen(raw);
@@ -49784,7 +50082,16 @@ function mount(root) {
     const sel = state.selection;
     const obj = selectedObj(state);
     if (!sel || !obj) return "";
-    if (sel.kind === "wall") return inspField("len", "Length m", fieldValue(obj, "len"), true);
+    if (sel.kind === "wall") {
+      const labels = wallFaceLabels(obj, state.walls);
+      return [
+        inspField("len", "Length m", fieldValue(obj, "len"), true),
+        inspText("paintLeft", `${labels.left} colour`, fieldValue(obj, "paintLeft")),
+        inspField("coatsLeft", `${labels.left} coats`, fieldValue(obj, "coatsLeft")),
+        inspText("paintRight", `${labels.right} colour`, fieldValue(obj, "paintRight")),
+        inspField("coatsRight", `${labels.right} coats`, fieldValue(obj, "coatsRight"))
+      ].join("");
+    }
     if (sel.kind === "opening") {
       const bits = [inspField("width", "Width m", fieldValue(obj, "width")), inspField("height", "Height m", fieldValue(obj, "height"))];
       if (obj.type === "window") bits.push(inspField("sill", "Sill m", fieldValue(obj, "sill"), true));
