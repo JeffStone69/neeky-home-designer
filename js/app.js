@@ -15,7 +15,7 @@ import {
 import { createCommands } from "./commands.js";
 import { normalizeDeck } from "./elements.js";
 import { FURN, cloneFurn, ensurePlants, furnLabel, furnMatches, moveFurniture, placeDefaultFurniture, placeFurniture, setFurnitureDim } from "./furniture.js";
-import { PRESETS, familyPlan, generateFromSpec, parseBrief, studioPlan, twoBedPlan } from "./generate.js";
+import { PRESETS, familyPlan, generateFromSpec, parseBrief } from "./generate.js";
 import {
   assignLabels,
   axisAlign,
@@ -1356,9 +1356,9 @@ export function mount(root) {
           <button type="button" class="chip ${on("tank")}" data-inc="tank" aria-pressed="${pressed("tank")}">Blue-tongue</button>
         </div>
         <div class="chips">
-          <button type="button" class="chip" data-preset="studio">Studio 45 m²</button>
-          <button type="button" class="chip" data-preset="twoBed">Two-bed 85 m²</button>
-          <button type="button" class="chip" data-preset="family">Family 160 m²</button>
+          <button type="button" class="chip" data-preset="studio" aria-pressed="false">Studio 45 m²</button>
+          <button type="button" class="chip" data-preset="twoBed" aria-pressed="false">Two-bed 85 m²</button>
+          <button type="button" class="chip" data-preset="family" aria-pressed="false">Family 160 m²</button>
         </div>
         <div class="gen-row"><span class="gen-label">Bedrooms</span><div class="chips">
           <button type="button" class="chip" data-beds="0">Studio</button>
@@ -1441,8 +1441,11 @@ export function mount(root) {
         setGroup("baths", preset.bathrooms);
         setGroup("area", preset.targetArea);
         setGroup("kit", preset.openKitchen ? "open" : "separate");
-        const plan = id === "studio" ? studioPlan() : id === "twoBed" ? twoBedPlan() : familyPlan();
-        run(plan);
+        form.querySelectorAll("[data-preset]").forEach((other) => {
+          const on = other === b;
+          other.classList.toggle("active", on);
+          other.setAttribute("aria-pressed", on ? "true" : "false");
+        });
       }),
     );
     form.addEventListener("submit", (e) => {
