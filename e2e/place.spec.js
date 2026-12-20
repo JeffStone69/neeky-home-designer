@@ -41,19 +41,20 @@ test("moving and rotating a house on hills keeps services with it and reseats st
   await expect(page.locator("#setup-wizard")).toBeHidden();
   await expect(page.locator("#status")).toContainText("rooms");
 
-  const before = await savedPlan(page);
-  expect(before.site.terrain.heights.length).toBeGreaterThan(4);
-  const tank0 = before.plumbing.fixtures.find((f) => f.kind === "tank") || before.plumbing.fixtures[0];
-  const wall0 = before.walls[0];
-  const stump0 = before.stumps.map((s) => s.height);
-  const relTank = Math.hypot(tank0.x - wall0.a[0], tank0.z - wall0.a[1]);
-
   await page.click('[data-view="plan"]');
   await page.waitForTimeout(80);
   await clickFromMenu(page, "#design-btn", "#place-btn");
   await expect(page.locator("#place-panel")).toBeVisible();
   await expect(page.locator("#place-readout")).toContainText("stumps");
   await expect(page.locator(".app")).toHaveAttribute("data-place-mode", "on");
+  await page.waitForTimeout(350);
+
+  const before = await savedPlan(page);
+  expect(before.site.terrain.heights.length).toBeGreaterThan(4);
+  const tank0 = before.plumbing.fixtures.find((f) => f.kind === "tank") || before.plumbing.fixtures[0];
+  const wall0 = before.walls[0];
+  const stump0 = before.stumps.map((s) => s.height);
+  const relTank = Math.hypot(tank0.x - wall0.a[0], tank0.z - wall0.a[1]);
 
   const canvas = page.locator("#plan-canvas");
   const hx = Number(await canvas.getAttribute("data-house-x"));

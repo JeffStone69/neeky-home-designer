@@ -1684,6 +1684,74 @@
   height: 240px;
 }
 
+.wizard-preview[hidden],
+.wizard-preview-3d[hidden] {
+  display: none;
+}
+
+.wizard-preview-stage {
+  position: relative;
+  margin-top: 12px;
+}
+
+.wizard-preview-stage .wizard-preview {
+  margin-top: 0;
+}
+
+.wizard-preview-3d {
+  height: 280px;
+  background: var(--paper);
+  touch-action: none;
+}
+
+.plan-extrude-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+}
+
+.plan-extrude-canvas[hidden] {
+  display: none;
+}
+
+.plan-extrude-bar {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 13;
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  background: var(--paper);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.plan-extrude-bar[hidden] {
+  display: none;
+}
+
+.plan-extrude-bar .tool {
+  height: 36px;
+  padding: 0 10px;
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.app[data-plan-extrude="on"] #plan-canvas {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.app[data-plan-extrude="on"] .plan-rail,
+.app[data-plan-extrude="on"] .plan-lenses {
+  display: none;
+}
+
+.app[data-plan-extrude="on"] .plan-pane canvas {
+  cursor: grab;
+}
+
 .wizard-import-row {
   display: flex;
   align-items: center;

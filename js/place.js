@@ -11,6 +11,7 @@ import { cloneRoof } from "./roof.js";
 import {
   bakeTerrain,
   floorYOf,
+  footprintHigh,
   groundHeight,
   stampStumpHeights,
   treadsToGrade,
@@ -263,11 +264,13 @@ export function footprintSamples(plan) {
 }
 
 export function highestGround(plan) {
+  const high = footprintHigh(plan);
+  if (Number.isFinite(high)) return high;
   const pts = footprintSamples(plan);
   if (!pts.length) return groundHeight(0, 0, plan);
-  let high = -Infinity;
-  for (const p of pts) high = Math.max(high, groundHeight(p[0], p[1], plan));
-  return high;
+  let fallback = -Infinity;
+  for (const p of pts) fallback = Math.max(fallback, groundHeight(p[0], p[1], plan));
+  return fallback;
 }
 
 export function seatedFloorY(plan) {

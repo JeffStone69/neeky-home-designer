@@ -15,6 +15,7 @@ import {
   makeTerrain,
   normalizeTerrain,
   normalizeWater,
+  offsetTerrain,
   sampleTerrain,
   terrainExtent,
 } from "./terrain.js";
@@ -337,4 +338,65 @@ export function postsForFoundation(box, site) {
   if (s.foundation === "piers") return stumpGrid(box, { spacing: 3, size: 0.3, height: s.clearance });
   if (s.foundation === "skids") return skidPosts(box, s.clearance);
   return stumpGrid(box, { height: s.clearance });
+}
+
+function addFootprintSamples(pts, x, z, w, d) {
+  const x0 = w < 0 ? x + w : x;
+  const z0 = d < 0 ? z + d : z;
+  const ww = Math.abs(w);
+  const dd = Math.abs(d);
+  if (!(ww > 0) || !(dd > 0)) return;
+  const step = 0.5;
+  for (let px = x0; px <= x0 + ww + 1e-9; px += step) {
+    for (let pz = z0; pz <= z0 + dd + 1e-9; pz += step) pts.push([px, pz]);
+  }
+  pts.push([x0 + ww, z0], [x0, z0 + dd], [x0 + ww, z0 + dd]);
+}
+
+export function footprintHigh(plan) {
+  const pts = [];
+  const box = bounds(plan?.walls || []);
+  if (box) addFootprintSamples(pts, box.minX, box.minZ, box.w, box.h);
+  for (const deck of plan?.decks || []) addFootprintSamples(pts, Number(deck.x), Number(deck.z), Number(deck.w), Number(deck.d));
+  for (const stump of plan?.stumps || []) {
+    const x = Number(stump.x);
+    const z = Number(stump.z);
+    if (Number.isFinite(x) && Number.isFinite(z)) pts.push([x, z]);
+  }
+  if (!pts.length) pts.push([0, 0]);
+  let high = -Infinity;
+  for (const [x, z] of pts) {
+    const sampled = hasTerrain(plan?.site) ? sampleTerrain(plan.site.terrain, x, z) : null;
+    const h = sampled != null ? sampled : groundHeight(x, z, plan);
+    if (Number.isFinite(h)) high = Math.max(high, h);
+  }
+  return high;
+}
+
+// Wizard and template terrain is generated around Y = 0, while the floor
+// stays at Y = 0. Drop the grid so the high ground under the house sits
+// at -clearance for posts, or at the floor for a slab, then restamp posts.
+export function seatTerrainUnderPlan(plan) {
+  if (!plan) return plan;
+  if (!hasTerrain(plan.site)) {
+    if (plan.site) plan.stumps = stampStumpHeights(plan.stumps || [], plan.site, plan);
+    return plan;
+  }
+  const site = plan.site;
+  const gap = site.foundation === "slab" ? 0 : Number(site.clearance);
+  const clearance = Number.isFinite(gap) ? gap : 0;
+  const high = footprintHigh(plan);
+  if (Number.isFinite(high)) {
+    const delta = roundMm(-clearance - high);
+    if (Math.abs(delta) >= 0.001) {
+      site.terrain = offsetTerrain(site.terrain, delta);
+      if (site.water != null) {
+        const water = normalizeWater(Number(site.water) + delta);
+        if (water != null) site.water = water;
+        else delete site.water;
+      }
+    }
+  }
+  plan.stumps = stampStumpHeights(plan.stumps || [], site, plan);
+  return plan;
 }

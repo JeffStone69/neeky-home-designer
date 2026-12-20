@@ -157,7 +157,7 @@ test("the 3-step wizard generates terrain, keeps questionnaire choices, and comm
   await expect(page.locator('[data-baths="2"]')).toHaveClass(/active/);
   await page.locator('[data-setup="next"]').click();
   await expect(wizard).toContainText("3 Preview");
-  await expect(page.locator("#wizard-plan-preview")).toBeVisible();
+  await expect(page.locator("#wizard-plan-3d")).toBeVisible();
   await page.locator('[data-setup="commit"]').click();
   await expect(wizard).toBeHidden();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("neeky-home-designer-v2")));
@@ -167,6 +167,71 @@ test("the 3-step wizard generates terrain, keeps questionnaire choices, and comm
   expect(names).toContain("Bedroom 1");
   expect(names).toContain("Bedroom 2");
   expect(names).toContain("Ensuite");
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("the setup wizard with stumps raises the house over generated terrain in 3D", async ({ page }) => {
+  const errors = watch(page);
+  await page.goto("/", { waitUntil: "networkidle" });
+  const wizard = page.locator("#setup-wizard");
+  await expect(wizard).toBeVisible();
+  await page.locator('[data-terrain-preset="hills"]').click();
+  await page.locator('[data-setup="next"]').click();
+  await expect(wizard).toContainText("2 Design");
+  await page.locator('[data-foundation="stumps"]').click();
+  await page.locator('#setup-form input[name="clearance"]').fill("0.45");
+  await page.locator('[data-setup="next"]').click();
+  await expect(wizard).toContainText("3 Preview");
+  await expect(wizard).toContainText("Stumps");
+  await expect(wizard).toContainText("clearance 0.45 m");
+  await page.locator('[data-setup="commit"]').click();
+  await expect(wizard).toBeHidden();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("neeky-home-designer-v2")));
+  expect(saved.version).toBe(7);
+  expect(saved.site.foundation).toBe("stumps");
+  expect(saved.site.clearance).toBe(0.45);
+  expect(saved.site.terrain.heights.length).toBeGreaterThan(4);
+  expect(saved.stumps.length).toBeGreaterThan(4);
+  const heights = saved.stumps.map((s) => s.height);
+  expect(Math.min(...heights)).toBeGreaterThanOrEqual(0.45);
+  const box = saved.walls.reduce(
+    (acc, wall) => ({
+      minX: Math.min(acc.minX, wall.a[0], wall.b[0]),
+      maxX: Math.max(acc.maxX, wall.a[0], wall.b[0]),
+      minZ: Math.min(acc.minZ, wall.a[1], wall.b[1]),
+      maxZ: Math.max(acc.maxZ, wall.a[1], wall.b[1]),
+    }),
+    { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity },
+  );
+  const terrain = saved.site.terrain;
+  const sample = (x, z) => {
+    const fx = (x - terrain.x) / terrain.cell;
+    const fz = (z - terrain.z) / terrain.cell;
+    const i0 = Math.max(0, Math.min(terrain.cols - 1, Math.floor(fx)));
+    const j0 = Math.max(0, Math.min(terrain.rows - 1, Math.floor(fz)));
+    const tx = Math.max(0, Math.min(1, fx - i0));
+    const tz = Math.max(0, Math.min(1, fz - j0));
+    const idx = (i, j) => j * (terrain.cols + 1) + i;
+    const h00 = terrain.heights[idx(i0, j0)];
+    const h10 = terrain.heights[idx(i0 + 1, j0)];
+    const h01 = terrain.heights[idx(i0, j0 + 1)];
+    const h11 = terrain.heights[idx(i0 + 1, j0 + 1)];
+    const a = h00 + (h10 - h00) * tx;
+    const b = h01 + (h11 - h01) * tx;
+    return a + (b - a) * tz;
+  };
+  let high = -Infinity;
+  for (let x = box.minX; x <= box.maxX; x += 0.5) {
+    for (let z = box.minZ; z <= box.maxZ; z += 0.5) high = Math.max(high, sample(x, z));
+  }
+  expect(high).toBeLessThanOrEqual(-0.43);
+
+  await page.click('[data-view="model"]');
+  const view = page.locator("#view-canvas");
+  await expect(view).toBeVisible();
+  await expect.poll(async () => Number(await view.getAttribute("data-stump-count"))).toBe(saved.stumps.length);
+  await expect.poll(async () => Number(await view.getAttribute("data-stump-min"))).toBeGreaterThanOrEqual(0.45);
+  await expect.poll(async () => Number(await view.getAttribute("data-draw-calls"))).toBeGreaterThan(10);
   expect(errors, errors.join("\n")).toEqual([]);
 });
 

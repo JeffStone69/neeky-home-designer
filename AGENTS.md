@@ -21,6 +21,7 @@ Version 1.3. The app is an offline metric floor-plan studio. There is no account
 | `js/terrain-import.js`, `js/wizard.js` | Offline terrain import (mesh, point cloud, heightmap) and the 3-step setup wizard draft. No `document`. |
 | `js/elements.js` | Decks, steps, stump grids. |
 | `js/plan2d.js`, `js/view3d.js` | Canvas views. 3D loads after first paint. |
+| `js/extrude.js`, `js/plan-extrude.js` | 2D Plan tilt / wizard 3D preview helpers and the cutaway viewer. View only, not saved. |
 | `js/planes.js` | Plan-view plane filter (`all`, `subfloor`, `main`, `roof`). View only, not saved. No `document`. |
 | `js/layers3d.js` | 3D layer modes (`solid`, `ghost`, `hidden`) for ground, exterior walls, interior partitions, roof, and services. View only, not saved. No `document`. |
 | `js/house3d.js` | Solids the 3D view draws. The glTF export uses this group. |

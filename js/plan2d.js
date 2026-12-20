@@ -1345,12 +1345,13 @@ export function createPlan2D(canvas, getState, actions) {
   }
 
   canvas.addEventListener("pointerdown", (e) => {
+    const s = getState();
+    if (s.planExtrude) return;
     try {
       canvas.setPointerCapture(e.pointerId);
     } catch {
       /* synthetic events have no active pointer */
     }
-    const s = getState();
     const pt = local(e);
     pointers.set(e.pointerId, pt);
     const world = toWorld(pt, s.camera2d);
@@ -1392,6 +1393,7 @@ export function createPlan2D(canvas, getState, actions) {
   });
 
   canvas.addEventListener("pointermove", (e) => {
+    if (getState().planExtrude) return;
     const pt = local(e);
     if (pointers.has(e.pointerId)) pointers.set(e.pointerId, pt);
     if (pointers.size >= 2) {
@@ -1443,6 +1445,12 @@ export function createPlan2D(canvas, getState, actions) {
   });
 
   function endPointer(e) {
+    if (getState().planExtrude) {
+      pointers.delete(e.pointerId);
+      gesture = null;
+      clearHold();
+      return;
+    }
     pointers.delete(e.pointerId);
     const pt = local(e);
     const s = getState();
@@ -1483,6 +1491,7 @@ export function createPlan2D(canvas, getState, actions) {
     (e) => {
       e.preventDefault();
       const s = getState();
+      if (s.planExtrude) return;
       const pt = local(e);
       const world = toWorld(pt, s.camera2d);
       const zoom = clampPlanZoom(s.camera2d.zoom * (e.deltaY > 0 ? 0.92 : 1.08));
@@ -1499,6 +1508,7 @@ export function createPlan2D(canvas, getState, actions) {
   canvas.addEventListener("dblclick", (e) => {
     if (e.button !== 0) return;
     const s = getState();
+    if (s.planExtrude) return;
     const pt = local(e);
     const world = toWorld(pt, s.camera2d);
     if (actions.doubleClick?.(world, pt)) return;
@@ -1509,6 +1519,7 @@ export function createPlan2D(canvas, getState, actions) {
   canvas.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     const s = getState();
+    if (s.planExtrude) return;
     const pt = local(e);
     actions.contextMenu?.(toWorld(pt, s.camera2d), pt, { x: e.clientX, y: e.clientY });
   });

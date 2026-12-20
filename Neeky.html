@@ -1729,6 +1729,74 @@
   height: 240px;
 }
 
+.wizard-preview[hidden],
+.wizard-preview-3d[hidden] {
+  display: none;
+}
+
+.wizard-preview-stage {
+  position: relative;
+  margin-top: 12px;
+}
+
+.wizard-preview-stage .wizard-preview {
+  margin-top: 0;
+}
+
+.wizard-preview-3d {
+  height: 280px;
+  background: var(--paper);
+  touch-action: none;
+}
+
+.plan-extrude-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+}
+
+.plan-extrude-canvas[hidden] {
+  display: none;
+}
+
+.plan-extrude-bar {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 13;
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  background: var(--paper);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.plan-extrude-bar[hidden] {
+  display: none;
+}
+
+.plan-extrude-bar .tool {
+  height: 36px;
+  padding: 0 10px;
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.app[data-plan-extrude="on"] #plan-canvas {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.app[data-plan-extrude="on"] .plan-rail,
+.app[data-plan-extrude="on"] .plan-lenses {
+  display: none;
+}
+
+.app[data-plan-extrude="on"] .plan-pane canvas {
+  cursor: grab;
+}
+
 .wizard-import-row {
   display: flex;
   align-items: center;
@@ -3487,6 +3555,14 @@ function cloneTerrain(raw) {
   if (!terrain) return null;
   return { ...terrain, heights: terrain.heights.slice() };
 }
+function offsetTerrain(raw, delta) {
+  const terrain = cloneTerrain(raw);
+  if (!terrain) return null;
+  const shift = Number(delta);
+  if (!Number.isFinite(shift) || shift === 0) return terrain;
+  terrain.heights = terrain.heights.map((h) => clampH(h + shift));
+  return terrain;
+}
 function normalizeWater(raw) {
   if (raw == null || raw === "") return null;
   const n = Number(raw);
@@ -4085,6 +4161,61 @@ function postsForFoundation(box, site) {
   if (s.foundation === "piers") return stumpGrid(box, { spacing: 3, size: 0.3, height: s.clearance });
   if (s.foundation === "skids") return skidPosts(box, s.clearance);
   return stumpGrid(box, { height: s.clearance });
+}
+function addFootprintSamples(pts, x, z, w, d) {
+  const x0 = w < 0 ? x + w : x;
+  const z0 = d < 0 ? z + d : z;
+  const ww = Math.abs(w);
+  const dd = Math.abs(d);
+  if (!(ww > 0) || !(dd > 0)) return;
+  const step = 0.5;
+  for (let px2 = x0; px2 <= x0 + ww + 1e-9; px2 += step) {
+    for (let pz2 = z0; pz2 <= z0 + dd + 1e-9; pz2 += step) pts.push([px2, pz2]);
+  }
+  pts.push([x0 + ww, z0], [x0, z0 + dd], [x0 + ww, z0 + dd]);
+}
+function footprintHigh(plan) {
+  const pts = [];
+  const box = bounds(plan?.walls || []);
+  if (box) addFootprintSamples(pts, box.minX, box.minZ, box.w, box.h);
+  for (const deck of plan?.decks || []) addFootprintSamples(pts, Number(deck.x), Number(deck.z), Number(deck.w), Number(deck.d));
+  for (const stump of plan?.stumps || []) {
+    const x = Number(stump.x);
+    const z = Number(stump.z);
+    if (Number.isFinite(x) && Number.isFinite(z)) pts.push([x, z]);
+  }
+  if (!pts.length) pts.push([0, 0]);
+  let high = -Infinity;
+  for (const [x, z] of pts) {
+    const sampled = hasTerrain(plan?.site) ? sampleTerrain(plan.site.terrain, x, z) : null;
+    const h = sampled != null ? sampled : groundHeight(x, z, plan);
+    if (Number.isFinite(h)) high = Math.max(high, h);
+  }
+  return high;
+}
+function seatTerrainUnderPlan(plan) {
+  if (!plan) return plan;
+  if (!hasTerrain(plan.site)) {
+    if (plan.site) plan.stumps = stampStumpHeights(plan.stumps || [], plan.site, plan);
+    return plan;
+  }
+  const site = plan.site;
+  const gap = site.foundation === "slab" ? 0 : Number(site.clearance);
+  const clearance = Number.isFinite(gap) ? gap : 0;
+  const high = footprintHigh(plan);
+  if (Number.isFinite(high)) {
+    const delta = roundMm2(-clearance - high);
+    if (Math.abs(delta) >= 1e-3) {
+      site.terrain = offsetTerrain(site.terrain, delta);
+      if (site.water != null) {
+        const water = normalizeWater(Number(site.water) + delta);
+        if (water != null) site.water = water;
+        else delete site.water;
+      }
+    }
+  }
+  plan.stumps = stampStumpHeights(plan.stumps || [], site, plan);
+  return plan;
 }
 var SITE_FALLS, SITE_FOUNDATIONS, SITE_GRADE_MAX, DEFAULT_CLEARANCE, SECTION_ELEV_MAX, SECTION_LIMIT, FALL_VECTOR, UPHILL, STEP_RISE, STEP_GOING, STEP_COUNT, MAX_TREADS;
 var init_site = __esm({
@@ -41733,6 +41864,99 @@ var init_sun = __esm({
   }
 });
 
+// js/extrude.js
+function extrudeOrbitLimits() {
+  return {
+    minDistance: 0.6,
+    maxDistance: 90,
+    minPolarAngle: 0.04,
+    maxPolarAngle: Math.PI * 0.49,
+    enableRotate: true,
+    enablePan: true,
+    enableZoom: true,
+    screenSpacePanning: true
+  };
+}
+function extrudeHint() {
+  return "Drag rotate · Right/Shift-drag pan · Scroll zoom · Reset for 2D";
+}
+function round32(n) {
+  return Math.round(Number(n) * 1e3) / 1e3;
+}
+function planBounds(plan) {
+  const roofPts = roofModel(plan?.walls, plan?.roof)?.outline || [];
+  return sceneBounds(plan?.walls, elementPoints(plan || {}).concat(roofPts, basementPoints(plan || {})));
+}
+function roomLabelAnchors(plan) {
+  const rooms = plan?.rooms || [];
+  if (rooms.length) {
+    return rooms.filter((room2) => room2 && (room2.centroid || room2.labelAt)).map((room2) => {
+      const at = room2.centroid || room2.labelAt;
+      return { name: String(room2.name || "Room"), x: Number(at[0]), z: Number(at[1]) };
+    }).filter((row) => Number.isFinite(row.x) && Number.isFinite(row.z));
+  }
+  return (plan?.labels || []).filter((label) => label?.at && Number.isFinite(label.at[0]) && Number.isFinite(label.at[1])).map((label) => ({ name: String(label.name || "Room"), x: Number(label.at[0]), z: Number(label.at[1]) }));
+}
+function planSyncKey(plan) {
+  if (!plan) return "";
+  const walls = (plan.walls || []).map((w) => `${round32(w.a?.[0])},${round32(w.a?.[1])}>${round32(w.b?.[0])},${round32(w.b?.[1])}`).join(";");
+  const openings = (plan.openings || []).map((o) => `${o.wallId || o.wallIndex || ""}:${round32(o.t)}:${o.type || ""}:${round32(o.width)}`).join(";");
+  const rooms = roomLabelAnchors(plan).map((r) => `${r.name}@${round32(r.x)},${round32(r.z)}`).join(";");
+  const decks = (plan.decks || []).map((d) => `${round32(d.x)},${round32(d.z)},${round32(d.w)},${round32(d.d)}`).join(";");
+  const stumps = (plan.stumps || []).map((s) => `${round32(s.x)},${round32(s.z)},${round32(s.height)}`).join(";");
+  const terrain = plan.site?.terrain;
+  let terrainKey = "";
+  if (hasTerrain(plan.site) && terrain) {
+    let sum = 0;
+    for (const h of terrain.heights) sum += Number(h) || 0;
+    terrainKey = `${terrain.cols}x${terrain.rows}:${round32(terrain.x)},${round32(terrain.z)}:${round32(sum)}`;
+  }
+  const water = hasWater(plan.site) ? String(round32(plan.site.water)) : "";
+  const site = plan.site ? `${round32(plan.site.grade)}:${plan.site.fall || ""}:${plan.site.foundation || ""}` : "";
+  return [walls, openings, rooms, decks, stumps, terrainKey, water, site].join("|");
+}
+function shouldRebuildExtrude(prevKey, plan) {
+  return planSyncKey(plan) !== String(prevKey || "");
+}
+function extrudeFitPose(plan, { tilt = true } = {}) {
+  const box = planBounds(plan);
+  const cx = box ? (box.minX + box.maxX) / 2 : 6;
+  const cz = box ? (box.minZ + box.maxZ) / 2 : 6;
+  const span = box ? Math.max(box.w, box.h, 8) : 12;
+  if (!tilt) {
+    return {
+      position: [cx, span * 1.65, cz + 0.04],
+      target: [cx, 0, cz]
+    };
+  }
+  const fall = plan?.site?.fall;
+  let camX = cx + span * 0.78;
+  let camZ = cz + span * 0.92;
+  if (fall === "north") {
+    camX = cx + span * 0.82;
+    camZ = cz - span * 0.9;
+  } else if (fall === "east") {
+    camX = cx - span * 0.9;
+    camZ = cz - span * 0.78;
+  } else if (fall === "west") {
+    camX = cx + span * 0.9;
+    camZ = cz - span * 0.78;
+  }
+  return {
+    position: [camX, span * 0.82, camZ],
+    target: [cx, 0.35, cz]
+  };
+}
+var init_extrude = __esm({
+  "js/extrude.js"() {
+    init_basement();
+    init_elements();
+    init_geom();
+    init_roof();
+    init_terrain();
+  }
+});
+
 // js/layers3d.js
 function defaultLayers() {
   return { ground: "solid", exterior: "solid", interior: "solid", roof: "solid", services: "solid" };
@@ -42748,6 +42972,386 @@ var init_OrbitControls = __esm({
   }
 });
 
+// js/plan-extrude.js
+var plan_extrude_exports = {};
+__export(plan_extrude_exports, {
+  createPlanExtrude: () => createPlanExtrude
+});
+function readyPlan(plan) {
+  if (!plan) return { walls: [], openings: [], rooms: [], labels: [], decks: [], stumps: [] };
+  if (Array.isArray(plan.rooms) && plan.rooms.length) return plan;
+  return normalizePlan(plan);
+}
+function makeLabelSprite(text) {
+  const label = String(text || "Room");
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  const font = "600 42px IBM Plex Sans, sans-serif";
+  ctx.font = font;
+  const width = Math.ceil(ctx.measureText(label).width) + 28;
+  canvas.width = Math.max(64, width);
+  canvas.height = 64;
+  ctx.font = font;
+  ctx.fillStyle = "rgba(243,239,230,0.92)";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#1c1917";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, canvas.width / 2, canvas.height / 2 + 1);
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.needsUpdate = true;
+  const material = new SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+  const sprite = new Sprite(material);
+  const worldW = Math.max(1.1, Math.min(3.4, canvas.width / 70));
+  sprite.scale.set(worldW, worldW * (canvas.height / canvas.width), 1);
+  sprite.name = "room-label";
+  sprite.userData.owned = { texture, material };
+  return sprite;
+}
+function createPlanExtrude(canvas, options = {}) {
+  const cutaway = options.cutaway !== false;
+  let renderer;
+  try {
+    renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false });
+  } catch {
+    canvas.dataset.extrudeReady = "0";
+    return {
+      rebuild() {
+      },
+      fit() {
+      },
+      tilt() {
+      },
+      top() {
+      },
+      resize() {
+      },
+      snapshotCamera() {
+        return null;
+      },
+      restoreCamera() {
+      },
+      dispose() {
+      },
+      get disposed() {
+        return true;
+      }
+    };
+  }
+  renderer.setClearColor(COLORS.paper, 1);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.outputColorSpace = SRGBColorSpace;
+  const scene = new Scene();
+  scene.background = new Color(COLORS.paper);
+  const camera = new PerspectiveCamera(42, 1, 0.05, 220);
+  camera.position.set(12, 14, 16);
+  const controls = new OrbitControls(camera, canvas);
+  const limits = extrudeOrbitLimits();
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.minPolarAngle = limits.minPolarAngle;
+  controls.maxPolarAngle = limits.maxPolarAngle;
+  controls.minDistance = limits.minDistance;
+  controls.maxDistance = limits.maxDistance;
+  controls.enableRotate = limits.enableRotate;
+  controls.enablePan = limits.enablePan;
+  controls.enableZoom = limits.enableZoom;
+  controls.screenSpacePanning = limits.screenSpacePanning;
+  controls.mouseButtons.MIDDLE = MOUSE.PAN;
+  controls.target.set(6, 0, 6);
+  const hemi = new HemisphereLight(13624309, 9208948, 0.9);
+  scene.add(hemi);
+  const sun = new DirectionalLight(16774368, 1.15);
+  sun.position.set(10, 18, 8);
+  sun.castShadow = true;
+  scene.add(sun);
+  const house = new Group();
+  house.name = "house";
+  scene.add(house);
+  const labels = new Group();
+  labels.name = "labels";
+  scene.add(labels);
+  let groundMesh = null;
+  let waterMesh = null;
+  let lastPlan = null;
+  let lastKey = "";
+  let raf = 0;
+  let running = true;
+  let dirty = true;
+  let disposed = false;
+  controls.addEventListener("change", () => {
+    dirty = true;
+  });
+  function paneSize() {
+    const el = canvas.parentElement || canvas;
+    return { w: Math.max(1, el.clientWidth), h: Math.max(1, el.clientHeight) };
+  }
+  function resize() {
+    if (disposed) return;
+    const { w, h } = paneSize();
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    dirty = true;
+  }
+  function dropObject(obj) {
+    if (!obj) return;
+    obj.parent?.remove(obj);
+    obj.traverse?.((child) => {
+      if (child.geometry) child.geometry.dispose();
+      const owned = child.userData?.owned;
+      if (owned?.texture) owned.texture.dispose();
+      if (owned?.material) owned.material.dispose();
+    });
+    if (obj.geometry) obj.geometry.dispose();
+  }
+  function clearHouse() {
+    while (house.children.length) dropObject(house.children[0]);
+    while (labels.children.length) dropObject(labels.children[0]);
+  }
+  function groundUv(geo) {
+    const pos = geo.getAttribute("position");
+    const uv = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      uv[i * 2] = pos.getX(i);
+      uv[i * 2 + 1] = pos.getZ(i);
+    }
+    geo.setAttribute("uv", new BufferAttribute(uv, 2));
+  }
+  function terrainMesh(plan) {
+    const terrain = plan.site.terrain;
+    const positions = [];
+    const y = (x, z) => groundHeight(x, z, plan);
+    for (let j = 0; j < terrain.rows; j++) {
+      for (let i = 0; i < terrain.cols; i++) {
+        const x0 = terrain.x + i * terrain.cell;
+        const z0 = terrain.z + j * terrain.cell;
+        const x1 = x0 + terrain.cell;
+        const z1 = z0 + terrain.cell;
+        positions.push(x0, y(x0, z0), z0, x1, y(x1, z0), z0, x1, y(x1, z1), z1, x0, y(x0, z0), z0, x1, y(x1, z1), z1, x0, y(x0, z1), z1);
+      }
+    }
+    const geo = new BufferGeometry();
+    geo.setAttribute("position", new Float32BufferAttribute(positions, 3));
+    groundUv(geo);
+    geo.computeVertexNormals();
+    const mesh = new Mesh(geo, groundMat);
+    mesh.name = "ground";
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+  function slopeMesh(plan) {
+    const box = extrudeFitPose(plan);
+    const cx = box.target[0];
+    const cz = box.target[2];
+    const span = Math.max(12, Math.hypot(box.position[0] - cx, box.position[2] - cz) * 1.4);
+    const x0 = cx - span;
+    const x1 = cx + span;
+    const z0 = cz - span;
+    const z1 = cz + span;
+    const y = (x, z) => groundHeight(x, z, plan);
+    const geo = new BufferGeometry();
+    geo.setAttribute(
+      "position",
+      new Float32BufferAttribute([x0, y(x0, z0), z0, x1, y(x1, z0), z0, x1, y(x1, z1), z1, x0, y(x0, z1), z1], 3)
+    );
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    groundUv(geo);
+    geo.computeVertexNormals();
+    const mesh = new Mesh(geo, groundMat);
+    mesh.name = "ground";
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+  function flatMesh(plan) {
+    const mesh = new Mesh(new CircleGeometry(42, 40), groundMat);
+    mesh.name = "ground";
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = -stumpDrop(plan) - 0.02;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+  function syncGround(plan) {
+    dropObject(groundMesh);
+    groundMesh = null;
+    if (hasTerrain(plan.site)) groundMesh = terrainMesh(plan);
+    else if (hasRelief(plan)) groundMesh = slopeMesh(plan);
+    else groundMesh = flatMesh(plan);
+    scene.add(groundMesh);
+    canvas.dataset.terrain = hasTerrain(plan.site) ? "1" : "0";
+  }
+  function syncWater(plan) {
+    dropObject(waterMesh);
+    waterMesh = null;
+    canvas.dataset.waterCells = "0";
+    if (!hasWater(plan.site)) return;
+    const water = Number(plan.site.water);
+    const positions = [];
+    if (hasTerrain(plan.site)) {
+      const terrain = plan.site.terrain;
+      for (const cell of waterCells(terrain, water)) {
+        const x0 = cell.x;
+        const z0 = cell.z;
+        const x1 = x0 + terrain.cell;
+        const z1 = z0 + terrain.cell;
+        positions.push(x0, water, z0, x1, water, z0, x1, water, z1, x0, water, z0, x1, water, z1, x0, water, z1);
+      }
+    }
+    canvas.dataset.waterCells = String(positions.length / 18);
+    if (!positions.length) return;
+    const geo = new BufferGeometry();
+    geo.setAttribute("position", new Float32BufferAttribute(positions, 3));
+    geo.computeVertexNormals();
+    const mat = new MeshStandardMaterial({
+      color: 2783408,
+      transparent: true,
+      opacity: 0.62,
+      roughness: 0.18,
+      metalness: 0.05,
+      depthWrite: false,
+      side: DoubleSide
+    });
+    waterMesh = new Mesh(geo, mat);
+    waterMesh.name = "water";
+    waterMesh.userData.owned = { material: mat };
+    scene.add(waterMesh);
+  }
+  function hideRoof(group) {
+    if (!cutaway) return;
+    group.traverse((obj) => {
+      if (obj.name === "roof" || obj.name === "rafter") obj.visible = false;
+    });
+  }
+  function addLabels(plan) {
+    for (const row of roomLabelAnchors(plan)) {
+      const sprite = makeLabelSprite(row.name);
+      sprite.position.set(row.x, Math.min(1.45, WALL_HEIGHT * 0.52), row.z);
+      labels.add(sprite);
+    }
+    canvas.dataset.labels = String(labels.children.length);
+  }
+  function writeProbe() {
+    canvas.dataset.distance = controls.getDistance().toFixed(3);
+    canvas.dataset.polar = controls.getPolarAngle().toFixed(4);
+    canvas.dataset.yaw = controls.getAzimuthalAngle().toFixed(4);
+    canvas.dataset.pitch = (Math.PI / 2 - controls.getPolarAngle()).toFixed(4);
+    canvas.dataset.targetX = controls.target.x.toFixed(3);
+    canvas.dataset.targetY = controls.target.y.toFixed(3);
+    canvas.dataset.targetZ = controls.target.z.toFixed(3);
+    canvas.dataset.drawCalls = String(renderer.info.render.calls);
+    canvas.dataset.triangles = String(renderer.info.render.triangles);
+    canvas.dataset.sync = lastKey;
+    canvas.dataset.extrudeReady = "1";
+  }
+  function applyPose(pose) {
+    camera.position.set(pose.position[0], pose.position[1], pose.position[2]);
+    controls.target.set(pose.target[0], pose.target[1], pose.target[2]);
+    controls.update();
+    dirty = true;
+  }
+  function rebuild(plan) {
+    if (disposed) return;
+    const next = readyPlan(plan);
+    lastPlan = next;
+    lastKey = planSyncKey(next);
+    clearHouse();
+    syncGround(next);
+    syncWater(next);
+    const built = buildHouse(next);
+    hideRoof(built);
+    while (built.children.length) house.add(built.children[0]);
+    addLabels(next);
+    canvas.dataset.walls = String((next.walls || []).length);
+    dirty = true;
+  }
+  function sync(plan) {
+    if (disposed) return;
+    if (!shouldRebuildExtrude(lastKey, readyPlan(plan))) return;
+    rebuild(plan);
+  }
+  function fit(plan, tilt = true) {
+    applyPose(extrudeFitPose(readyPlan(plan || lastPlan), { tilt }));
+  }
+  function snapshotCamera() {
+    return {
+      position: [camera.position.x, camera.position.y, camera.position.z],
+      target: [controls.target.x, controls.target.y, controls.target.z],
+      distance: controls.getDistance(),
+      polar: controls.getPolarAngle(),
+      yaw: controls.getAzimuthalAngle(),
+      targetX: controls.target.x,
+      targetZ: controls.target.z
+    };
+  }
+  function restoreCamera(pose) {
+    if (!pose?.position || !pose?.target) return;
+    applyPose(pose);
+  }
+  function tick() {
+    if (!running) return;
+    raf = requestAnimationFrame(tick);
+    const { w, h } = paneSize();
+    if (w < 2 || h < 2) return;
+    const moved = controls.update();
+    if (!moved && !dirty) return;
+    dirty = false;
+    renderer.render(scene, camera);
+    writeProbe();
+  }
+  canvas.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+  });
+  const ro = new ResizeObserver(resize);
+  ro.observe(canvas.parentElement || canvas);
+  resize();
+  tick();
+  return {
+    rebuild,
+    sync,
+    fit: (plan) => fit(plan, true),
+    tilt: (plan) => fit(plan, true),
+    top: (plan) => fit(plan, false),
+    resize,
+    snapshotCamera,
+    restoreCamera,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      running = false;
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      controls.dispose();
+      clearHouse();
+      dropObject(groundMesh);
+      dropObject(waterMesh);
+      renderer.dispose();
+      try {
+        renderer.forceContextLoss?.();
+      } catch {
+      }
+      canvas.dataset.extrudeReady = "0";
+    },
+    get disposed() {
+      return disposed;
+    }
+  };
+}
+var init_plan_extrude = __esm({
+  "js/plan-extrude.js"() {
+    init_three_module();
+    init_OrbitControls();
+    init_constants();
+    init_extrude();
+    init_geom();
+    init_house3d();
+    init_look3d();
+    init_site();
+    init_terrain();
+  }
+});
+
 // js/view3d.js
 var view3d_exports = {};
 __export(view3d_exports, {
@@ -43296,6 +43900,16 @@ function createView3D(canvas) {
     const built = buildHouse(plan, selectedRoomId);
     while (built.children.length) house.add(built.children[0]);
     house.position.y = floorYOf(plan);
+    let stumpCount = 0;
+    let stumpMin = Infinity;
+    house.traverse((obj) => {
+      if (obj.name !== "stump") return;
+      stumpCount += 1;
+      const h = obj.geometry?.parameters?.height;
+      if (Number.isFinite(h)) stumpMin = Math.min(stumpMin, h);
+    });
+    canvas.dataset.stumpCount = String(stumpCount);
+    canvas.dataset.stumpMin = stumpCount ? stumpMin.toFixed(3) : "0";
     placeSun(plan);
     applyPlanLayers(plan);
   }
@@ -49372,11 +49986,13 @@ function footprintSamples(plan) {
   return pts.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
 }
 function highestGround(plan) {
+  const high = footprintHigh(plan);
+  if (Number.isFinite(high)) return high;
   const pts = footprintSamples(plan);
   if (!pts.length) return groundHeight(0, 0, plan);
-  let high = -Infinity;
-  for (const p of pts) high = Math.max(high, groundHeight(p[0], p[1], plan));
-  return high;
+  let fallback = -Infinity;
+  for (const p of pts) fallback = Math.max(fallback, groundHeight(p[0], p[1], plan));
+  return fallback;
 }
 function seatedFloorY(plan) {
   const site = plan?.site;
@@ -50777,11 +51393,12 @@ function createPlan2D(canvas, getState, actions) {
     });
   }
   canvas.addEventListener("pointerdown", (e) => {
+    const s = getState();
+    if (s.planExtrude) return;
     try {
       canvas.setPointerCapture(e.pointerId);
     } catch {
     }
-    const s = getState();
     const pt = local(e);
     pointers.set(e.pointerId, pt);
     const world = toWorld(pt, s.camera2d);
@@ -50822,6 +51439,7 @@ function createPlan2D(canvas, getState, actions) {
     gesture = { type: "tool", start: pt, world };
   });
   canvas.addEventListener("pointermove", (e) => {
+    if (getState().planExtrude) return;
     const pt = local(e);
     if (pointers.has(e.pointerId)) pointers.set(e.pointerId, pt);
     if (pointers.size >= 2) {
@@ -50872,6 +51490,12 @@ function createPlan2D(canvas, getState, actions) {
     actions.pointerMove(world, pt);
   });
   function endPointer(e) {
+    if (getState().planExtrude) {
+      pointers.delete(e.pointerId);
+      gesture = null;
+      clearHold();
+      return;
+    }
     pointers.delete(e.pointerId);
     const pt = local(e);
     const s = getState();
@@ -50911,6 +51535,7 @@ function createPlan2D(canvas, getState, actions) {
     (e) => {
       e.preventDefault();
       const s = getState();
+      if (s.planExtrude) return;
       const pt = local(e);
       const world = toWorld(pt, s.camera2d);
       const zoom = clampPlanZoom(s.camera2d.zoom * (e.deltaY > 0 ? 0.92 : 1.08));
@@ -50926,6 +51551,7 @@ function createPlan2D(canvas, getState, actions) {
   canvas.addEventListener("dblclick", (e) => {
     if (e.button !== 0) return;
     const s = getState();
+    if (s.planExtrude) return;
     const pt = local(e);
     const world = toWorld(pt, s.camera2d);
     if (actions.doubleClick?.(world, pt)) return;
@@ -50935,6 +51561,7 @@ function createPlan2D(canvas, getState, actions) {
   canvas.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     const s = getState();
+    if (s.planExtrude) return;
     const pt = local(e);
     actions.contextMenu?.(toWorld(pt, s.camera2d), pt, { x: e.clientX, y: e.clientY });
   });
@@ -50955,6 +51582,7 @@ function createPlan2D(canvas, getState, actions) {
 }
 
 // js/app.js
+init_extrude();
 init_layers3d();
 
 // js/panels.js
@@ -52113,8 +52741,8 @@ function applySiteToPlan(plan, site, opts = {}) {
     plan.stumps = postsForFoundation(bounds(plan.walls || []), site);
   }
   plan.stumps = stampStumpHeights(plan.stumps || [], site, plan);
-  placeUphillEntry(plan, site);
-  seatFoundation(plan);
+  seatTerrainUnderPlan(plan);
+  placeUphillEntry(plan, plan.site);
   return plan;
 }
 function applyWizard(input) {
@@ -52173,7 +52801,8 @@ function defaultWizardDraft(site) {
     template: "baseline",
     nudgeX: 0,
     nudgeZ: 0,
-    turns: 0
+    turns: 0,
+    previewMode: "3d"
   };
 }
 function siteFromGenerate({ preset, grade, fall, current }) {
@@ -52355,10 +52984,9 @@ function buildWizardPlan(draft) {
   if (draft.garage) addGarage(plan, site.access);
   spinPlan(plan, draft.turns || 0);
   if (draft.nudgeX || draft.nudgeZ) shiftPlan2(plan, Number(draft.nudgeX) || 0, Number(draft.nudgeZ) || 0);
-  plan.site = site;
-  plan.stumps = stampStumpHeights(plan.stumps || [], site, plan);
-  seatFoundation(plan);
-  return plan;
+  plan.site = cloneSite(site);
+  plan.stumps = stampStumpHeights(plan.stumps || [], plan.site, plan);
+  return seatTerrainUnderPlan(plan);
 }
 function withPreservedSite(plan, site) {
   if (!site) return plan;
@@ -53471,6 +54099,7 @@ function shellHtml() {
           <button type="button" class="tool" data-view="plan" aria-pressed="false">Plan</button>
           <button type="button" class="tool" data-view="model" aria-pressed="false">3D</button>
           <button type="button" class="tool" data-view="top" aria-pressed="false">Top</button>
+          <button type="button" class="tool" id="plan-tilt-btn" aria-pressed="false" title="Extrude the plan into a 3D cutaway">3D Plan</button>
         </div>
         <div class="group">
           <button type="button" class="tool" id="undo-btn" title="Undo" aria-label="Undo">${ICONS.undo}</button>
@@ -53489,6 +54118,10 @@ function shellHtml() {
     <div class="stage">
       <div class="pane plan-pane">
         <canvas id="plan-canvas"></canvas>
+        <canvas id="plan-extrude-canvas" class="plan-extrude-canvas" hidden aria-label="3D plan"></canvas>
+        <div class="plan-extrude-bar" id="plan-extrude-bar" hidden>
+          <button type="button" class="tool" id="plan-reset-2d" title="Reset to top-down 2D">Reset to Top-Down 2D</button>
+        </div>
         ${planRailHtml()}
       </div>
       <div class="pane view-pane"><canvas id="view-canvas"></canvas>${layerRailHtml()}</div>
@@ -53542,6 +54175,7 @@ function shellHtml() {
       <button type="button" role="menuitem" data-view-menu="plan">Plan</button>
       <button type="button" role="menuitem" data-view-menu="model">3D</button>
       <button type="button" role="menuitem" data-view-menu="top">Top</button>
+      <button type="button" role="menuitem" id="plan-tilt-menu">3D Plan</button>
       <div class="file-sep" role="separator"></div>
       ${menuAction("framing-btn", "Framing view", `title="Framing view" aria-pressed="false"`)}
       ${menuAction("insulation-btn", "Insulation layer", `title="Insulation layer" aria-pressed="false"`)}
@@ -54160,11 +54794,28 @@ function wizardDesignStep(draft) {
 function wizardPreviewStep(draft, plan) {
   const rooms = (plan?.labels || []).map((label) => label.name).join(", ") || "No rooms yet";
   const terrain = hasTerrain(plan?.site) ? `${plan.site.terrain.cols} × ${plan.site.terrain.rows} cells` : "Flat or slope plane";
+  const preview3d = draft.previewMode !== "2d";
+  const foundation = plan?.site?.foundation || draft.foundation || "stumps";
+  const foundationName = { stumps: "Stumps", piers: "Piers", slab: "Slab", skids: "Skids" }[foundation] || "Stumps";
+  const clearance = Number(plan?.site?.clearance ?? draft.clearance);
+  const posts = plan?.stumps || [];
+  const heights = posts.map((s) => Number(s.height)).filter((h) => Number.isFinite(h));
+  const postNote = foundation === "slab" ? "slab on the high ground" : heights.length ? `${posts.length} posts, ${Math.min(...heights).toFixed(2)}–${Math.max(...heights).toFixed(2)} m` : "no posts";
   return `
     <p class="wizard-lede">Check the home on the chosen terrain. Nudge or rotate, then commit to start designing.</p>
-    <canvas id="wizard-plan-preview" class="wizard-preview tall" width="520" height="280" aria-label="Plan preview"></canvas>
+    <p class="wizard-label">Preview</p>
+    <div class="chips">
+      ${wizardChip("preview-mode", "3d", "3D", preview3d)}
+      ${wizardChip("preview-mode", "2d", "2D", !preview3d)}
+    </div>
+    <div class="wizard-preview-stage">
+      <canvas id="wizard-plan-preview" class="wizard-preview tall" width="520" height="280" aria-label="Plan preview" ${preview3d ? "hidden" : ""}></canvas>
+      <canvas id="wizard-plan-3d" class="wizard-preview tall wizard-preview-3d" aria-label="3D plan preview" ${preview3d ? "" : "hidden"}></canvas>
+    </div>
+    <p class="wizard-note">${preview3d ? "Drag rotate · Right/Shift-drag pan · Scroll zoom" : "Flat preview on the terrain. Switch to 3D to orbit."}</p>
     <p class="wizard-note">${escapeHtml(plan?.title || "Plan")} · ${escapeHtml(rooms)}</p>
     <p class="wizard-note">Terrain: ${escapeHtml(terrain)}${plan?.site?.water != null ? ` · water ${Number(plan.site.water).toFixed(2)} m` : ""}</p>
+    <p class="wizard-note">${escapeHtml(foundationName)} · clearance ${Number.isFinite(clearance) ? clearance.toFixed(2) : "0.45"} m · ${escapeHtml(postNote)}</p>
     <p class="wizard-label">Placement</p>
     <div class="chips">
       <button type="button" class="chip" data-nudge="x-" >West</button>
@@ -54600,6 +55251,7 @@ function createState() {
     tool: "wall",
     furnish: "plant",
     view: "split",
+    planExtrude: false,
     framing: false,
     showInsulation: false,
     showBarriers: false,
@@ -55035,6 +55687,7 @@ function mount(root) {
   const $ = (sel) => root.querySelector(sel);
   const canvas2d = $("#plan-canvas");
   const canvas3d = $("#view-canvas");
+  const canvasExtrude = $("#plan-extrude-canvas");
   const status = $("#status");
   const pop = $("#popover");
   const appEl = root.querySelector(".app");
@@ -55054,6 +55707,11 @@ function mount(root) {
   let splash = null;
   let wizardDraft = null;
   let view3d = null;
+  let planExtrudeView = null;
+  let planExtrudeGen = 0;
+  let wizardPreview = null;
+  let wizardCam = null;
+  let wizardPreviewGen = 0;
   let dragging = null;
   let inspectorSig = "";
   let flashTimer = 0;
@@ -55427,7 +56085,64 @@ function mount(root) {
     });
     hideWizard();
   }
+  function disposeWizardPreview() {
+    wizardPreviewGen += 1;
+    wizardPreview?.dispose();
+    wizardPreview = null;
+  }
+  function disposePlanExtrude() {
+    planExtrudeGen += 1;
+    planExtrudeView?.dispose();
+    planExtrudeView = null;
+    if (canvasExtrude) canvasExtrude.hidden = true;
+    const bar = $("#plan-extrude-bar");
+    if (bar) bar.hidden = true;
+  }
+  async function mountPlanExtrude() {
+    if (!state.planExtrude || !canvasExtrude || state.view === "model") return;
+    canvasExtrude.hidden = false;
+    const bar = $("#plan-extrude-bar");
+    if (bar) bar.hidden = false;
+    if (planExtrudeView && !planExtrudeView.disposed) {
+      planExtrudeView.sync(state);
+      planExtrudeView.resize();
+      return;
+    }
+    const gen = ++planExtrudeGen;
+    try {
+      const mod = await Promise.resolve().then(() => (init_plan_extrude(), plan_extrude_exports));
+      if (!alive || gen !== planExtrudeGen || !state.planExtrude || state.view === "model") return;
+      if (planExtrudeView && !planExtrudeView.disposed) {
+        planExtrudeView.sync(state);
+        planExtrudeView.resize();
+        return;
+      }
+      planExtrudeView = mod.createPlanExtrude(canvasExtrude, { cutaway: true });
+      planExtrudeView.rebuild(state);
+      planExtrudeView.tilt(state);
+    } catch {
+      state.planExtrude = false;
+      disposePlanExtrude();
+    }
+  }
+  async function mountWizardPreview(plan) {
+    const gen = ++wizardPreviewGen;
+    const canvas = $("#wizard-plan-3d");
+    if (!canvas || wizardDraft?.previewMode === "2d" || wizardDraft?.step !== 3) return;
+    try {
+      const mod = await Promise.resolve().then(() => (init_plan_extrude(), plan_extrude_exports));
+      if (!alive || gen !== wizardPreviewGen || wizardDraft?.step !== 3 || wizardDraft?.previewMode === "2d") return;
+      wizardPreview?.dispose();
+      wizardPreview = mod.createPlanExtrude(canvas, { cutaway: true });
+      wizardPreview.rebuild(plan);
+      if (wizardCam) wizardPreview.restoreCamera(wizardCam);
+      else wizardPreview.tilt(plan);
+    } catch {
+    }
+  }
   function hideWizard() {
+    disposeWizardPreview();
+    wizardCam = null;
     const el = $("#setup-wizard");
     if (el) el.hidden = true;
   }
@@ -55528,11 +56243,16 @@ function mount(root) {
     const el = $("#setup-wizard");
     if (!el || !wizardDraft) return;
     const plan = wizardDraft.step === 3 ? buildWizardPlan(wizardDraft) : null;
+    const keepCam = wizardDraft.step === 3 && wizardDraft.previewMode !== "2d";
+    if (wizardPreview && keepCam) wizardCam = wizardPreview.snapshotCamera();
+    if (!keepCam) wizardCam = null;
+    disposeWizardPreview();
     el.innerHTML = wizardHtml(wizardDraft, plan);
     el.hidden = false;
     bindWizard(el);
     if (wizardDraft.step === 1) drawTerrainPreview(el.querySelector("#wizard-terrain-preview"), wizardDraft.site?.terrain);
-    if (wizardDraft.step === 3) drawPlanPreview(el.querySelector("#wizard-plan-preview"), plan);
+    if (wizardDraft.step === 3 && wizardDraft.previewMode === "2d") drawPlanPreview(el.querySelector("#wizard-plan-preview"), plan);
+    if (wizardDraft.step === 3 && wizardDraft.previewMode !== "2d") mountWizardPreview(plan);
   }
   function bindWizard(el) {
     const form = el.querySelector("#setup-form");
@@ -55671,6 +56391,13 @@ function mount(root) {
           wizardDraft.layout = "template";
           wizardDraft.template = "services";
         }
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-preview-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wizardDraft.previewMode = btn.dataset.previewMode === "2d" ? "2d" : "3d";
+        if (wizardDraft.previewMode === "2d") wizardCam = null;
         renderWizard();
       });
     });
@@ -56209,6 +56936,7 @@ function mount(root) {
     plan2d.draw();
     view3d?.setSelectedRoom(state.selection?.kind === "room" ? state.selection.id : null);
     if (state.view !== "plan") view3d?.rebuild(state);
+    if (state.planExtrude) mountPlanExtrude();
     updateStatus();
     syncTools();
     syncInspector();
@@ -56297,7 +57025,7 @@ function mount(root) {
       tool: toolName,
       action,
       summary,
-      hint: viewHint(state.view, state.terrainMode, state.placeMode)
+      hint: state.planExtrude ? extrudeHint() : viewHint(state.view, state.terrainMode, state.placeMode)
     });
     status.querySelector("[data-act=snap]")?.addEventListener("click", () => {
       state.snap = state.snap === SNAP ? SNAP_FINE : SNAP;
@@ -56325,6 +57053,7 @@ function mount(root) {
       appEl.dataset.tool = state.tool;
       appEl.dataset.terrain = state.terrainMode ? "on" : "off";
       appEl.dataset.placeMode = state.placeMode ? "on" : "off";
+      appEl.dataset.planExtrude = state.planExtrude ? "on" : "off";
     }
     view3d?.setTerrainMode(state.terrainMode);
     view3d?.setPlaceMode(state.placeMode);
@@ -56341,6 +57070,11 @@ function mount(root) {
     root.querySelectorAll("[data-view-menu]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.viewMenu === state.view);
     });
+    const tiltBtn = $("#plan-tilt-btn");
+    if (tiltBtn) {
+      tiltBtn.classList.toggle("active", !!state.planExtrude);
+      tiltBtn.setAttribute("aria-pressed", state.planExtrude ? "true" : "false");
+    }
     $("#furnish-btn")?.classList.toggle("active", state.tool === "furnish");
     $("#furnish-menu-btn")?.classList.toggle("active", state.tool === "furnish");
     const solarOn = ["array", "battery", "inverter", "charger", "generator"].includes(state.tool) || !pop.hidden && !!pop.querySelector("#solar-form");
@@ -56494,17 +57228,39 @@ function mount(root) {
     hideMenu();
     render();
   }
+  function setPlanExtrude(on) {
+    const next = Boolean(on);
+    if (next && state.view === "model") state.view = "plan";
+    if (!next) {
+      state.planExtrude = false;
+      disposePlanExtrude();
+      plan2d.resize();
+      render();
+      return;
+    }
+    state.planExtrude = true;
+    render();
+    requestAnimationFrame(() => {
+      plan2d.resize();
+      planExtrudeView?.resize();
+    });
+  }
   function setView(v) {
     if (v === "top") {
       state.view = "model";
       view3d?.topView(state);
     } else state.view = v;
+    if (state.view === "model" && state.planExtrude) {
+      state.planExtrude = false;
+      disposePlanExtrude();
+    }
     syncTools();
     updateStatus();
     requestAnimationFrame(() => {
       plan2d.resize();
       view3d?.resize();
       if (state.view !== "plan") view3d?.rebuild(state);
+      if (state.planExtrude) mountPlanExtrude();
     });
   }
   function undo() {
@@ -57899,6 +58655,11 @@ function mount(root) {
       closeMenus();
       setView(viewMenu.dataset.viewMenu);
     }
+    if (e.target.closest("#plan-tilt-btn") || e.target.closest("#plan-tilt-menu")) {
+      closeMenus();
+      setPlanExtrude(!state.planExtrude);
+    }
+    if (e.target.closest("#plan-reset-2d")) setPlanExtrude(false);
     if (e.target.closest("#framing-btn")) {
       state.framing = !state.framing;
       closeMenus();
@@ -58440,6 +59201,8 @@ function mount(root) {
     window.removeEventListener("keyup", onKey, true);
     plan2d.dispose();
     view3d?.dispose();
+    disposePlanExtrude();
+    disposeWizardPreview();
     root.innerHTML = "";
   };
 }
