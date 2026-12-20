@@ -35,7 +35,7 @@ Version 1.3. The app is an offline metric floor-plan studio. There is no account
 | `js/au-standards.js` | Australian electrical and smart-home design-aid constants, default mounting heights, derived compliance checks, and 2D clearance overlays. No `document`. |
 | `js/export-materials.js` | Materials bill of quantities as JSON and CSV. Derived, not saved. Quantities and units only. |
 | `js/vendor/` | Three.js r170 (MIT). Do not fetch Three from the network. |
-| `plans/` | Fixture plans. `belli-park-6x9-plan.json` is the CI plan. `services-demo.json` is the cabling and plumbing demonstration. |
+| `plans/` | Fixture plans. `belli-park-6x9-plan.json` is the CI plan. `services-demo.json` is the cabling and plumbing demonstration. `hilltop-off-grid.json` is the ridge pavilion with terrain, basement, solar, and MEP. |
 | `test/` | `node --test` unit tests. No DOM. |
 | `e2e/` | Playwright smoke test. |
 | `scripts/build-single.mjs` | Rebuilds `Neeky.html`. |

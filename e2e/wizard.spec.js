@@ -38,6 +38,7 @@ test("first launch shows the setup wizard and skip keeps the family plan", async
   await expect(wizard).toContainText("Castello");
   await expect(wizard).toContainText("Fabshack");
   await expect(wizard).toContainText("Belli Park");
+  await expect(wizard).toContainText("Hilltop");
   await page.locator('[data-setup="skip"]').click();
   await expect(wizard).toBeHidden();
   await expect(page.locator("#status")).toContainText("GFA");

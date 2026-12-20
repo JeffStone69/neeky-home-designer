@@ -318,6 +318,7 @@ test("the setup wizard offers skip and the four starters", () => {
   assert.match(html, /Skip/);
   assert.match(html, /data-setup="start"/);
   assert.match(html, /Belli Park, 9 m × 6 m/);
+  assert.match(html, /Hilltop/);
   assert.match(html, /McCarrs Creek/);
   assert.match(html, /Castello/);
   assert.match(html, /Fabshack/);

@@ -106,7 +106,7 @@ import { cloneRoof, roofFitCount, roofModel } from "./roof.js";
 import { cloneSite, stampStumpHeights, uphillSide } from "./site.js";
 import { cloneSun, sunPosition } from "./sun.js";
 import { serializePlan } from "./schema.js";
-import { applyWizard, servicesDemoPlan } from "./templates.js";
+import { applyWizard, hilltopOffGridPlan, servicesDemoPlan } from "./templates.js";
 import { applySnapshot, checkpoint, createPersist, createState, keepUnreadableAutosave, readAutosave, snapshot } from "./store.js";
 
 const DIM_ORDER = ["centreline", "inside", "outside"];
@@ -1874,6 +1874,14 @@ export function mount(root) {
       loadPlan(servicesDemoPlan(), true);
     } catch (err) {
       showError(err.message || "Could not open the services demonstration");
+    }
+  };
+  fileMenu.querySelector("[data-f=hilltop]").onclick = () => {
+    closeFileMenu();
+    try {
+      loadPlan(hilltopOffGridPlan(), true);
+    } catch (err) {
+      showError(err.message || "Could not open the hilltop retreat");
     }
   };
   fileMenu.querySelector("[data-f=open]").onclick = () => {

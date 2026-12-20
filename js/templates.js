@@ -2,6 +2,7 @@
 // The baseline is the Belli Park file. The other three are built here.
 
 import belliPark from "../plans/belli-park-6x9-plan.json" with { type: "json" };
+import hilltopOffGrid from "../plans/hilltop-off-grid.json" with { type: "json" };
 import servicesDemo from "../plans/services-demo.json" with { type: "json" };
 import { DOOR_H, DOOR_W } from "./constants.js";
 import { roomsToPlan } from "./generate.js";
@@ -326,19 +327,28 @@ export function servicesDemoPlan() {
   return importPlanData(structuredClone(servicesDemo));
 }
 
+export function hilltopOffGridPlan() {
+  return importPlanData(structuredClone(hilltopOffGrid));
+}
+
 export const TEMPLATES = {
   baseline: { id: "baseline", name: "Baseline", detail: "Belli Park, 9 m × 6 m", build: baselinePlan },
   services: { id: "services", name: "Services", detail: "Cabling and plumbing, fully routed", build: servicesDemoPlan },
+  hilltop: { id: "hilltop", name: "Hilltop", detail: "Off-grid pavilion on a ridge", build: hilltopOffGridPlan },
   mccarrs: { id: "mccarrs", name: "McCarrs Creek", detail: "60 m² skillion, cantilevered deck", build: mccarrsPlan },
   castello: { id: "castello", name: "Castello", detail: "60 m² split-level, raked to the fall", build: castelloPlan },
   fabshack: { id: "fabshack", name: "Fabshack", detail: "50 m², four 2.4 m bays", build: fabshackPlan },
 };
 
-export const TEMPLATE_ORDER = ["baseline", "services", "mccarrs", "castello", "fabshack"];
+export const TEMPLATE_ORDER = ["baseline", "services", "hilltop", "mccarrs", "castello", "fabshack"];
 
 export function applyWizard(input) {
   const key = TEMPLATES[input?.template] ? input.template : "baseline";
   const plan = TEMPLATES[key].build();
+  if (plan.site?.sections?.length) {
+    plan.stumps = stampStumpHeights(plan.stumps || [], plan.site, plan);
+    return plan;
+  }
   const site = normalizeSite({
     grade: input?.grade,
     fall: input?.fall,

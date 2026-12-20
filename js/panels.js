@@ -232,6 +232,7 @@ export function shellHtml() {
       <button type="button" role="menuitem" data-f="save">Save</button>
       <button type="button" role="menuitem" data-f="wizard">Setup wizard</button>
       <button type="button" role="menuitem" data-f="services">Services demonstration</button>
+      <button type="button" role="menuitem" data-f="hilltop">Hilltop Off-Grid Retreat</button>
       <div class="file-sep" role="separator"></div>
       <button type="button" role="menuitem" data-f="glb">Download .glb</button>
       <p class="file-label">Sheet</p>
