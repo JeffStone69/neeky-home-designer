@@ -94,7 +94,10 @@ export function planSyncKey(plan) {
   }
   const water = hasWater(plan.site) ? String(round3(plan.site.water)) : "";
   const site = plan.site ? `${round3(plan.site.grade)}:${plan.site.fall || ""}:${plan.site.foundation || ""}` : "";
-  return [walls, openings, rooms, decks, stumps, terrainKey, water, site].join("|");
+  const overlay = plan.site?.overlay ? `${plan.site.overlay.w}x${plan.site.overlay.d}:${plan.site.overlay.opacity}:${(plan.site.overlay.image || "").length}` : "";
+  const features = String((plan.site?.features || []).length);
+  const layers = `${plan.showSiteOverlay !== false}:${plan.showSiteBoundaries !== false}:${plan.showSiteRoads !== false}`;
+  return [walls, openings, rooms, decks, stumps, terrainKey, water, site, overlay, features, layers].join("|");
 }
 
 export function shouldRebuildExtrude(prevKey, plan) {

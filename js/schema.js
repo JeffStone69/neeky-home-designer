@@ -23,7 +23,19 @@ import {
   BASEMENT_RAMPS,
   cloneBasement,
 } from "./basement.js";
-import { SECTION_ELEV_MAX, SECTION_LIMIT, SITE_FALLS, SITE_FOUNDATIONS, SITE_GRADE_MAX, cloneSite } from "./site.js";
+import {
+  OVERLAY_IMAGE_MAX,
+  SECTION_ELEV_MAX,
+  SECTION_LIMIT,
+  SITE_FALLS,
+  SITE_FEATURE_KINDS,
+  SITE_FEATURE_LIMIT,
+  SITE_FOUNDATIONS,
+  SITE_GRADE_MAX,
+  cloneSite,
+  normalizeGeo,
+  normalizeOverlay,
+} from "./site.js";
 import { TERRAIN_H_MAX, TERRAIN_H_MIN, TERRAIN_MAX_CELLS, normalizeTerrain, normalizeWater } from "./terrain.js";
 import { canonicalTime, cloneSun, defaultSun, sunDateOk } from "./sun.js";
 
@@ -475,6 +487,38 @@ export function validatePlan(data) {
     }
     if (data.site.autoSeat != null && typeof data.site.autoSeat !== "boolean") {
       errors.push("Site auto-seat must be true or false.");
+    }
+    if (data.site.geo != null) {
+      if (typeof data.site.geo !== "object" || Array.isArray(data.site.geo)) {
+        errors.push("Site geo must be an object.");
+      } else if (!normalizeGeo(data.site.geo)) {
+        errors.push("Site geo must include a finite latitude and longitude.");
+      }
+    }
+    if (data.site.features != null && !Array.isArray(data.site.features)) {
+      errors.push("Site features must be a list.");
+    }
+    (Array.isArray(data.site.features) ? data.site.features : []).forEach((feature, i) => {
+      if (!feature || typeof feature !== "object" || Array.isArray(feature)) {
+        errors.push(`Site feature ${i + 1} is not an object.`);
+        return;
+      }
+      if (!SITE_FEATURE_KINDS.includes(feature.kind)) {
+        errors.push(`Site feature ${i + 1} must be a boundary or a road.`);
+      }
+      if (!Array.isArray(feature.pts) || feature.pts.length < 2) {
+        errors.push(`Site feature ${i + 1} needs at least two points.`);
+      }
+    });
+    if (Array.isArray(data.site.features) && data.site.features.length > SITE_FEATURE_LIMIT) {
+      errors.push(`Site features must be ${SITE_FEATURE_LIMIT} or fewer.`);
+    }
+    if (data.site.overlay != null) {
+      if (typeof data.site.overlay !== "object" || Array.isArray(data.site.overlay)) {
+        errors.push("Site overlay must be an object.");
+      } else if (!normalizeOverlay(data.site.overlay)) {
+        errors.push(`Site overlay must be a JPEG or PNG data URL of at most ${OVERLAY_IMAGE_MAX} characters, with a finite rectangle.`);
+      }
     }
   }
   if (data.basement != null && (typeof data.basement !== "object" || Array.isArray(data.basement))) {

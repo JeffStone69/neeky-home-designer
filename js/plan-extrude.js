@@ -17,6 +17,7 @@ import { buildHouse, stumpDrop } from "./house3d.js";
 import { groundMat } from "./look3d.js";
 import { groundHeight, hasRelief } from "./site.js";
 import { hasTerrain, hasWater, waterCells } from "./terrain.js";
+import { syncSiteMap } from "./map-scene.js";
 
 function readyPlan(plan) {
   if (!plan) return { walls: [], openings: [], rooms: [], labels: [], decks: [], stumps: [] };
@@ -118,6 +119,7 @@ export function createPlanExtrude(canvas, options = {}) {
 
   let groundMesh = null;
   let waterMesh = null;
+  let siteMap = null;
   let lastPlan = null;
   let lastKey = "";
   let raf = 0;
@@ -318,6 +320,13 @@ export function createPlanExtrude(canvas, options = {}) {
     clearHouse();
     syncGround(next);
     syncWater(next);
+    const mapped = syncSiteMap(scene, next, siteMap?.group, () => {
+      dirty = true;
+    });
+    siteMap = mapped;
+    canvas.dataset.mapOverlay = String(mapped.overlayCount);
+    canvas.dataset.mapBoundaries = String(mapped.boundCount);
+    canvas.dataset.mapRoads = String(mapped.roadCount);
     const built = buildHouse(next);
     hideRoof(built);
     while (built.children.length) house.add(built.children[0]);

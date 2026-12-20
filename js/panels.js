@@ -290,6 +290,7 @@ export function shellHtml() {
     </div>
     <div id="popover" class="popover" hidden></div>
     <div id="setup-wizard" class="setup-wizard" role="dialog" aria-modal="true" aria-labelledby="setup-title" hidden></div>
+    <div id="map-import" class="setup-wizard map-import" role="dialog" aria-modal="true" aria-labelledby="map-import-title" hidden></div>
     <input id="file-in" type="file" accept="application/json,.json" hidden />
     <input id="terrain-in" type="file" accept=".glb,.obj,.ply,.stl,.las,.png,.jpg,.jpeg" hidden />
   </div>`;
@@ -913,14 +914,24 @@ function wizardTerrainStep(draft) {
     .join("");
   const grade = Math.round(Number(draft.grade) || 0);
   const importOn = draft.source === "import";
+  const mapOn = draft.source === "map";
   return `
     <p class="wizard-lede">Choose or import the ground first. The plan is not replaced until you commit.</p>
     <div class="chips">
-      ${wizardChip("source", "generate", "Generate", !importOn)}
+      ${wizardChip("source", "generate", "Generate", !importOn && !mapOn)}
       ${wizardChip("source", "import", "Import", importOn)}
+      ${wizardChip("source", "map", "From map", mapOn)}
     </div>
     ${
-      importOn
+      mapOn
+        ? `<p class="wizard-label">Public map</p>
+    <p class="wizard-note">Search an address, paste coordinates, or paste a full Google Maps URL. The fetch runs only when you import. The saved plan stays offline.</p>
+    <div class="wizard-import-row">
+      <button type="button" data-setup="open-map">Import from map</button>
+      <span id="wizard-map-status">${escapeHtml(draft.site?.geo ? `${draft.site.geo.lat.toFixed(5)}, ${draft.site.geo.lon.toFixed(5)}` : "No map site yet")}</span>
+    </div>
+    ${draft.mapAttribution || draft.site?.geo?.attribution ? `<p class="wizard-note">${escapeHtml(draft.mapAttribution || draft.site.geo.attribution)}</p>` : ""}`
+        : importOn
         ? `<p class="wizard-label">Scan or heightmap</p>
     <p class="wizard-note">Accepts .glb, .obj, .ply, .stl, .las, and PNG or JPG heightmaps. Export uncompressed .glb or .obj from Scaniverse or Blender.</p>
     <div class="wizard-import-row">
@@ -1415,6 +1426,21 @@ export function terrainPanelHtml(state) {
         <button type="button" data-wand-act="smooth">Smooth</button>
         <button type="button" data-wand-act="clear">Clear</button>
       </div>
+    </div>
+    <div class="terrain-map">
+      <button type="button" id="terrain-map">Import from map</button>
+      ${
+        state.site?.geo
+          ? `<p class="terrain-note">${escapeHtml(state.site.geo.attribution || "Imported map site")}</p>
+      <label class="terrain-field keep"><input id="site-elev" type="checkbox"${state.showSiteElevation === false ? "" : " checked"} /> Elevation</label>
+      <label class="terrain-field keep"><input id="site-overlay" type="checkbox"${state.showSiteOverlay === false ? "" : " checked"} /> Aerial overlay</label>
+      <label class="terrain-field keep"><input id="site-bounds" type="checkbox"${state.showSiteBoundaries === false ? "" : " checked"} /> Lot boundaries</label>
+      <label class="terrain-field keep"><input id="site-roads" type="checkbox"${state.showSiteRoads === false ? "" : " checked"} /> Roadways</label>
+      <label class="terrain-field">Overlay opacity
+        <input id="site-overlay-opacity" type="range" min="0" max="1" step="0.05" value="${Number(state.site.overlay?.opacity ?? 0.72)}" ${state.site.overlay ? "" : "disabled"} />
+      </label>`
+          : ""
+      }
     </div>
     <div class="terrain-foot">
       <button type="button" id="terrain-place">Move / Place House</button>

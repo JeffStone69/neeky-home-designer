@@ -31,6 +31,7 @@ export function defaultWizardDraft(site) {
     importName: "",
     importWarning: "",
     importError: "",
+    mapAttribution: "",
     parsed: null,
     site: keep ? cloneSite(current) : siteFromGenerate({ preset: "flat", grade: 0, fall: "south", current }),
     sizePreset: "family",
@@ -62,6 +63,9 @@ export function siteFromGenerate({ preset, grade, fall, current }) {
     const next = { ...base, grade: 0, fall: fall || base.fall, terrain: undefined, water: undefined };
     delete next.terrain;
     delete next.water;
+    delete next.geo;
+    delete next.features;
+    delete next.overlay;
     return normalizeSite(next);
   }
   const built = terrainPreset(preset === "slope" ? "slope" : preset, { grade, fall });
@@ -73,6 +77,9 @@ export function siteFromGenerate({ preset, grade, fall, current }) {
     water: built.water,
   });
   if (built.water == null) delete site.water;
+  delete site.geo;
+  delete site.features;
+  delete site.overlay;
   return site;
 }
 
@@ -103,8 +110,31 @@ export function questionnaireSite(draft) {
   });
   if (draft.site?.terrain) site.terrain = cloneTerrain(draft.site.terrain);
   if (draft.site?.water != null) site.water = draft.site.water;
+  if (draft.site?.geo) site.geo = { ...draft.site.geo };
+  if (draft.site?.features) site.features = draft.site.features.map((feature) => ({ ...feature, pts: feature.pts.map((p) => [...p]) }));
+  if (draft.site?.overlay) site.overlay = { ...draft.site.overlay };
   site.access = draft.access || uphillSide(site.fall);
   return site;
+}
+
+export function applyMapImportToDraft(draft, result) {
+  const site = normalizeSite({
+    ...(draft.site || defaultSite()),
+    grade: 0,
+    terrain: result.terrain,
+    geo: result.geo,
+    features: result.features,
+    overlay: result.overlay,
+  });
+  return {
+    ...draft,
+    source: "map",
+    preset: "map",
+    site,
+    importWarning: result.warning || "",
+    importError: "",
+    mapAttribution: result.geo?.attribution || result.attribution || "",
+  };
 }
 
 function shiftPlan(plan, dx, dz) {

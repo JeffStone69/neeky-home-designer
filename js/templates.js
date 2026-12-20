@@ -347,6 +347,9 @@ export function siteFromWizard(input) {
   });
   if (input?.site?.terrain) site.terrain = input.site.terrain;
   if (input?.site?.water != null) site.water = input.site.water;
+  if (input?.site?.geo) site.geo = input.site.geo;
+  if (input?.site?.features) site.features = input.site.features;
+  if (input?.site?.overlay) site.overlay = input.site.overlay;
   site.access = uphillSide(site.fall);
   return site;
 }

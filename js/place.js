@@ -401,7 +401,17 @@ export function cloneAssembly(plan) {
     mep: cloneMep(plan.mep),
     basement: plan.basement ? cloneBasement(plan.basement) : null,
     roof: plan.roof ? cloneRoof(plan.roof) : plan.roof,
-    site: plan.site ? { ...plan.site, terrain: plan.site.terrain ? cloneTerrain(plan.site.terrain) : plan.site.terrain } : plan.site,
+    site: plan.site
+      ? {
+          ...plan.site,
+          terrain: plan.site.terrain ? cloneTerrain(plan.site.terrain) : plan.site.terrain,
+          geo: plan.site.geo ? { ...plan.site.geo } : plan.site.geo,
+          features: plan.site.features
+            ? plan.site.features.map((feature) => ({ ...feature, pts: feature.pts.map((p) => [...p]) }))
+            : plan.site.features,
+          overlay: plan.site.overlay ? { ...plan.site.overlay } : plan.site.overlay,
+        }
+      : plan.site,
   };
 }
 
@@ -422,7 +432,17 @@ export function restoreAssembly(plan, snap) {
   plan.mep = cloneMep(snap.mep);
   plan.basement = snap.basement ? cloneBasement(snap.basement) : null;
   if (snap.roof) plan.roof = cloneRoof(snap.roof);
-  if (snap.site) plan.site = { ...snap.site, terrain: snap.site.terrain ? cloneTerrain(snap.site.terrain) : snap.site.terrain };
+  if (snap.site) {
+    plan.site = {
+      ...snap.site,
+      terrain: snap.site.terrain ? cloneTerrain(snap.site.terrain) : snap.site.terrain,
+      geo: snap.site.geo ? { ...snap.site.geo } : snap.site.geo,
+      features: snap.site.features
+        ? snap.site.features.map((feature) => ({ ...feature, pts: feature.pts.map((p) => [...p]) }))
+        : snap.site.features,
+      overlay: snap.site.overlay ? { ...snap.site.overlay } : snap.site.overlay,
+    };
+  }
   return plan;
 }
 
