@@ -24,6 +24,7 @@ import {
   cloneBasement,
 } from "./basement.js";
 import { SECTION_ELEV_MAX, SECTION_LIMIT, SITE_FALLS, SITE_FOUNDATIONS, SITE_GRADE_MAX, cloneSite } from "./site.js";
+import { TERRAIN_H_MAX, TERRAIN_H_MIN, TERRAIN_MAX_CELLS, normalizeTerrain, normalizeWater } from "./terrain.js";
 import { canonicalTime, cloneSun, defaultSun, sunDateOk } from "./sun.js";
 
 export class PlanError extends Error {
@@ -450,6 +451,18 @@ export function validatePlan(data) {
     });
     if (Array.isArray(data.site.sections) && data.site.sections.length > SECTION_LIMIT) {
       errors.push(`Site sections must be ${SECTION_LIMIT} or fewer.`);
+    }
+    if (data.site.terrain != null) {
+      if (typeof data.site.terrain !== "object" || Array.isArray(data.site.terrain)) {
+        errors.push("Site terrain must be an object.");
+      } else if (!normalizeTerrain(data.site.terrain)) {
+        errors.push(
+          `Site terrain must be a height grid of at most ${TERRAIN_MAX_CELLS} cells, with heights from ${TERRAIN_H_MIN} to ${TERRAIN_H_MAX} m.`,
+        );
+      }
+    }
+    if (data.site.water != null && normalizeWater(data.site.water) == null) {
+      errors.push(`Site water must be a height from ${TERRAIN_H_MIN} to ${TERRAIN_H_MAX} m.`);
     }
   }
   if (data.basement != null && (typeof data.basement !== "object" || Array.isArray(data.basement))) {

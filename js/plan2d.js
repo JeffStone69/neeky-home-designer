@@ -12,7 +12,16 @@ import { EQUIP, equipmentCorners, normalizeEquip } from "./power.js";
 import { framingPartOnPlane, normalizePlane, onPlane } from "./planes.js";
 import { roofModel } from "./roof.js";
 import { planShadow, sunPosition } from "./sun.js";
-import { normalizeSection } from "./site.js";
+import { groundHeight, normalizeSection } from "./site.js";
+import {
+  contourSegments,
+  hasTerrain,
+  hasWater,
+  hypoColour,
+  terrainRange,
+  vertexIndex,
+  waterCells,
+} from "./terrain.js";
 import { drawFurniture2d } from "./furniture.js";
 import {
   dimensionBox,
@@ -115,6 +124,107 @@ export function createPlan2D(canvas, getState, actions) {
       else ctx.lineTo(q.x, q.y);
     });
     ctx.closePath();
+  }
+
+  function drawTerrain(s, cam) {
+    const terrain = s.site?.terrain;
+    const water = hasWater(s.site) ? Number(s.site.water) : null;
+    const show = s.terrainMode || hasTerrain(s.site) || water != null;
+    if (!show) return;
+    canvas.dataset.terrain = hasTerrain(s.site) ? "1" : "0";
+    canvas.dataset.water = water == null ? "" : String(water);
+    canvas.dataset.wand = String((s.terrainWand || []).length);
+    if (hasTerrain(s.site)) {
+      const { min, max } = terrainRange(terrain);
+      for (let j = 0; j < terrain.rows; j++) {
+        for (let i = 0; i < terrain.cols; i++) {
+          const h =
+            (terrain.heights[vertexIndex(terrain, i, j)] +
+              terrain.heights[vertexIndex(terrain, i + 1, j)] +
+              terrain.heights[vertexIndex(terrain, i, j + 1)] +
+              terrain.heights[vertexIndex(terrain, i + 1, j + 1)]) /
+            4;
+          const a = toScreen([terrain.x + i * terrain.cell, terrain.z + (j + 1) * terrain.cell], cam);
+          const b = toScreen([terrain.x + (i + 1) * terrain.cell, terrain.z + j * terrain.cell], cam);
+          ctx.fillStyle = hypoColour(h, min, max);
+          ctx.globalAlpha = 0.55;
+          ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
+        }
+      }
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = "rgba(28, 25, 23, 0.28)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (const [p, q] of contourSegments(terrain, 0.25)) {
+        const a = toScreen(p, cam);
+        const b = toScreen(q, cam);
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+      }
+      ctx.stroke();
+      if (water != null) {
+        ctx.fillStyle = "rgba(28, 108, 176, 0.58)";
+        for (const cell of waterCells(terrain, water)) {
+          const a = toScreen([cell.x, cell.z + terrain.cell], cam);
+          const b = toScreen([cell.x + terrain.cell, cell.z], cam);
+          ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
+        }
+      }
+      const wand = new Set(s.terrainWand || []);
+      if (wand.size) {
+        ctx.fillStyle = "rgba(196, 92, 42, 0.5)";
+        ctx.strokeStyle = "rgba(140, 52, 18, 0.9)";
+        ctx.lineWidth = 1.4;
+        for (const index of wand) {
+          const i = index % (terrain.cols + 1);
+          const j = Math.floor(index / (terrain.cols + 1));
+          const x = terrain.x + i * terrain.cell;
+          const z = terrain.z + j * terrain.cell;
+          const a = toScreen([x - terrain.cell / 2, z + terrain.cell / 2], cam);
+          const b = toScreen([x + terrain.cell / 2, z - terrain.cell / 2], cam);
+          ctx.fillRect(a.x, a.y, Math.max(3, b.x - a.x), Math.max(3, b.y - a.y));
+          ctx.strokeRect(a.x, a.y, Math.max(3, b.x - a.x), Math.max(3, b.y - a.y));
+        }
+      }
+    } else if (water != null) {
+      const box = { x0: cam.x - w / cam.zoom, z0: cam.z - h / cam.zoom, x1: cam.x + w / cam.zoom, z1: cam.z + h / cam.zoom };
+      ctx.fillStyle = "rgba(46, 110, 158, 0.28)";
+      const step = 0.5;
+      for (let x = Math.floor(box.x0); x < box.x1; x += step) {
+        for (let z = Math.floor(box.z0); z < box.z1; z += step) {
+          if (groundHeight(x + step / 2, z + step / 2, s) < water) {
+            const a = toScreen([x, z + step], cam);
+            const b = toScreen([x + step, z], cam);
+            ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
+          }
+        }
+      }
+    }
+    if (s.terrainRamp?.a && s.terrainRamp?.b) {
+      const a = toScreen(s.terrainRamp.a, cam);
+      const b = toScreen(s.terrainRamp.b, cam);
+      ctx.strokeStyle = COLORS.accent;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (s.terrainMode && s.terrainHover) {
+      const p = toScreen([s.terrainHover.x, s.terrainHover.z], cam);
+      const r = (s.terrainBrush?.radius || 1.5) * cam.zoom;
+      ctx.strokeStyle = "#c45c2a";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = "500 12px IBM Plex Sans, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(`${s.terrainHover.y.toFixed(2)} m`, p.x + 8, p.y - 8);
+    }
   }
 
   function drawSection(section, cam, ghost) {
@@ -838,6 +948,7 @@ export function createPlan2D(canvas, getState, actions) {
     canvas.dataset.planPlane = plane;
     canvas.dataset.utilityLens = normalizeLens(s.utilityLens);
     drawGrid(cam);
+    if (sees("ground")) drawTerrain(s, cam);
     if (sees("shadow")) drawShadow(cam);
     if (sees("basement") && (plane === "subfloor" || s.showBasement !== false)) drawBasement(cam);
     if (sees("roof") && (!s.framing || plane === "roof")) drawRoof(cam);

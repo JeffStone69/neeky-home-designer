@@ -12,7 +12,14 @@ import { CABLE_TYPES, FITTING_KINDS } from "./electrical.js";
 import { snapToWetWall } from "./mep.js";
 import { FIXTURE_KINDS, PIPE_TYPES } from "./plumbing.js";
 import { normalizeDeck, stumpGrid } from "./elements.js";
-import { defaultSite, normalizeSection } from "./site.js";
+import { defaultSite, ensureTerrain, normalizeSection, normalizeSite } from "./site.js";
+import {
+  applyBrush,
+  applyRamp,
+  applySelection,
+  cloneTerrain,
+  normalizeWater,
+} from "./terrain.js";
 import { ARRAY_TILT, EQUIP, defaultPower, normalizeEquip } from "./power.js";
 import {
   FURN,
@@ -217,6 +224,69 @@ export function createCommands(state, api) {
     sections.push({ ...section, id });
     state.site = { ...state.site, sections };
     state.selection = { kind: "ground", id };
+    return true;
+  }
+
+  function pruneSite() {
+    if (!state.site) return;
+    const site = normalizeSite(state.site);
+    const d = defaultSite();
+    const plain =
+      site.grade === d.grade &&
+      site.fall === d.fall &&
+      site.clearance === d.clearance &&
+      site.access === d.access &&
+      site.foundation === d.foundation &&
+      !site.sections &&
+      !site.terrain &&
+      site.water == null;
+    state.site = plain ? null : site;
+  }
+
+  function writeTerrain(terrain) {
+    if (!state.site) state.site = defaultSite();
+    state.site = { ...state.site, terrain: cloneTerrain(terrain) };
+  }
+
+  function sculptBrush(tool, x, z, opts = {}) {
+    const terrain = applyBrush(ensureTerrain(state), tool, x, z, opts);
+    writeTerrain(terrain);
+    return true;
+  }
+
+  function sculptRamp(a, b, opts = {}) {
+    const terrain = applyRamp(ensureTerrain(state), a, b, opts);
+    writeTerrain(terrain);
+    return true;
+  }
+
+  function sculptSelection(indices, tool, opts = {}) {
+    if (!indices?.length) return false;
+    const terrain = applySelection(ensureTerrain(state), indices, tool, opts);
+    writeTerrain(terrain);
+    return true;
+  }
+
+  function setWater(value) {
+    if (!state.site) state.site = defaultSite();
+    const water = normalizeWater(value);
+    if (water == null) {
+      const next = { ...state.site };
+      delete next.water;
+      state.site = next;
+    } else {
+      state.site = { ...state.site, water };
+    }
+    pruneSite();
+    return true;
+  }
+
+  function resetTerrain() {
+    if (!state.site) return false;
+    const next = { ...state.site };
+    delete next.terrain;
+    state.site = next;
+    pruneSite();
     return true;
   }
 
@@ -695,6 +765,11 @@ export function createCommands(state, api) {
     deleteHit,
     placeDeck,
     placeSection,
+    sculptBrush,
+    sculptRamp,
+    sculptSelection,
+    setWater,
+    resetTerrain,
     placeSteps,
     placeStump,
     placeFitting,

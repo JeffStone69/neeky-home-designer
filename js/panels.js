@@ -58,6 +58,7 @@ export const ICONS = {
   steps: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 18 h5 v-4 h5 V10 h6"/></svg>`,
   stumps: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="7" cy="8" r="1.4"/><circle cx="12" cy="8" r="1.4"/><circle cx="17" cy="8" r="1.4"/><circle cx="7" cy="13" r="1.4"/><circle cx="12" cy="13" r="1.4"/><circle cx="17" cy="13" r="1.4"/><circle cx="7" cy="18" r="1.4"/><circle cx="12" cy="18" r="1.4"/><circle cx="17" cy="18" r="1.4"/></svg>`,
   ground: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 16 L8 11 L13 14 L21 7"/><path d="M3 19 h18"/></svg>`,
+  terrain: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 17c3-6 6-2 9-7 2-3 5-4 9-2"/><path d="M3 20 h18"/></svg>`,
   gen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4 v3 M12 17 v3 M4 12 h3 M17 12 h3"/><circle cx="12" cy="12" r="4.5"/></svg>`,
   solar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="7" r="2.1"/><path d="M8 2.6 v1.5 M8 9.8 v1.4 M3.4 7 H4.9 M11.1 7 h1.5 M4.6 3.6 l1 1 M11.4 3.6 l-1 1"/><path d="M3 15.2 h18 l-1.4 4 H4.4 z"/></svg>`,
   materials: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 10 h16 M4 15 h16 M10 4 v16"/></svg>`,
@@ -214,6 +215,7 @@ export function shellHtml() {
       <button type="button" class="plants-toggle" id="plants-toggle">Hide plants</button>
       <p class="dim-note">Drag onto the plan. Select anything to edit it. Right-click, or Tools, for more.</p>
     </aside>
+    <div id="terrain-panel" class="terrain-panel" hidden></div>
     <div class="stage">
       <div class="pane plan-pane">
         <canvas id="plan-canvas"></canvas>
@@ -260,6 +262,8 @@ export function shellHtml() {
       <div class="file-sep" role="separator"></div>
       ${menuAction("electrical-btn", "Electrical")}
       ${menuAction("plumbing-btn", "Plumbing")}
+      <div class="file-sep" role="separator"></div>
+      ${menuAction("terrain-btn", "Terrain")}
     </div>
     <div id="view-menu" class="app-menu" role="menu" aria-labelledby="view-btn" hidden>
       <button type="button" role="menuitem" data-view-menu="split">Split</button>
@@ -286,7 +290,9 @@ export function escapeHtml(s) {
     .replace(/"/g, "&quot;");
 }
 
-export function viewHint(view) {
+export function viewHint(view, terrainMode = false) {
+  if (terrainMode && view === "model") return "Drag sculpt · Right-drag pan · Middle-drag look · Scroll zoom";
+  if (terrainMode) return "Drag sculpt on the plan · Terrain tools stay in the panel · ⌘Z undo";
   if (view === "model") return "Drag rotate · Middle-drag look · Right/Shift-drag pan · Scroll zoom";
   return "Right-click for tools · Middle-drag 3D look · ⌫ delete · R rotate · ⌘Z undo";
 }
@@ -1189,4 +1195,65 @@ export function mepFormHtml(plan, lens, showLabels) {
     </div>
     <div id="mep-result" class="solar-result">${mepResultHtml(plan)}</div>
   </form>`;
+}
+
+export function terrainPanelHtml(state) {
+  const brush = state.terrainBrush || { radius: 1.5, step: 0.25, target: null };
+  const tool = state.tool;
+  const waterOn = Number.isFinite(Number(state.site?.water));
+  const water = waterOn ? Number(state.site.water) : -0.8;
+  const hover = state.terrainHover;
+  const elev = hover && Number.isFinite(hover.y) ? `${hover.y.toFixed(2)} m` : "—";
+  const wand = (state.terrainWand || []).length;
+  const tools = [
+    ["raise", "Raise"],
+    ["lower", "Lower"],
+    ["level", "Level"],
+    ["smooth", "Smooth"],
+    ["ramp", "Ramp"],
+    ["wand", "Wand"],
+  ]
+    .map(
+      ([id, label]) =>
+        `<button type="button" class="terrain-tool${tool === id ? " active" : ""}" data-terrain-tool="${id}" aria-pressed="${tool === id ? "true" : "false"}">${label}</button>`,
+    )
+    .join("");
+  const steps = [0.1, 0.25, 0.5, 1]
+    .map(
+      (n) =>
+        `<button type="button" class="terrain-chip${Math.abs(brush.step - n) < 1e-6 ? " active" : ""}" data-terrain-step="${n}">${n.toFixed(2)} m</button>`,
+    )
+    .join("");
+  const target = brush.target == null || brush.target === "" ? "" : Number(brush.target).toFixed(2);
+  return `<div class="terrain-head">
+      <strong>Terrain</strong>
+      <button type="button" class="pop-close" id="terrain-close" aria-label="Close terrain">×</button>
+    </div>
+    <p class="terrain-readout" id="terrain-readout">Ground ${escapeHtml(elev)}</p>
+    <div class="terrain-tools" role="toolbar" aria-label="Terrain tools">${tools}</div>
+    <label class="terrain-field">Brush radius
+      <input id="terrain-radius" type="range" min="0.5" max="4" step="0.25" value="${brush.radius}" />
+      <span id="terrain-radius-val">${Number(brush.radius).toFixed(2)} m</span>
+    </label>
+    <div class="terrain-steps" role="group" aria-label="Step height">${steps}</div>
+    <label class="terrain-field">Level target (m)
+      <input id="terrain-target" inputmode="decimal" autocomplete="off" placeholder="Start height" value="${escapeHtml(target)}" />
+    </label>
+    <label class="terrain-field keep"><input id="terrain-water" type="checkbox"${waterOn ? " checked" : ""} /> Water table</label>
+    <label class="terrain-field">Water elevation (m)
+      <input id="terrain-water-h" inputmode="decimal" autocomplete="off" value="${water.toFixed(2)}" ${waterOn ? "" : "disabled"} />
+    </label>
+    <div class="terrain-wand" ${tool === "wand" ? "" : "hidden"}>
+      <p class="terrain-note">${wand ? `${wand} cells selected` : "Click a height to select matching ground."}</p>
+      <div class="terrain-wand-acts">
+        <button type="button" data-wand-act="raise">Raise</button>
+        <button type="button" data-wand-act="lower">Lower</button>
+        <button type="button" data-wand-act="level">Level</button>
+        <button type="button" data-wand-act="smooth">Smooth</button>
+        <button type="button" data-wand-act="clear">Clear</button>
+      </div>
+    </div>
+    <div class="terrain-foot">
+      <button type="button" id="terrain-reset">Reset terrain</button>
+    </div>`;
 }

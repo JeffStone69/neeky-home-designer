@@ -80,6 +80,7 @@ import {
   solarFormHtml,
   solarResultHtml,
   statusBarHtml,
+  terrainPanelHtml,
   viewHint,
   sunFormHtml,
   sunResultHtml,
@@ -103,7 +104,8 @@ import {
   tinyHomePower,
 } from "./power.js";
 import { cloneRoof, roofFitCount, roofModel } from "./roof.js";
-import { cloneSite, stampStumpHeights, uphillSide } from "./site.js";
+import { cloneSite, defaultSite, ensureTerrain, groundHeight, stampStumpHeights, uphillSide } from "./site.js";
+import { DEFAULT_WATER, floodSelect, hasTerrain, isTerrainTool } from "./terrain.js";
 import { cloneSun, sunPosition } from "./sun.js";
 import { serializePlan } from "./schema.js";
 import { applyWizard, servicesDemoPlan } from "./templates.js";
@@ -160,6 +162,122 @@ export function mount(root) {
     persist.release();
     persist.persist();
     render();
+  }
+
+  function brushOpts(extra = {}) {
+    const brush = state.terrainBrush || { radius: 1.5, step: 0.25, target: null };
+    const target = brush.target == null || brush.target === "" ? undefined : Number(brush.target);
+    return { radius: brush.radius, step: brush.step, target: Number.isFinite(target) ? target : undefined, ...extra };
+  }
+
+  function liveTerrain() {
+    if (state.site) state.stumps = stampStumpHeights(state.stumps, state.site, state);
+    render();
+  }
+
+  function hoverTerrain(world) {
+    const x = world[0];
+    const z = world[1];
+    state.terrainHover = { x, z, y: groundHeight(x, z, state) };
+    const readout = $("#terrain-readout");
+    if (readout) readout.textContent = `Ground ${state.terrainHover.y.toFixed(2)} m`;
+    plan2d.draw();
+    view3d?.setTerrainHover(state);
+  }
+
+  function beginTerrainStroke(world) {
+    const x = world[0];
+    const z = world[1];
+    hoverTerrain(world);
+    if (state.tool === "wand") {
+      if (!hasTerrain(state.site)) {
+        checkpoint(state);
+        if (!state.site) state.site = defaultSite();
+        state.site = { ...state.site, terrain: ensureTerrain(state) };
+        commit();
+      }
+      state.terrainWand = floodSelect(state.site.terrain, x, z);
+      const panel = $("#terrain-panel");
+      if (panel) panel.dataset.ready = "";
+      render();
+      return;
+    }
+    checkpoint(state);
+    dragging = { type: "terrain", x, z, moved: false, target: groundHeight(x, z, state) };
+    if (state.tool === "ramp") {
+      state.terrainRamp = { a: [x, z], b: [x, z], h0: groundHeight(x, z, state) };
+      render();
+      return;
+    }
+    const opts = brushOpts();
+    if (state.tool === "level" && opts.target == null) opts.target = dragging.target;
+    commands.sculptBrush(state.tool, x, z, opts);
+    liveTerrain();
+  }
+
+  function moveTerrainStroke(world) {
+    if (!dragging || dragging.type !== "terrain") return;
+    dragging.moved = true;
+    const x = world[0];
+    const z = world[1];
+    if (state.tool === "ramp" && state.terrainRamp) {
+      state.terrainRamp = { ...state.terrainRamp, b: [x, z] };
+      plan2d.draw();
+      return;
+    }
+    const opts = brushOpts({ step: (state.terrainBrush?.step || 0.25) * 0.45 });
+    if (state.tool === "level" && opts.target == null) opts.target = dragging.target;
+    commands.sculptBrush(state.tool, x, z, opts);
+    liveTerrain();
+  }
+
+  function endTerrainStroke() {
+    const stroke = dragging;
+    dragging = null;
+    if (state.tool === "ramp" && state.terrainRamp) {
+      const { a, b, h0 } = state.terrainRamp;
+      const h1 = groundHeight(b[0], b[1], state);
+      commands.sculptRamp(a, b, { ...brushOpts(), h0, h1, width: (state.terrainBrush?.radius || 1.5) * 2 });
+      state.terrainRamp = null;
+    }
+    if (stroke) commit();
+    else render();
+  }
+
+  function setTerrainMode(on) {
+    state.terrainMode = Boolean(on);
+    state.terrainWand = [];
+    state.terrainRamp = null;
+    state.terrainHover = null;
+    const panel = $("#terrain-panel");
+    if (panel) panel.dataset.ready = "";
+    if (state.terrainMode) setTool("raise");
+    else setTool("select");
+  }
+
+  function syncTerrainPanel() {
+    const panel = $("#terrain-panel");
+    if (!panel) return;
+    if (!state.terrainMode) {
+      panel.hidden = true;
+      panel.innerHTML = "";
+      panel.dataset.ready = "";
+      return;
+    }
+    panel.hidden = false;
+    if (panel.dataset.ready !== "1" || panel.dataset.tool !== state.tool) {
+      panel.innerHTML = terrainPanelHtml(state);
+      panel.dataset.ready = "1";
+      panel.dataset.tool = state.tool;
+    } else {
+      panel.querySelectorAll("[data-terrain-tool]").forEach((btn) => {
+        const on = btn.dataset.terrainTool === state.tool;
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      const readout = panel.querySelector("#terrain-readout");
+      if (readout && state.terrainHover) readout.textContent = `Ground ${state.terrainHover.y.toFixed(2)} m`;
+    }
   }
 
   function flash(msg) {
@@ -338,6 +456,10 @@ export function mount(root) {
     pointerDown(world, screen) {
       hideMenu();
       const g = state.alt ? SNAP_FINE : state.snap;
+      if (state.terrainMode && isTerrainTool(state.tool)) {
+        beginTerrainStroke(world);
+        return;
+      }
       if (state.tool === "furnish") {
         const placed = placeFurniture(state.furnish, world, state, state.ghost?.rot || 0);
         state.ghost = placed;
@@ -575,6 +697,13 @@ export function mount(root) {
     },
     pointerMove(world) {
       const g = state.alt ? SNAP_FINE : state.snap;
+      if (state.terrainMode) {
+        hoverTerrain(world);
+        if (dragging?.type === "terrain") {
+          moveTerrainStroke(world);
+          return;
+        }
+      }
       if (state.tool === "furnish" && (!dragging || dragging.type === "place")) {
         state.ghost = placeFurniture(state.furnish, world, state, state.ghost?.rot || dragging?.rot || 0);
         plan2d.draw();
@@ -722,6 +851,10 @@ export function mount(root) {
       }
     },
     pointerUp() {
+      if (dragging?.type === "terrain") {
+        endTerrainStroke();
+        return;
+      }
       if (dragging?.type === "deck") {
         const draft = state.draft;
         state.draft = null;
@@ -881,6 +1014,12 @@ export function mount(root) {
       steps: "Steps",
       stumps: "Stumps",
       ground: "Ground",
+      raise: "Raise",
+      lower: "Lower",
+      level: "Level",
+      smooth: "Smooth",
+      ramp: "Ramp",
+      wand: "Wand",
       point: "Power point",
       light: "Light",
       switch: "Switch",
@@ -899,7 +1038,7 @@ export function mount(root) {
       tool: toolName,
       action,
       summary,
-      hint: viewHint(state.view),
+      hint: viewHint(state.view, state.terrainMode),
     });
     status.querySelector("[data-act=snap]")?.addEventListener("click", () => {
       state.snap = state.snap === SNAP ? SNAP_FINE : SNAP;
@@ -926,7 +1065,10 @@ export function mount(root) {
     if (appEl) {
       appEl.dataset.view = state.view;
       appEl.dataset.tool = state.tool;
+      appEl.dataset.terrain = state.terrainMode ? "on" : "off";
     }
+    view3d?.setTerrainMode(state.terrainMode);
+    syncTerrainPanel();
     root.querySelectorAll("[data-tool]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tool === state.tool);
     });
@@ -958,7 +1100,8 @@ export function mount(root) {
     $("#electrical-btn")?.classList.toggle("active", electricalOn);
     $("#plumbing-btn")?.classList.toggle("active", plumbingOn);
     $("#gen-btn")?.classList.toggle("active", genOn);
-    $("#design-btn")?.classList.toggle("active", solarOn || materialsOn || basementOn || roofOn || sunOn || electricalOn || plumbingOn || genOn);
+    $("#terrain-btn")?.classList.toggle("active", !!state.terrainMode);
+    $("#design-btn")?.classList.toggle("active", solarOn || materialsOn || basementOn || roofOn || sunOn || electricalOn || plumbingOn || genOn || state.terrainMode);
     root.querySelectorAll("[data-furn]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.furn === state.furnish);
     });
@@ -1069,6 +1212,13 @@ export function mount(root) {
   }
 
   function setTool(t) {
+    if (state.terrainMode && !isTerrainTool(t)) {
+      state.terrainMode = false;
+      state.terrainWand = [];
+      state.terrainRamp = null;
+      const panel = $("#terrain-panel");
+      if (panel) panel.dataset.ready = "";
+    }
     state.tool = t;
     state.chain = null;
     state.preview = null;
@@ -2430,6 +2580,27 @@ export function mount(root) {
         render();
         openMenu(x, y);
       });
+      view3d.setTerrainHandlers({
+        hover(hit) {
+          if (!state.terrainMode) return;
+          hoverTerrain([hit.x, hit.z]);
+        },
+        down(hit) {
+          if (!state.terrainMode) return;
+          beginTerrainStroke([hit.x, hit.z]);
+        },
+        move(hit) {
+          if (!state.terrainMode) return;
+          hoverTerrain([hit.x, hit.z]);
+          if (dragging?.type === "terrain") moveTerrainStroke([hit.x, hit.z]);
+        },
+        up(hit) {
+          if (!state.terrainMode) return;
+          if (hit) hoverTerrain([hit.x, hit.z]);
+          if (dragging?.type === "terrain") endTerrainStroke();
+        },
+      });
+      view3d.setTerrainMode(state.terrainMode);
       view3d.rebuild(state);
       view3d.fit(state);
       return view3d;
@@ -2438,6 +2609,33 @@ export function mount(root) {
       console.error(err);
       return null;
     });
+
+  root.addEventListener("input", (e) => {
+    if (e.target.id === "terrain-radius") {
+      state.terrainBrush = { ...state.terrainBrush, radius: Number(e.target.value) };
+      const label = $("#terrain-radius-val");
+      if (label) label.textContent = `${Number(e.target.value).toFixed(2)} m`;
+      plan2d.draw();
+      view3d?.setTerrainHover(state);
+    }
+  });
+  root.addEventListener("change", (e) => {
+    if (e.target.id === "terrain-target") {
+      const raw = String(e.target.value).trim();
+      const n = raw === "" ? null : Number(raw.replace(",", "."));
+      state.terrainBrush = { ...state.terrainBrush, target: Number.isFinite(n) ? n : null };
+    }
+    if (e.target.id === "terrain-water") {
+      commands.edit(() => commands.setWater(e.target.checked ? DEFAULT_WATER : null));
+      const panel = $("#terrain-panel");
+      if (panel) panel.dataset.ready = "";
+      render();
+    }
+    if (e.target.id === "terrain-water-h") {
+      const n = Number(String(e.target.value).trim().replace(",", "."));
+      if (Number.isFinite(n)) commands.edit(() => commands.setWater(n));
+    }
+  });
 
   root.addEventListener("click", (e) => {
     const tool = e.target.closest("button[data-tool]");
@@ -2509,6 +2707,44 @@ export function mount(root) {
     if (e.target.closest("#sun-btn")) sunPopover(visibleAnchor(e.target.closest("#sun-btn"), "#design-btn"));
     if (e.target.closest("#electrical-btn")) electricalPopover(visibleAnchor(e.target.closest("#electrical-btn"), "#design-btn"));
     if (e.target.closest("#plumbing-btn")) plumbingPopover(visibleAnchor(e.target.closest("#plumbing-btn"), "#design-btn"));
+    if (e.target.closest("#terrain-btn")) {
+      closeMenus();
+      setTerrainMode(!state.terrainMode);
+    }
+    const terrainTool = e.target.closest("[data-terrain-tool]");
+    if (terrainTool) {
+      setTool(terrainTool.dataset.terrainTool);
+      return;
+    }
+    const terrainStep = e.target.closest("[data-terrain-step]");
+    if (terrainStep) {
+      state.terrainBrush = { ...state.terrainBrush, step: Number(terrainStep.dataset.terrainStep) };
+      const panel = $("#terrain-panel");
+      if (panel) panel.dataset.ready = "";
+      render();
+      return;
+    }
+    const wandAct = e.target.closest("[data-wand-act]");
+    if (wandAct) {
+      const act = wandAct.dataset.wandAct;
+      if (act === "clear") {
+        state.terrainWand = [];
+        render();
+        return;
+      }
+      if (!(state.terrainWand || []).length) return;
+      commands.edit(() => commands.sculptSelection(state.terrainWand, act, brushOpts()));
+      return;
+    }
+    if (e.target.closest("#terrain-close")) {
+      setTerrainMode(false);
+      return;
+    }
+    if (e.target.closest("#terrain-reset")) {
+      commands.edit(() => commands.resetTerrain());
+      state.terrainWand = [];
+      return;
+    }
     if (e.target.closest("#mep-btn")) mepPopover(e.target.closest("#mep-btn"));
     if (e.target.closest("#furnish-btn, #furnish-menu-btn")) {
       closeMenus();
@@ -2812,7 +3048,7 @@ export function mount(root) {
   document.addEventListener("pointerdown", (e) => {
     const open = openMenuEntry();
     if (open && !open.menu.contains(e.target) && !e.target.closest(".menubar .menu-btn")) closeMenus();
-    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #basement-btn, #roof-btn, #sun-btn, #electrical-btn, #plumbing-btn, #mep-btn, #design-btn, #file-btn, #export-btn, #view-btn, [data-tool=room]")) hidePop();
+    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#gen-btn, #solar-btn, #materials-btn, #basement-btn, #roof-btn, #sun-btn, #electrical-btn, #plumbing-btn, #terrain-btn, #mep-btn, #design-btn, #file-btn, #export-btn, #view-btn, [data-tool=room]")) hidePop();
     const menu = $("#ctx-menu");
     if (menu && !menu.hidden && !menu.contains(e.target) && !e.target.closest("#insp-more")) hideMenu();
   });

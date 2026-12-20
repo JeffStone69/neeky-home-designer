@@ -9,6 +9,15 @@
 import { STUMP_HEIGHT } from "./constants.js";
 import { gridAxis, stumpGrid } from "./elements.js";
 import { bounds, uid } from "./geom.js";
+import {
+  cloneTerrain,
+  hasTerrain,
+  makeTerrain,
+  normalizeTerrain,
+  normalizeWater,
+  sampleTerrain,
+  terrainExtent,
+} from "./terrain.js";
 
 export const SITE_FALLS = ["north", "south", "east", "west"];
 export const SITE_FOUNDATIONS = ["stumps", "piers", "slab", "skids"];
@@ -114,6 +123,10 @@ export function normalizeSite(raw) {
   };
   const sections = normalizeSections(raw.sections);
   if (sections.length) site.sections = sections;
+  const terrain = normalizeTerrain(raw.terrain);
+  if (terrain) site.terrain = terrain;
+  const water = normalizeWater(raw.water);
+  if (water != null) site.water = water;
   return site;
 }
 
@@ -137,7 +150,7 @@ export function hasSections(site) {
 }
 
 export function hasRelief(plan) {
-  return hasSlope(plan?.site) || hasSections(plan?.site);
+  return hasSlope(plan?.site) || hasSections(plan?.site) || hasTerrain(plan?.site);
 }
 
 export function pointInSection(p, section) {
@@ -179,7 +192,7 @@ export function stumpHeightAt(x, z, site, samples) {
 export function stampStumpHeights(stumps, site, plan) {
   const list = stumps || [];
   if (!site || !list.length) return list.map((s) => ({ ...s }));
-  if (hasSections(site)) {
+  if (hasSections(site) || hasTerrain(site)) {
     const host = { ...(plan || {}), site, stumps: list, walls: plan?.walls || [] };
     return list.map((s) => ({
       ...s,
@@ -215,7 +228,22 @@ export function baseGroundHeight(x, z, plan) {
   return -stumpHeightAt(x, z, plan?.site, groundSamples(plan));
 }
 
+export function bakeTerrain(plan) {
+  const host = plan || {};
+  const site = host.site ? { ...host.site, terrain: undefined } : host.site;
+  return makeTerrain(terrainExtent(host), (x, z) => groundHeight(x, z, { ...host, site }));
+}
+
+export function ensureTerrain(plan) {
+  if (hasTerrain(plan?.site)) return cloneTerrain(plan.site.terrain);
+  return bakeTerrain(plan);
+}
+
 export function groundHeight(x, z, plan) {
+  if (hasTerrain(plan?.site)) {
+    const sampled = sampleTerrain(plan.site.terrain, x, z);
+    if (sampled != null) return sampled;
+  }
   const section = sectionAt(x, z, plan?.site);
   if (!section) return baseGroundHeight(x, z, plan);
   const cx = section.x + section.w / 2;

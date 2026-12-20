@@ -108,3 +108,113 @@ test("middle-mouse drag looks around in 3D and from the plan", async ({ page }) 
   await expect(page.locator(".app")).toHaveAttribute("data-view", "plan");
   expect(errors, errors.join("\n")).toEqual([]);
 });
+
+async function openTerrain(page) {
+  await openPlan(page);
+  await page.click('[data-view="plan"]');
+  await page.waitForTimeout(80);
+  await page.click("#design-btn");
+  await page.locator("#terrain-btn").click();
+  await expect(page.locator("#terrain-panel")).toBeVisible();
+  await expect(page.locator(".app")).toHaveAttribute("data-terrain", "on");
+}
+
+async function savePlan(page) {
+  await page.click("#file-btn");
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator('[data-f="save"]').click();
+  return JSON.parse(fs.readFileSync(await (await downloadPromise).path(), "utf8"));
+}
+
+test("terrain raise in 2D undoes and saves on schema 7", async ({ page }) => {
+  const errors = watch(page);
+  await openTerrain(page);
+  await expect(page.locator('[data-terrain-tool="raise"]')).toBeVisible();
+  const p = await planPoint(page, 8.5, -2.5);
+  await page.mouse.move(p.x, p.y);
+  await page.mouse.down();
+  await page.mouse.move(p.x + 18, p.y - 8, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator("#plan-canvas")).toHaveAttribute("data-terrain", "1");
+  const raised = await savePlan(page);
+  expect(raised.version).toBe(7);
+  expect(raised.site.terrain.heights.length).toBeGreaterThan(4);
+  await page.click("#undo-btn");
+  const undone = await savePlan(page);
+  expect(undone.site?.terrain).toBeFalsy();
+  await page.click("#redo-btn");
+  const redone = await savePlan(page);
+  expect(redone.site.terrain.heights.length).toBeGreaterThan(4);
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("terrain tools work in 3D, including ramp, wand, water, and reload", async ({ page }) => {
+  const errors = watch(page);
+  await openTerrain(page);
+  await page.locator('[data-terrain-tool="lower"]').click();
+  await page.locator('[data-terrain-step="0.5"]').click();
+  const pit = await planPoint(page, 8.2, -2.2);
+  await page.mouse.move(pit.x, pit.y);
+  await page.mouse.down();
+  await page.mouse.move(pit.x + 12, pit.y + 6, { steps: 6 });
+  await page.mouse.up();
+
+  await page.locator('[data-terrain-tool="ramp"]').click();
+  const a = await planPoint(page, 7.2, -3.4);
+  const b = await planPoint(page, 10.2, -1.2);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 10 });
+  await page.mouse.up();
+
+  await page.locator('[data-terrain-tool="wand"]').click();
+  const wandAt = await planPoint(page, 8.2, -2.2);
+  await page.mouse.click(wandAt.x, wandAt.y);
+  await expect(page.locator("#plan-canvas")).not.toHaveAttribute("data-wand", "0");
+  await page.locator('[data-wand-act="raise"]').click();
+
+  await page.locator("#terrain-water").check();
+  await page.locator("#terrain-water-h").fill("-0.70");
+  await page.locator("#terrain-water-h").press("Tab");
+  await expect(page.locator("#plan-canvas")).toHaveAttribute("data-water", "-0.7");
+
+  await page.click('[data-view="model"]');
+  await page.waitForTimeout(500);
+  await expect(page.locator("#view-canvas")).toHaveAttribute("data-terrain-mode", "1");
+  const view = page.locator("#view-canvas");
+  const box = await view.boundingBox();
+  await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.62);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.58, box.y + box.height * 0.64, { steps: 6 });
+  await page.mouse.up();
+
+  const saved = await savePlan(page);
+  expect(saved.site.terrain).toBeTruthy();
+  expect(saved.site.water).toBeCloseTo(-0.7);
+  await page.setInputFiles("#file-in", {
+    name: "terrain-roundtrip.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(saved)),
+  });
+  await expect(page.locator("#plan-canvas")).toHaveAttribute("data-terrain", "1");
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("smooth and level stay available from the terrain panel", async ({ page }) => {
+  const errors = watch(page);
+  await openTerrain(page);
+  const p = await planPoint(page, 8.4, -2.4);
+  await page.mouse.click(p.x, p.y);
+  await page.locator('[data-terrain-tool="smooth"]').click();
+  await page.mouse.click(p.x, p.y);
+  await page.locator('[data-terrain-tool="level"]').click();
+  await page.locator("#terrain-target").fill("-0.20");
+  await page.locator("#terrain-target").press("Tab");
+  await page.mouse.click(p.x + 10, p.y);
+  const saved = await savePlan(page);
+  expect(saved.site.terrain.heights.length).toBeGreaterThan(4);
+  await page.locator("#terrain-reset").click();
+  const reset = await savePlan(page);
+  expect(reset.site?.terrain).toBeFalsy();
+  expect(errors, errors.join("\n")).toEqual([]);
+});
