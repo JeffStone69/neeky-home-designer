@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { importPlanData, serializePlan } from "../js/schema.js";
-import { groundHeight, hasRelief, hasSlope, stampStumpHeights, stepFlight } from "../js/site.js";
+import { bakeTerrain, groundHeight, hasRelief, hasSlope, stampStumpHeights, stepFlight } from "../js/site.js";
+import {
+  applyBrush,
+  applyRamp,
+  applySelection,
+  floodSelect,
+  makeTerrain,
+  sampleTerrain,
+  waterCells,
+} from "../js/terrain.js";
 import { applyWizard } from "../js/templates.js";
 
 const belli = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
@@ -127,4 +136,99 @@ test("terrain sections round-trip on schema 7 and old sites stay unchanged", () 
       }),
     /elevation/,
   );
+});
+
+function flatGrid() {
+  return makeTerrain({ x: 0, z: 0, cell: 1, cols: 4, rows: 4 }, () => -0.45);
+}
+
+test("raise, lower, level, and smooth change the height grid", () => {
+  let grid = flatGrid();
+  grid = applyBrush(grid, "raise", 2, 2, { radius: 1.2, step: 0.5 });
+  assert.ok(sampleTerrain(grid, 2, 2) > -0.45);
+  const raised = sampleTerrain(grid, 2, 2);
+  grid = applyBrush(grid, "lower", 2, 2, { radius: 1.2, step: 0.25 });
+  assert.ok(sampleTerrain(grid, 2, 2) < raised);
+  grid = applyBrush(grid, "raise", 2, 2, { radius: 0.6, step: 1 });
+  grid = applyBrush(grid, "level", 2, 2, { radius: 1.1, target: -0.2 });
+  assert.ok(Math.abs(sampleTerrain(grid, 2, 2) + 0.2) < 0.05);
+  grid.heights[0] = -2;
+  const before = grid.heights[0];
+  grid = applyBrush(grid, "smooth", 0, 0, { radius: 1.2 });
+  assert.ok(grid.heights[0] > before);
+});
+
+test("a ramp interpolates between the start and end heights", () => {
+  let grid = flatGrid();
+  grid = applyRamp(grid, [0, 2], [4, 2], { width: 2, h0: -1.2, h1: 0.4 });
+  const a = sampleTerrain(grid, 0.2, 2);
+  const mid = sampleTerrain(grid, 2, 2);
+  const b = sampleTerrain(grid, 3.8, 2);
+  assert.ok(a < mid);
+  assert.ok(mid < b);
+  assert.ok(Math.abs(mid - (-0.4)) < 0.25);
+});
+
+test("the magic wand flood-fills contiguous cells at the same height", () => {
+  let grid = flatGrid();
+  grid = applyBrush(grid, "raise", 1, 1, { radius: 0.6, step: 0.8 });
+  const picked = floodSelect(grid, 1, 1, 0.05);
+  const other = floodSelect(grid, 4, 4, 0.05);
+  assert.ok(picked.length >= 1);
+  assert.ok(other.length > picked.length);
+  assert.equal(picked.some((i) => other.includes(i)), false);
+  const raised = applySelection(grid, picked, "raise", { step: 0.25 });
+  assert.ok(sampleTerrain(raised, 1, 1) > sampleTerrain(grid, 1, 1));
+});
+
+test("water cells mark ground below the water table", () => {
+  let grid = flatGrid();
+  grid = applyBrush(grid, "lower", 2, 2, { radius: 1.2, step: 1 });
+  const wet = waterCells(grid, -0.7);
+  const dry = waterCells(grid, -2);
+  assert.ok(wet.length > 0);
+  assert.equal(dry.length, 0);
+});
+
+test("sculpted terrain round-trips on schema 7 and drives groundHeight, stumps, and steps", () => {
+  const imported = importPlanData(belli);
+  const savedOld = serializePlan({ ...imported, rooms: [] });
+  assert.equal(Object.hasOwn(savedOld.site || {}, "terrain"), false);
+
+  const plan = slopedPlan();
+  plan.walls = [
+    { a: [0, 0], b: [6, 0] },
+    { a: [6, 0], b: [6, 6] },
+    { a: [6, 6], b: [0, 6] },
+    { a: [0, 6], b: [0, 0] },
+  ];
+  plan.site.terrain = bakeTerrain(plan);
+  const before = groundHeight(3, 3, plan);
+  plan.site.terrain = applyBrush(plan.site.terrain, "lower", 3, 3, { radius: 1.5, step: 0.8 });
+  plan.site.water = -0.7;
+  const after = groundHeight(3, 3, plan);
+  assert.ok(after < before - 0.2);
+  assert.equal(hasRelief(plan), true);
+
+  const stamped = stampStumpHeights([{ x: 3, z: 3, size: 0.15, height: 0.45 }], plan.site, plan);
+  assert.ok(Math.abs(stamped[0].height + after) < 1e-3);
+
+  const step = { x: 3, z: 3, rot: 0, width: 1.2, count: 3, rise: 0.15, going: 0.28 };
+  plan.steps = [step];
+  assert.ok(stepFlight(step, plan).count >= 3);
+
+  const saved = serializePlan({
+    ...importPlanData(belli),
+    rooms: [],
+    site: plan.site,
+  });
+  assert.equal(saved.version, 7);
+  assert.ok(saved.site.terrain.heights.length > 4);
+  assert.equal(saved.site.water, -0.7);
+  const back = importPlanData(saved);
+  assert.ok(Math.abs(groundHeight(3, 3, back) - after) < 0.05);
+  assert.equal(back.site.water, -0.7);
+
+  const cleared = serializePlan({ ...importPlanData(belli), rooms: [] });
+  assert.equal(cleared.site, undefined);
 });

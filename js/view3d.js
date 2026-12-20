@@ -9,6 +9,7 @@ import { applyLayers, layerProbe, normalizeLayers, tagHouseLayers } from "./laye
 import { groundMat } from "./look3d.js";
 import { roofModel } from "./roof.js";
 import { groundHeight, hasRelief, hasSections, slopeGridY } from "./site.js";
+import { hasTerrain, hasWater, vertexIndex, vertexXZ, waterCells } from "./terrain.js";
 import { sunPosition } from "./sun.js";
 
 export const CLICK_PX = 5;
@@ -105,6 +106,15 @@ export function createView3D(canvas) {
   scene.add(house);
   let slopeGround = null;
   let cutGround = null;
+  let waterMesh = null;
+  let hoverRing = null;
+  let wandMesh = null;
+  let lastPlan = null;
+  let terrainOn = false;
+  let onTerrainDown = null;
+  let onTerrainMove = null;
+  let onTerrainUp = null;
+  let onTerrainHover = null;
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -234,12 +244,13 @@ export function createView3D(canvas) {
   function slopeGrid(plan, cuts) {
     const b = planBox(plan) || { minX: -8, maxX: 8, minZ: -8, maxZ: 8, w: 16, h: 16 };
     const pad = Math.max(8, (b.w + b.h) * 0.6);
-    const x0 = Math.floor(b.minX - pad);
-    const x1 = Math.ceil(b.maxX + pad);
-    const z0 = Math.floor(b.minZ - pad);
-    const z1 = Math.ceil(b.maxZ + pad);
+    const terrain = plan.site?.terrain;
+    const x0 = terrain ? terrain.x : Math.floor(b.minX - pad);
+    const x1 = terrain ? terrain.x + terrain.cols * terrain.cell : Math.ceil(b.maxX + pad);
+    const z0 = terrain ? terrain.z : Math.floor(b.minZ - pad);
+    const z1 = terrain ? terrain.z + terrain.rows * terrain.cell : Math.ceil(b.maxZ + pad);
     const holes = cuts.map(growCut);
-    const step = hasSections(plan.site) ? 0.5 : 1;
+    const step = hasTerrain(plan.site) ? plan.site.terrain.cell : hasSections(plan.site) ? 0.5 : 1;
     const positions = [];
     const y = (x, z) => groundHeight(x, z, plan);
     for (let x = x0; x < x1; x += step) {
@@ -297,7 +308,7 @@ export function createView3D(canvas) {
       return;
     }
     ground.visible = false;
-    if (!cuts.length && !hasSections(plan.site)) {
+    if (!cuts.length && !hasSections(plan.site) && !hasTerrain(plan.site)) {
       const b = planBox(plan) || { minX: -8, maxX: 8, minZ: -8, maxZ: 8 };
       const pad = Math.max(8, (b.w + b.h) * 0.6);
       const x0 = b.minX - pad;
@@ -416,6 +427,7 @@ export function createView3D(canvas) {
 
   function tagGround() {
     ground.userData.layer = "ground";
+    if (waterMesh) waterMesh.userData.layer = "ground";
     if (slopeGround) slopeGround.userData.layer = "ground";
     if (cutGround) {
       cutGround.userData.layer = "ground";
@@ -439,9 +451,117 @@ export function createView3D(canvas) {
     dirty = true;
   }
 
+  function dropMesh(mesh) {
+    if (!mesh) return;
+    scene.remove(mesh);
+    mesh.traverse?.((obj) => {
+      if (obj.geometry) obj.geometry.dispose();
+    });
+    if (mesh.geometry) mesh.geometry.dispose();
+  }
+
+  function syncWater(plan) {
+    dropMesh(waterMesh);
+    waterMesh = null;
+    canvas.dataset.waterCells = "0";
+    if (!hasWater(plan.site)) return;
+    const water = Number(plan.site.water);
+    const positions = [];
+    if (hasTerrain(plan.site)) {
+      const terrain = plan.site.terrain;
+      for (const cell of waterCells(terrain, water)) {
+        const x0 = cell.x;
+        const z0 = cell.z;
+        const x1 = x0 + terrain.cell;
+        const z1 = z0 + terrain.cell;
+        positions.push(x0, water, z0, x1, water, z0, x1, water, z1, x0, water, z0, x1, water, z1, x0, water, z1);
+      }
+    } else {
+      const b = planBox(plan) || { minX: -8, maxX: 8, minZ: -8, maxZ: 8 };
+      const pad = 10;
+      const step = 0.5;
+      for (let x = b.minX - pad; x < b.maxX + pad; x += step) {
+        for (let z = b.minZ - pad; z < b.maxZ + pad; z += step) {
+          if (groundHeight(x + step / 2, z + step / 2, plan) < water) {
+            positions.push(x, water, z, x + step, water, z, x + step, water, z + step, x, water, z, x + step, water, z + step, x, water, z + step);
+          }
+        }
+      }
+    }
+    if (!positions.length) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x2a78b0,
+      transparent: true,
+      opacity: 0.62,
+      roughness: 0.18,
+      metalness: 0.05,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    waterMesh = new THREE.Mesh(geo, mat);
+    waterMesh.name = "water";
+    waterMesh.userData.layer = "ground";
+    waterMesh.renderOrder = 2;
+    scene.add(waterMesh);
+    canvas.dataset.waterCells = String(positions.length / 18);
+  }
+
+  function syncWand(plan) {
+    dropMesh(wandMesh);
+    wandMesh = null;
+    const terrain = plan.site?.terrain;
+    const wand = plan.terrainWand || [];
+    if (!terrain || !wand.length) return;
+    const positions = [];
+    const half = terrain.cell * 0.42;
+    for (const index of wand) {
+      const i = index % (terrain.cols + 1);
+      const j = Math.floor(index / (terrain.cols + 1));
+      const [x, z] = vertexXZ(terrain, i, j);
+      const y = terrain.heights[vertexIndex(terrain, i, j)] + 0.04;
+      positions.push(x - half, y, z - half, x + half, y, z - half, x + half, y, z + half, x - half, y, z - half, x + half, y, z + half, x - half, y, z + half);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    const mat = new THREE.MeshBasicMaterial({ color: 0xc45c2a, transparent: true, opacity: 0.55, depthWrite: false });
+    wandMesh = new THREE.Mesh(geo, mat);
+    wandMesh.name = "terrain-wand";
+    scene.add(wandMesh);
+  }
+
+  function syncHover(plan) {
+    if (!hoverRing) {
+      hoverRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.92, 1, 32),
+        new THREE.MeshBasicMaterial({ color: 0xc45c2a, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }),
+      );
+      hoverRing.rotation.x = -Math.PI / 2;
+      hoverRing.name = "terrain-hover";
+      scene.add(hoverRing);
+    }
+    const hover = plan?.terrainHover;
+    if (!terrainOn || !hover) {
+      hoverRing.visible = false;
+      return;
+    }
+    const radius = plan.terrainBrush?.radius || 1.5;
+    hoverRing.visible = true;
+    hoverRing.position.set(hover.x, hover.y + 0.05, hover.z);
+    hoverRing.scale.setScalar(radius);
+    canvas.dataset.terrainY = hover.y.toFixed(3);
+    dirty = true;
+  }
+
   function rebuild(plan) {
+    lastPlan = plan;
     clearHouse();
     syncGround(plan);
+    syncWater(plan);
+    syncWand(plan);
+    syncHover(plan);
     addGrid(plan);
     const built = buildHouse(plan, selectedRoomId);
     while (built.children.length) house.add(built.children[0]);
@@ -541,6 +661,32 @@ export function createView3D(canvas) {
     canvas.dataset.triangles = String(renderer.info.render.triangles);
   }
 
+  function eventPointer(e) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    return true;
+  }
+
+  function pickGround(e) {
+    if (!eventPointer(e)) return null;
+    const meshes = [ground, slopeGround, cutGround].filter((m) => m && m.visible !== false);
+    const hits = raycaster.intersectObjects(meshes, true);
+    if (hits.length) {
+      const p = hits[0].point;
+      const y = lastPlan ? groundHeight(p.x, p.z, lastPlan) : p.y;
+      return { x: p.x, z: p.z, y };
+    }
+    const planeY = lastPlan ? groundHeight(controls.target.x, controls.target.z, lastPlan) : 0;
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -planeY);
+    const hit = new THREE.Vector3();
+    if (!raycaster.ray.intersectPlane(plane, hit)) return null;
+    const y = lastPlan ? groundHeight(hit.x, hit.z, lastPlan) : hit.y;
+    return { x: hit.x, z: hit.z, y };
+  }
+
   function pickHit(e) {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return null;
@@ -580,7 +726,21 @@ export function createView3D(canvas) {
     controls.update();
     dirty = true;
   }
+  let terrainDrag = null;
   canvas.addEventListener("pointerdown", (e) => {
+    if (terrainOn && e.button === 0) {
+      const hit = pickGround(e);
+      if (!hit) return;
+      terrainDrag = { id: e.pointerId };
+      controls.enabled = false;
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        /* synthetic events have no active pointer */
+      }
+      onTerrainDown?.(hit, e);
+      return;
+    }
     if (e.button === 1) {
       e.preventDefault();
       look = { x: e.clientX, y: e.clientY, id: e.pointerId };
@@ -598,6 +758,12 @@ export function createView3D(canvas) {
   });
   let press = null;
   canvas.addEventListener("pointermove", (e) => {
+    if (terrainOn) {
+      const hit = pickGround(e);
+      if (hit) onTerrainHover?.(hit);
+      if (terrainDrag && e.pointerId === terrainDrag.id && hit) onTerrainMove?.(hit, e);
+      if (terrainDrag) return;
+    }
     if (look && e.pointerId === look.id) {
       mouseLook(e.clientX - look.x, e.clientY - look.y);
       look.x = e.clientX;
@@ -610,6 +776,12 @@ export function createView3D(canvas) {
   });
   canvas.addEventListener("pointerup", (e) => {
     if (look && e.pointerId === look.id) look = null;
+    if (terrainDrag && e.pointerId === terrainDrag.id) {
+      const hit = pickGround(e);
+      terrainDrag = null;
+      controls.enabled = true;
+      onTerrainUp?.(hit, e);
+    }
   });
   canvas.addEventListener("auxclick", (e) => {
     if (e.button === 1) e.preventDefault();
@@ -625,14 +797,14 @@ export function createView3D(canvas) {
   });
 
   canvas.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || terrainOn) return;
     press = { x: e.clientX, y: e.clientY, id: e.pointerId, dragged: false };
   });
   canvas.addEventListener("pointerup", (e) => {
     if (!press || e.pointerId !== press.id) return;
     const dragged = press.dragged || pointerDragged(e.clientX - press.x, e.clientY - press.y);
     press = null;
-    if (dragged || e.button !== 0) return;
+    if (dragged || e.button !== 0 || terrainOn) return;
     const hit = pickHit(e);
     if (!hit) {
       onEmptyClick?.();
@@ -676,12 +848,32 @@ export function createView3D(canvas) {
     setSelectedRoom(id) {
       selectedRoomId = id;
     },
+    setTerrainMode(on) {
+      terrainOn = Boolean(on);
+      controls.enableRotate = !terrainOn;
+      canvas.dataset.terrainMode = terrainOn ? "1" : "0";
+      if (lastPlan) syncHover(lastPlan);
+    },
+    setTerrainHover(plan) {
+      lastPlan = plan;
+      syncHover(plan);
+    },
+    setTerrainHandlers(handlers = {}) {
+      onTerrainDown = handlers.down || null;
+      onTerrainMove = handlers.move || null;
+      onTerrainUp = handlers.up || null;
+      onTerrainHover = handlers.hover || null;
+    },
+    pickGround,
     dispose() {
       running = false;
       cancelAnimationFrame(raf);
       ro.disconnect();
       controls.dispose();
       if (slopeGround) slopeGround.geometry.dispose();
+      dropMesh(waterMesh);
+      dropMesh(wandMesh);
+      dropMesh(hoverRing);
       renderer.dispose();
     },
   };
