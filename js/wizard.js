@@ -51,6 +51,7 @@ export function defaultWizardDraft(site) {
     nudgeX: 0,
     nudgeZ: 0,
     turns: 0,
+    previewMode: "3d",
   };
 }
 

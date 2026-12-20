@@ -205,6 +205,7 @@ export function shellHtml() {
           <button type="button" class="tool" data-view="plan" aria-pressed="false">Plan</button>
           <button type="button" class="tool" data-view="model" aria-pressed="false">3D</button>
           <button type="button" class="tool" data-view="top" aria-pressed="false">Top</button>
+          <button type="button" class="tool" id="plan-tilt-btn" aria-pressed="false" title="Extrude the plan into a 3D cutaway">3D Plan</button>
         </div>
         <div class="group">
           <button type="button" class="tool" id="undo-btn" title="Undo" aria-label="Undo">${ICONS.undo}</button>
@@ -222,6 +223,10 @@ export function shellHtml() {
     <div class="stage">
       <div class="pane plan-pane">
         <canvas id="plan-canvas"></canvas>
+        <canvas id="plan-extrude-canvas" class="plan-extrude-canvas" hidden aria-label="3D plan"></canvas>
+        <div class="plan-extrude-bar" id="plan-extrude-bar" hidden>
+          <button type="button" class="tool" id="plan-reset-2d" title="Reset to top-down 2D">Reset to Top-Down 2D</button>
+        </div>
         ${planRailHtml()}
       </div>
       <div class="pane view-pane"><canvas id="view-canvas"></canvas>${layerRailHtml()}</div>
@@ -274,6 +279,7 @@ export function shellHtml() {
       <button type="button" role="menuitem" data-view-menu="plan">Plan</button>
       <button type="button" role="menuitem" data-view-menu="model">3D</button>
       <button type="button" role="menuitem" data-view-menu="top">Top</button>
+      <button type="button" role="menuitem" id="plan-tilt-menu">3D Plan</button>
       <div class="file-sep" role="separator"></div>
       ${menuAction("framing-btn", "Framing view", `title="Framing view" aria-pressed="false"`)}
       ${menuAction("insulation-btn", "Insulation layer", `title="Insulation layer" aria-pressed="false"`)}
@@ -1008,9 +1014,19 @@ function wizardDesignStep(draft) {
 function wizardPreviewStep(draft, plan) {
   const rooms = (plan?.labels || []).map((label) => label.name).join(", ") || "No rooms yet";
   const terrain = hasTerrain(plan?.site) ? `${plan.site.terrain.cols} × ${plan.site.terrain.rows} cells` : "Flat or slope plane";
+  const preview3d = draft.previewMode !== "2d";
   return `
     <p class="wizard-lede">Check the home on the chosen terrain. Nudge or rotate, then commit to start designing.</p>
-    <canvas id="wizard-plan-preview" class="wizard-preview tall" width="520" height="280" aria-label="Plan preview"></canvas>
+    <p class="wizard-label">Preview</p>
+    <div class="chips">
+      ${wizardChip("preview-mode", "3d", "3D", preview3d)}
+      ${wizardChip("preview-mode", "2d", "2D", !preview3d)}
+    </div>
+    <div class="wizard-preview-stage">
+      <canvas id="wizard-plan-preview" class="wizard-preview tall" width="520" height="280" aria-label="Plan preview" ${preview3d ? "hidden" : ""}></canvas>
+      <canvas id="wizard-plan-3d" class="wizard-preview tall wizard-preview-3d" aria-label="3D plan preview" ${preview3d ? "" : "hidden"}></canvas>
+    </div>
+    <p class="wizard-note">${preview3d ? "Drag rotate · Right/Shift-drag pan · Scroll zoom" : "Flat preview on the terrain. Switch to 3D to orbit."}</p>
     <p class="wizard-note">${escapeHtml(plan?.title || "Plan")} · ${escapeHtml(rooms)}</p>
     <p class="wizard-note">Terrain: ${escapeHtml(terrain)}${plan?.site?.water != null ? ` · water ${Number(plan.site.water).toFixed(2)} m` : ""}</p>
     <p class="wizard-label">Placement</p>

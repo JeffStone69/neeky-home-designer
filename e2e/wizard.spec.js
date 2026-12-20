@@ -157,7 +157,7 @@ test("the 3-step wizard generates terrain, keeps questionnaire choices, and comm
   await expect(page.locator('[data-baths="2"]')).toHaveClass(/active/);
   await page.locator('[data-setup="next"]').click();
   await expect(wizard).toContainText("3 Preview");
-  await expect(page.locator("#wizard-plan-preview")).toBeVisible();
+  await expect(page.locator("#wizard-plan-3d")).toBeVisible();
   await page.locator('[data-setup="commit"]').click();
   await expect(wizard).toBeHidden();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("neeky-home-designer-v2")));

@@ -47,6 +47,7 @@ export function createState() {
     tool: "wall",
     furnish: "plant",
     view: "split",
+    planExtrude: false,
     framing: false,
     showInsulation: false,
     showBarriers: false,
