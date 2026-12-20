@@ -39,6 +39,7 @@ import { MATERIALS_CSV_NAME, MATERIALS_JSON_NAME, materialsBillCsv, materialsBil
 import { houseGlb } from "./export-gltf.js";
 import { downloadBlob, downloadText, exportSheet, readPlanText } from "./io.js";
 import { createPlan2D } from "./plan2d.js";
+import { extrudeHint } from "./extrude.js";
 import { objectBy, pickHit, selectedObj } from "./pick.js";
 import {
   LAYER_INFO,
@@ -130,6 +131,7 @@ export function mount(root) {
   const $ = (sel) => root.querySelector(sel);
   const canvas2d = $("#plan-canvas");
   const canvas3d = $("#view-canvas");
+  const canvasExtrude = $("#plan-extrude-canvas");
   const status = $("#status");
   const pop = $("#popover");
   const appEl = root.querySelector(".app");
@@ -150,6 +152,11 @@ export function mount(root) {
   let splash = null;
   let wizardDraft = null;
   let view3d = null;
+  let planExtrudeView = null;
+  let planExtrudeGen = 0;
+  let wizardPreview = null;
+  let wizardCam = null;
+  let wizardPreviewGen = 0;
   let dragging = null;
   let inspectorSig = "";
   let flashTimer = 0;
@@ -404,7 +411,69 @@ export function mount(root) {
     hideWizard();
   }
 
+  function disposeWizardPreview() {
+    wizardPreviewGen += 1;
+    wizardPreview?.dispose();
+    wizardPreview = null;
+  }
+
+  function disposePlanExtrude() {
+    planExtrudeGen += 1;
+    planExtrudeView?.dispose();
+    planExtrudeView = null;
+    if (canvasExtrude) canvasExtrude.hidden = true;
+    const bar = $("#plan-extrude-bar");
+    if (bar) bar.hidden = true;
+  }
+
+  async function mountPlanExtrude() {
+    if (!state.planExtrude || !canvasExtrude || state.view === "model") return;
+    canvasExtrude.hidden = false;
+    const bar = $("#plan-extrude-bar");
+    if (bar) bar.hidden = false;
+    if (planExtrudeView && !planExtrudeView.disposed) {
+      planExtrudeView.sync(state);
+      planExtrudeView.resize();
+      return;
+    }
+    const gen = ++planExtrudeGen;
+    try {
+      const mod = await import("./plan-extrude.js");
+      if (!alive || gen !== planExtrudeGen || !state.planExtrude || state.view === "model") return;
+      if (planExtrudeView && !planExtrudeView.disposed) {
+        planExtrudeView.sync(state);
+        planExtrudeView.resize();
+        return;
+      }
+      planExtrudeView = mod.createPlanExtrude(canvasExtrude, { cutaway: true });
+      planExtrudeView.rebuild(state);
+      planExtrudeView.tilt(state);
+    } catch {
+      state.planExtrude = false;
+      disposePlanExtrude();
+    }
+  }
+
+  async function mountWizardPreview(plan) {
+    const gen = ++wizardPreviewGen;
+    const canvas = $("#wizard-plan-3d");
+    if (!canvas || wizardDraft?.previewMode === "2d" || wizardDraft?.step !== 3) return;
+    try {
+      const mod = await import("./plan-extrude.js");
+      if (!alive || gen !== wizardPreviewGen || wizardDraft?.step !== 3 || wizardDraft?.previewMode === "2d") return;
+      wizardPreview?.dispose();
+      wizardPreview = mod.createPlanExtrude(canvas, { cutaway: true });
+      wizardPreview.rebuild(plan);
+      if (wizardCam) wizardPreview.restoreCamera(wizardCam);
+      else wizardPreview.tilt(plan);
+    } catch {
+      /* The wizard can stay on the 2D preview if WebGL is unavailable. */
+    }
+  }
+
   function hideWizard() {
+    disposeWizardPreview();
+    wizardCam = null;
     const el = $("#setup-wizard");
     if (el) el.hidden = true;
   }
@@ -512,11 +581,16 @@ export function mount(root) {
     const el = $("#setup-wizard");
     if (!el || !wizardDraft) return;
     const plan = wizardDraft.step === 3 ? buildWizardPlan(wizardDraft) : null;
+    const keepCam = wizardDraft.step === 3 && wizardDraft.previewMode !== "2d";
+    if (wizardPreview && keepCam) wizardCam = wizardPreview.snapshotCamera();
+    if (!keepCam) wizardCam = null;
+    disposeWizardPreview();
     el.innerHTML = wizardHtml(wizardDraft, plan);
     el.hidden = false;
     bindWizard(el);
     if (wizardDraft.step === 1) drawTerrainPreview(el.querySelector("#wizard-terrain-preview"), wizardDraft.site?.terrain);
-    if (wizardDraft.step === 3) drawPlanPreview(el.querySelector("#wizard-plan-preview"), plan);
+    if (wizardDraft.step === 3 && wizardDraft.previewMode === "2d") drawPlanPreview(el.querySelector("#wizard-plan-preview"), plan);
+    if (wizardDraft.step === 3 && wizardDraft.previewMode !== "2d") mountWizardPreview(plan);
   }
 
   function bindWizard(el) {
@@ -656,6 +730,13 @@ export function mount(root) {
           wizardDraft.layout = "template";
           wizardDraft.template = "services";
         }
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-preview-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wizardDraft.previewMode = btn.dataset.previewMode === "2d" ? "2d" : "3d";
+        if (wizardDraft.previewMode === "2d") wizardCam = null;
         renderWizard();
       });
     });
@@ -1185,6 +1266,7 @@ export function mount(root) {
     plan2d.draw();
     view3d?.setSelectedRoom(state.selection?.kind === "room" ? state.selection.id : null);
     if (state.view !== "plan") view3d?.rebuild(state);
+    if (state.planExtrude) mountPlanExtrude();
     updateStatus();
     syncTools();
     syncInspector();
@@ -1279,7 +1361,7 @@ export function mount(root) {
       tool: toolName,
       action,
       summary,
-      hint: viewHint(state.view, state.terrainMode),
+      hint: state.planExtrude ? extrudeHint() : viewHint(state.view, state.terrainMode),
     });
     status.querySelector("[data-act=snap]")?.addEventListener("click", () => {
       state.snap = state.snap === SNAP ? SNAP_FINE : SNAP;
@@ -1307,6 +1389,7 @@ export function mount(root) {
       appEl.dataset.view = state.view;
       appEl.dataset.tool = state.tool;
       appEl.dataset.terrain = state.terrainMode ? "on" : "off";
+      appEl.dataset.planExtrude = state.planExtrude ? "on" : "off";
     }
     view3d?.setTerrainMode(state.terrainMode);
     syncTerrainPanel();
@@ -1321,6 +1404,11 @@ export function mount(root) {
     root.querySelectorAll("[data-view-menu]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.viewMenu === state.view);
     });
+    const tiltBtn = $("#plan-tilt-btn");
+    if (tiltBtn) {
+      tiltBtn.classList.toggle("active", !!state.planExtrude);
+      tiltBtn.setAttribute("aria-pressed", state.planExtrude ? "true" : "false");
+    }
     $("#furnish-btn")?.classList.toggle("active", state.tool === "furnish");
     $("#furnish-menu-btn")?.classList.toggle("active", state.tool === "furnish");
     const solarOn =
@@ -1475,17 +1563,40 @@ export function mount(root) {
     render();
   }
 
+  function setPlanExtrude(on) {
+    const next = Boolean(on);
+    if (next && state.view === "model") state.view = "plan";
+    if (!next) {
+      state.planExtrude = false;
+      disposePlanExtrude();
+      plan2d.resize();
+      render();
+      return;
+    }
+    state.planExtrude = true;
+    render();
+    requestAnimationFrame(() => {
+      plan2d.resize();
+      planExtrudeView?.resize();
+    });
+  }
+
   function setView(v) {
     if (v === "top") {
       state.view = "model";
       view3d?.topView(state);
     } else state.view = v;
+    if (state.view === "model" && state.planExtrude) {
+      state.planExtrude = false;
+      disposePlanExtrude();
+    }
     syncTools();
     updateStatus();
     requestAnimationFrame(() => {
       plan2d.resize();
       view3d?.resize();
       if (state.view !== "plan") view3d?.rebuild(state);
+      if (state.planExtrude) mountPlanExtrude();
     });
   }
 
@@ -2895,6 +3006,11 @@ export function mount(root) {
       closeMenus();
       setView(viewMenu.dataset.viewMenu);
     }
+    if (e.target.closest("#plan-tilt-btn") || e.target.closest("#plan-tilt-menu")) {
+      closeMenus();
+      setPlanExtrude(!state.planExtrude);
+    }
+    if (e.target.closest("#plan-reset-2d")) setPlanExtrude(false);
     if (e.target.closest("#framing-btn")) {
       state.framing = !state.framing;
       closeMenus();
@@ -3428,6 +3544,8 @@ export function mount(root) {
     window.removeEventListener("keyup", onKey, true);
     plan2d.dispose();
     view3d?.dispose();
+    disposePlanExtrude();
+    disposeWizardPreview();
     root.innerHTML = "";
   };
 }
