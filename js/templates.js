@@ -336,24 +336,36 @@ export const TEMPLATES = {
 
 export const TEMPLATE_ORDER = ["baseline", "services", "mccarrs", "castello", "fabshack"];
 
+export function siteFromWizard(input) {
+  const site = normalizeSite({
+    ...(input?.site || {}),
+    grade: input?.grade ?? input?.site?.grade,
+    fall: input?.fall ?? input?.site?.fall,
+    clearance: input?.clearance ?? input?.site?.clearance,
+    access: uphillSide(input?.fall ?? input?.site?.fall),
+    foundation: input?.foundation ?? input?.site?.foundation,
+  });
+  if (input?.site?.terrain) site.terrain = input.site.terrain;
+  if (input?.site?.water != null) site.water = input.site.water;
+  site.access = uphillSide(site.fall);
+  return site;
+}
+
+export function applySiteToPlan(plan, site, opts = {}) {
+  orientFrontToFall(plan, site.fall);
+  if (opts.castello) plan.roof = cloneRoof({ ...(plan.roof || {}), shape: "skillion", high: uphillSide(site.fall) });
+  plan.site = site;
+  if (!(opts.keepStumps && site.foundation === "stumps")) {
+    plan.stumps = postsForFoundation(bounds(plan.walls || []), site);
+  }
+  plan.stumps = stampStumpHeights(plan.stumps || [], site, plan);
+  placeUphillEntry(plan, site);
+  return plan;
+}
+
 export function applyWizard(input) {
   const key = TEMPLATES[input?.template] ? input.template : "baseline";
   const plan = TEMPLATES[key].build();
-  const site = normalizeSite({
-    grade: input?.grade,
-    fall: input?.fall,
-    clearance: input?.clearance,
-    access: uphillSide(input?.fall),
-    foundation: input?.foundation,
-  });
-  site.access = uphillSide(site.fall);
-  orientFrontToFall(plan, site.fall);
-  if (key === "castello") plan.roof = cloneRoof({ ...(plan.roof || {}), shape: "skillion", high: uphillSide(site.fall) });
-  plan.site = site;
-  if (!(key === "baseline" && site.foundation === "stumps")) {
-    plan.stumps = postsForFoundation(bounds(plan.walls || []), site);
-  }
-  plan.stumps = stampStumpHeights(plan.stumps || [], site);
-  placeUphillEntry(plan, site);
-  return plan;
+  const site = siteFromWizard(input);
+  return applySiteToPlan(plan, site, { castello: key === "castello", keepStumps: key === "baseline" });
 }

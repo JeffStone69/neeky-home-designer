@@ -105,10 +105,19 @@ import {
 } from "./power.js";
 import { cloneRoof, roofFitCount, roofModel } from "./roof.js";
 import { cloneSite, defaultSite, ensureTerrain, groundHeight, stampStumpHeights, uphillSide } from "./site.js";
-import { DEFAULT_WATER, floodSelect, hasTerrain, isTerrainTool } from "./terrain.js";
+import { DEFAULT_WATER, floodSelect, hasTerrain, hypoColour, isTerrainTool, terrainRange } from "./terrain.js";
+import { importTerrainFile, rasterizeImport } from "./terrain-import.js";
+import {
+  applyImportToDraft,
+  buildWizardPlan,
+  defaultWizardDraft,
+  siteFromGenerate,
+  withPreservedSite,
+  WIZARD_PRESETS,
+} from "./wizard.js";
 import { cloneSun, sunPosition } from "./sun.js";
 import { serializePlan } from "./schema.js";
-import { applyWizard, servicesDemoPlan } from "./templates.js";
+import { servicesDemoPlan } from "./templates.js";
 import { applySnapshot, checkpoint, createPersist, createState, keepUnreadableAutosave, readAutosave, snapshot } from "./store.js";
 import { mountSplash, shouldShowSplash, splashAssetUrls } from "./splash.js";
 
@@ -139,6 +148,7 @@ export function mount(root) {
   const state = createState();
   const persist = createPersist(() => state);
   let splash = null;
+  let wizardDraft = null;
   let view3d = null;
   let dragging = null;
   let inspectorSig = "";
@@ -399,49 +409,280 @@ export function mount(root) {
     if (el) el.hidden = true;
   }
 
-  function openWizard() {
+  function importOptsFromDraft(draft) {
+    return {
+      upAxis: draft.upAxis,
+      scale: draft.scale,
+      customScale: draft.customScale,
+      center: draft.center !== false,
+      crop: draft.crop,
+    };
+  }
+
+  function drawTerrainPreview(canvas, terrain) {
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.fillStyle = "#d7e0d2";
+    ctx.fillRect(0, 0, w, h);
+    if (!terrain?.heights?.length) {
+      ctx.fillStyle = "#5c564c";
+      ctx.font = "13px IBM Plex Sans, sans-serif";
+      ctx.fillText("Flat lot — no height grid yet", 16, 28);
+      return;
+    }
+    const { min, max } = terrainRange(terrain);
+    const cw = w / terrain.cols;
+    const ch = h / terrain.rows;
+    for (let j = 0; j < terrain.rows; j++) {
+      for (let i = 0; i < terrain.cols; i++) {
+        const h00 = terrain.heights[j * (terrain.cols + 1) + i];
+        ctx.fillStyle = hypoColour(h00, min, max);
+        ctx.fillRect(i * cw, h - (j + 1) * ch, cw + 0.5, ch + 0.5);
+      }
+    }
+  }
+
+  function drawPlanPreview(canvas, plan) {
+    if (!canvas) return;
+    drawTerrainPreview(canvas, plan?.site?.terrain);
+    const ctx = canvas.getContext("2d");
+    const walls = plan?.walls || [];
+    if (!walls.length) return;
+    let minX = Infinity;
+    let minZ = Infinity;
+    let maxX = -Infinity;
+    let maxZ = -Infinity;
+    for (const wall of walls) {
+      minX = Math.min(minX, wall.a[0], wall.b[0]);
+      minZ = Math.min(minZ, wall.a[1], wall.b[1]);
+      maxX = Math.max(maxX, wall.a[0], wall.b[0]);
+      maxZ = Math.max(maxZ, wall.a[1], wall.b[1]);
+    }
+    const pad = 2;
+    const spanX = Math.max(1, maxX - minX + pad * 2);
+    const spanZ = Math.max(1, maxZ - minZ + pad * 2);
+    const scale = Math.min(canvas.width / spanX, canvas.height / spanZ);
+    const ox = (canvas.width - spanX * scale) / 2;
+    const oz = (canvas.height - spanZ * scale) / 2;
+    const X = (x) => ox + (x - minX + pad) * scale;
+    const Z = (z) => canvas.height - (oz + (z - minZ + pad) * scale);
+    ctx.strokeStyle = "#1c1917";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (const wall of walls) {
+      ctx.moveTo(X(wall.a[0]), Z(wall.a[1]));
+      ctx.lineTo(X(wall.b[0]), Z(wall.b[1]));
+    }
+    ctx.stroke();
+  }
+
+  function readWizardFields(form) {
+    if (!wizardDraft || !form) return;
+    if (form.elements.grade) wizardDraft.grade = Number(form.elements.grade.value) || 0;
+    if (form.elements.clearance) {
+      const clearance = Number(String(form.elements.clearance.value).trim().replace(/,/g, "."));
+      if (Number.isFinite(clearance)) wizardDraft.clearance = clearance;
+    }
+    if (form.elements.customScale) {
+      const custom = Number(String(form.elements.customScale.value).trim().replace(/,/g, "."));
+      if (Number.isFinite(custom) && custom > 0) wizardDraft.customScale = custom;
+    }
+    if (form.elements.center) wizardDraft.center = form.elements.center.checked;
+  }
+
+  function refreshImportTerrain() {
+    if (!wizardDraft?.parsed) return;
+    const result = rasterizeImport(wizardDraft.parsed, importOptsFromDraft(wizardDraft));
+    wizardDraft = applyImportToDraft(wizardDraft, result);
+  }
+
+  function syncGenerateTerrain() {
+    if (!wizardDraft || wizardDraft.source === "import") return;
+    wizardDraft.site = siteFromGenerate({
+      preset: wizardDraft.preset,
+      grade: wizardDraft.grade,
+      fall: wizardDraft.fall,
+      current: wizardDraft.preset === "keep" ? wizardDraft.site : state.site,
+    });
+  }
+
+  function renderWizard() {
     const el = $("#setup-wizard");
-    el.innerHTML = wizardHtml(state.site);
+    if (!el || !wizardDraft) return;
+    const plan = wizardDraft.step === 3 ? buildWizardPlan(wizardDraft) : null;
+    el.innerHTML = wizardHtml(wizardDraft, plan);
     el.hidden = false;
+    bindWizard(el);
+    if (wizardDraft.step === 1) drawTerrainPreview(el.querySelector("#wizard-terrain-preview"), wizardDraft.site?.terrain);
+    if (wizardDraft.step === 3) drawPlanPreview(el.querySelector("#wizard-plan-preview"), plan);
+  }
+
+  function bindWizard(el) {
     const form = el.querySelector("#setup-form");
-    const grade = form.elements.grade;
-    const out = form.querySelector("#setup-grade");
-    grade.addEventListener("input", () => {
-      out.textContent = `${Math.round(Number(grade.value))}°`;
+    form?.addEventListener("submit", (e) => e.preventDefault());
+    const grade = form?.elements.grade;
+    const out = form?.querySelector("#setup-grade");
+    grade?.addEventListener("input", () => {
+      if (out) out.textContent = `${Math.round(Number(grade.value))}°`;
+      wizardDraft.grade = Number(grade.value) || 0;
+      syncGenerateTerrain();
+      drawTerrainPreview(el.querySelector("#wizard-terrain-preview"), wizardDraft.site?.terrain);
     });
-    form.querySelectorAll("[data-fall], [data-access], [data-foundation], [data-template]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const key = btn.dataset.fall ? "fall" : btn.dataset.access ? "access" : btn.dataset.foundation ? "foundation" : "template";
-        form.querySelectorAll(`[data-${key}]`).forEach((other) => other.classList.toggle("active", other === btn));
-        const opposite = { north: "south", south: "north", east: "west", west: "east" };
-        if (key === "fall") {
-          const up = uphillSide(btn.dataset.fall);
-          form.querySelectorAll("[data-access]").forEach((other) => other.classList.toggle("active", other.dataset.access === up));
-        } else if (key === "access") {
-          const down = opposite[btn.dataset.access];
-          form.querySelectorAll("[data-fall]").forEach((other) => other.classList.toggle("active", other.dataset.fall === down));
-        }
-      });
+    form?.elements.center?.addEventListener("change", () => {
+      wizardDraft.center = form.elements.center.checked;
+      refreshImportTerrain();
+      renderWizard();
     });
-    form.querySelector("[data-setup=skip]").addEventListener("click", () => {
+    el.querySelector("[data-setup=skip]")?.addEventListener("click", () => {
       hideWizard();
       saveNow();
     });
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const clearance = Number(String(form.elements.clearance.value).trim().replace(/,/g, "."));
-      loadPlan(
-        applyWizard({
-          grade: Number(grade.value),
-          clearance,
-          fall: form.querySelector("[data-fall].active")?.dataset.fall,
-          access: form.querySelector("[data-access].active")?.dataset.access,
-          foundation: form.querySelector("[data-foundation].active")?.dataset.foundation,
-          template: form.querySelector("[data-template].active")?.dataset.template,
-        }),
-        true,
-      );
+    el.querySelector("[data-setup=back]")?.addEventListener("click", () => {
+      readWizardFields(form);
+      wizardDraft.step = Math.max(1, wizardDraft.step - 1);
+      renderWizard();
     });
+    el.querySelector("[data-setup=next]")?.addEventListener("click", () => {
+      readWizardFields(form);
+        if (wizardDraft.step === 1) {
+        if (wizardDraft.source === "import" && !wizardDraft.parsed) {
+          wizardDraft.importError = "Import a terrain file, or switch to Generate.";
+          renderWizard();
+          return;
+        }
+        syncGenerateTerrain();
+      }
+      wizardDraft.step = Math.min(3, wizardDraft.step + 1);
+      renderWizard();
+    });
+    el.querySelector("[data-setup=commit]")?.addEventListener("click", () => {
+      readWizardFields(form);
+      loadPlan(buildWizardPlan(wizardDraft), true);
+    });
+    el.querySelector("[data-setup=sculpt]")?.addEventListener("click", () => {
+      readWizardFields(form);
+      syncGenerateTerrain();
+      checkpoint(state);
+      state.site = wizardDraft.site ? { ...wizardDraft.site } : defaultSite();
+      if (!hasTerrain(state.site)) state.site = { ...state.site, terrain: ensureTerrain(state) };
+      commit();
+      hideWizard();
+      setTerrainMode(true);
+    });
+    el.querySelector("[data-setup=pick-terrain]")?.addEventListener("click", () => $("#terrain-in").click());
+    el.querySelectorAll("[data-source]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wizardDraft.source = btn.dataset.source;
+        if (wizardDraft.source === "generate" && wizardDraft.preset === "import") wizardDraft.preset = "flat";
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-terrain-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wizardDraft.preset = btn.dataset.terrainPreset;
+        wizardDraft.source = wizardDraft.preset === "keep" ? "keep" : "generate";
+        syncGenerateTerrain();
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-up-axis]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wizardDraft.upAxis = btn.dataset.upAxis;
+        refreshImportTerrain();
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-scale]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wizardDraft.scale = btn.dataset.scale;
+        refreshImportTerrain();
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-crop]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wizardDraft.crop = btn.dataset.crop;
+        refreshImportTerrain();
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-fall]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wizardDraft.fall = btn.dataset.fall;
+        wizardDraft.views = btn.dataset.fall;
+        wizardDraft.access = uphillSide(btn.dataset.fall);
+        if (wizardDraft.step === 1) syncGenerateTerrain();
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-size-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const preset = WIZARD_PRESETS[btn.dataset.sizePreset];
+        if (!preset) return;
+        wizardDraft.sizePreset = preset.id;
+        wizardDraft.bedrooms = preset.bedrooms;
+        wizardDraft.bathrooms = preset.bathrooms;
+        wizardDraft.targetArea = preset.targetArea;
+        wizardDraft.openKitchen = preset.openKitchen;
+        wizardDraft.layout = "generate";
+        renderWizard();
+      });
+    });
+    const setDraft = (key, value) => {
+      wizardDraft[key] = value;
+      renderWizard();
+    };
+    el.querySelectorAll("[data-beds]").forEach((btn) => btn.addEventListener("click", () => setDraft("bedrooms", Number(btn.dataset.beds))));
+    el.querySelectorAll("[data-baths]").forEach((btn) => btn.addEventListener("click", () => setDraft("bathrooms", Number(btn.dataset.baths))));
+    el.querySelectorAll("[data-area]").forEach((btn) => btn.addEventListener("click", () => setDraft("targetArea", Number(btn.dataset.area))));
+    el.querySelectorAll("[data-kit]").forEach((btn) => btn.addEventListener("click", () => setDraft("openKitchen", btn.dataset.kit !== "separate")));
+    el.querySelectorAll("[data-stories]").forEach((btn) => btn.addEventListener("click", () => setDraft("stories", Number(btn.dataset.stories))));
+    el.querySelectorAll("[data-foundation]").forEach((btn) => btn.addEventListener("click", () => setDraft("foundation", btn.dataset.foundation)));
+    el.querySelectorAll("[data-access]").forEach((btn) => btn.addEventListener("click", () => setDraft("access", btn.dataset.access)));
+    el.querySelectorAll("[data-views]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wizardDraft.views = btn.dataset.views;
+        wizardDraft.fall = btn.dataset.views;
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-extra]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.extra;
+        wizardDraft[key] = !wizardDraft[key];
+        if (key === "services" && wizardDraft.services) {
+          wizardDraft.layout = "template";
+          wizardDraft.template = "services";
+        }
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-layout]").forEach((btn) => btn.addEventListener("click", () => setDraft("layout", btn.dataset.layout)));
+    el.querySelectorAll("[data-template]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        wizardDraft.layout = "template";
+        wizardDraft.template = btn.dataset.template;
+        renderWizard();
+      });
+    });
+    el.querySelectorAll("[data-nudge]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const act = btn.dataset.nudge;
+        if (act === "x-") wizardDraft.nudgeX -= 1;
+        if (act === "x+") wizardDraft.nudgeX += 1;
+        if (act === "z-") wizardDraft.nudgeZ -= 1;
+        if (act === "z+") wizardDraft.nudgeZ += 1;
+        if (act === "rot") wizardDraft.turns = (wizardDraft.turns + 1) % 4;
+        renderWizard();
+      });
+    });
+  }
+
+  function openWizard() {
+    wizardDraft = defaultWizardDraft(state.site);
+    renderWizard();
   }
 
   const actions = {
@@ -1427,7 +1668,7 @@ export function mount(root) {
         state.past = [];
         state.future = [];
       }
-      loadPlan({ ...plan, furniture: [] }, mode === "replace");
+      loadPlan({ ...withPreservedSite(plan, state.site), furniture: [] }, mode === "replace");
       placeDefaultFurniture(state, include);
       persist.persistNow();
       render();
@@ -2075,6 +2316,10 @@ export function mount(root) {
     }
   };
   fileMenu.querySelector("[data-f=open]").onclick = () => {
+    closeMenus();
+    $("#file-in").click();
+  };
+  fileMenu.querySelector("[data-f=import-plans]").onclick = () => {
     closeMenus();
     $("#file-in").click();
   };
@@ -2792,10 +3037,28 @@ export function mount(root) {
     try {
       loadPlan(readPlanText(await file.text()), true);
       if (splash?.isOpen()) splash.close();
+      hideWizard();
     } catch (err) {
       const message = err.message || "Could not open that file";
       if (splash?.isOpen()) splash.setStatus(message);
       else showError(message);
+    }
+  });
+
+  $("#terrain-in").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !wizardDraft) return;
+    try {
+      const result = await importTerrainFile(file.name, new Uint8Array(await file.arrayBuffer()), importOptsFromDraft(wizardDraft));
+      wizardDraft.parsed = result.parsed;
+      wizardDraft.importName = file.name;
+      wizardDraft = applyImportToDraft(wizardDraft, result);
+      renderWizard();
+    } catch (err) {
+      wizardDraft.importError = err.message || "Could not read that terrain file.";
+      wizardDraft.importName = file.name;
+      renderWizard();
     }
   });
 
@@ -3111,6 +3374,11 @@ export function mount(root) {
         if (action === "settings") {
           api.close();
           openAppMenu(menus.find((entry) => entry.btn.id === "design-btn"));
+          return;
+        }
+        if (action === "import-plans") {
+          api.setStatus("Choose a Neeky plan JSON file to import.");
+          $("#file-in").click();
           return;
         }
         if (action === "import-recent") {

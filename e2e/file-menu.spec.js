@@ -23,6 +23,7 @@ test("the File menu loads, saves, and opens the setup wizard", async ({ page }) 
   await expect(menu).toBeVisible();
   await expect(fileBtn).toHaveAttribute("aria-expanded", "true");
   await expect(menu.locator('[data-f="open"]')).toHaveText("Load");
+  await expect(menu.locator('[data-f="import-plans"]')).toHaveText("Import Plans");
   await expect(menu.locator('[data-f="save"]')).toHaveText("Save");
   await expect(menu.locator('[data-f="wizard"]')).toHaveText("Setup wizard");
   await expect(menu.locator('[data-f="svg"]')).toHaveCount(0);

@@ -381,3 +381,43 @@ export function hypoColour(h, min, max) {
 export function isTerrainTool(tool) {
   return TERRAIN_TOOLS.includes(tool);
 }
+
+export const TERRAIN_PRESETS = ["flat", "slope", "hills", "ridge", "valley", "coastal"];
+
+const FALL_DIR = {
+  north: [0, 1],
+  south: [0, -1],
+  east: [1, 0],
+  west: [-1, 0],
+};
+
+export function defaultTerrainExtent() {
+  return { x: -20, z: -20, cell: TERRAIN_CELL, cols: TERRAIN_MAX_CELLS, rows: TERRAIN_MAX_CELLS };
+}
+
+export function terrainPreset(kind, opts = {}) {
+  const extent = opts.extent || defaultTerrainExtent();
+  const grade = Math.max(0, Number(opts.grade) || 0);
+  const fall = FALL_DIR[opts.fall] ? opts.fall : "south";
+  const [fx, fz] = FALL_DIR[fall];
+  const tan = Math.tan((grade * Math.PI) / 180);
+  const cx = extent.x + (extent.cols * extent.cell) / 2;
+  const cz = extent.z + (extent.rows * extent.cell) / 2;
+  const sample = (x, z) => {
+    const dx = x - cx;
+    const dz = z - cz;
+    if (kind === "flat") return 0;
+    if (kind === "slope") return -(dx * fx + dz * fz) * tan;
+    if (kind === "hills") return 0.7 * Math.sin(x * 0.28) * Math.cos(z * 0.22) + 0.35 * Math.sin((x + z) * 0.16);
+    if (kind === "ridge") return 1.6 * Math.exp(-(dx * dx) / 48) - 0.15;
+    if (kind === "valley") return -1.5 * Math.exp(-(dx * dx) / 42) + 0.08 * Math.sin(z * 0.2);
+    if (kind === "coastal") {
+      const along = dx * fx + dz * fz;
+      return -along * Math.max(tan, Math.tan((8 * Math.PI) / 180)) - (along > 8 ? 0.8 : 0);
+    }
+    return 0;
+  };
+  const terrain = makeTerrain(extent, sample);
+  const water = kind === "coastal" ? -0.6 : null;
+  return { terrain, water, grade: kind === "slope" || kind === "coastal" ? grade : 0, fall };
+}

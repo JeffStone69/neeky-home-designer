@@ -316,15 +316,35 @@ test("the setup wizard offers skip and the four starters", () => {
   const html = wizardHtml(null);
   assert.match(html, /Setup Wizard/);
   assert.match(html, /Skip/);
-  assert.match(html, /data-setup="start"/);
-  assert.match(html, /Belli Park, 9 m × 6 m/);
-  assert.match(html, /McCarrs Creek/);
-  assert.match(html, /Castello/);
-  assert.match(html, /Fabshack/);
-  assert.match(html, /value="0.45"/);
-  assert.match(html, /max="25"/);
-  const again = wizardHtml({ grade: 14, fall: "west", clearance: 0.8, access: "east", foundation: "slab" });
-  assert.match(again, /value="14"/);
-  assert.match(again, /data-fall="west"[^>]*active|active[^>]*data-fall="west"/);
-  assert.match(again, /data-foundation="slab"[^>]*active|active[^>]*data-foundation="slab"/);
+  assert.match(html, /data-setup="next"/);
+  assert.match(html, /Flat lot/);
+  assert.match(html, /Rolling hills/);
+  assert.match(html, /Import/);
+  const design = wizardHtml({
+    step: 2,
+    source: "generate",
+    preset: "slope",
+    grade: 14,
+    fall: "west",
+    clearance: 0.8,
+    access: "east",
+    foundation: "slab",
+    bedrooms: 3,
+    bathrooms: 2,
+    targetArea: 160,
+    openKitchen: true,
+    stories: 1,
+    layout: "template",
+    template: "baseline",
+    deck: true,
+  });
+  assert.match(design, /Studio 45 m²/);
+  assert.match(design, /Belli Park, 9 m × 6 m/);
+  assert.match(design, /McCarrs Creek/);
+  assert.match(design, /Castello/);
+  assert.match(design, /Fabshack/);
+  assert.match(design, /value="0.80"/);
+  assert.match(design, /data-fall="west"[^>]*active|active[^>]*data-fall="west"/);
+  assert.match(design, /data-foundation="slab"[^>]*active|active[^>]*data-foundation="slab"/);
+  assert.match(design, /data-setup="back"/);
 });

@@ -59,7 +59,7 @@ test("startup shows the splash unless skipped by query, preference, or webdriver
   assert.equal(shouldShowSplash({ search: "?splash=1", storage }), true);
 });
 
-test("the splash markup lists the five startup actions and skip controls", () => {
+test("the splash markup lists the startup actions and skip controls", () => {
   const html = splashHtml();
   assert.match(html, /id="neeky-splash"/);
   assert.match(html, /role="dialog"/);

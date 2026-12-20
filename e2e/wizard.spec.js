@@ -35,10 +35,9 @@ test("first launch shows the setup wizard and skip keeps the family plan", async
   const wizard = page.locator("#setup-wizard");
   await expect(wizard).toBeVisible();
   await expect(wizard).toContainText("Setup Wizard");
-  await expect(wizard).toContainText("McCarrs Creek");
-  await expect(wizard).toContainText("Castello");
-  await expect(wizard).toContainText("Fabshack");
-  await expect(wizard).toContainText("Belli Park");
+  await expect(wizard).toContainText("1 Terrain");
+  await expect(wizard).toContainText("Flat lot");
+  await expect(wizard).toContainText("Rolling hills");
   await page.locator('[data-setup="skip"]').click();
   await expect(wizard).toBeHidden();
   await expect(page.locator("#status")).toContainText("GFA");
@@ -69,14 +68,18 @@ test("the setup wizard can be opened again from the plan file menu", async ({ pa
 test("starting the wizard saves a sloped site and lists the stump heights", async ({ page }) => {
   const errors = watch(page);
   await page.goto("/", { waitUntil: "networkidle" });
+  await page.locator('[data-terrain-preset="slope"]').click();
   await page.locator('#setup-form input[name="grade"]').evaluate((el) => {
     el.value = "18";
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await expect(page.locator("#setup-grade")).toHaveText("18°");
   await page.locator('[data-fall="east"]').click();
+  await page.locator('[data-setup="next"]').click();
+  await page.locator('[data-layout="template"]').click();
   await page.locator('[data-template="baseline"]').click();
-  await page.locator('[data-setup="start"]').click();
+  await page.locator('[data-setup="next"]').click();
+  await page.locator('[data-setup="commit"]').click();
   await expect(page.locator("#setup-wizard")).toBeHidden();
   await expect(page.locator("#status")).toContainText("rooms");
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("neeky-home-designer-v2")));
@@ -86,8 +89,8 @@ test("starting the wizard saves a sloped site and lists the stump heights", asyn
   expect(saved.site.access).toBe("west");
   expect(saved.site.clearance).toBe(0.45);
   expect(saved.steps.length).toBe(1);
-  expect(saved.steps[0].count).toBeLessThanOrEqual(3);
   expect(saved.site.foundation).toBe("stumps");
+  expect(saved.site.terrain.heights.length).toBeGreaterThan(4);
   const stumpHeights = saved.stumps.map((s) => s.height);
   expect(Math.max(...stumpHeights)).toBeGreaterThan(Math.min(...stumpHeights) + 0.5);
 
@@ -126,5 +129,73 @@ test("an old save without site loads and does not open the wizard", async ({ pag
   expect(saved.version).toBe(7);
   expect(saved.site).toBeUndefined();
   expect(saved.stumps.map((s) => s.height).sort()).toEqual([0.45, 1.2]);
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("the 3-step wizard generates terrain, keeps questionnaire choices, and commits with terrain", async ({ page }) => {
+  const errors = watch(page);
+  await page.goto("/", { waitUntil: "networkidle" });
+  const wizard = page.locator("#setup-wizard");
+  await expect(wizard).toBeVisible();
+  await page.locator('[data-terrain-preset="hills"]').click();
+  await expect(page.locator("#wizard-terrain-preview")).toBeVisible();
+  await page.locator('[data-setup="next"]').click();
+  await expect(wizard).toContainText("2 Design");
+  const before = await page.evaluate(() => localStorage.getItem("neeky-home-designer-v2"));
+  await page.locator('[data-size-preset="twoBed"]').click();
+  await expect(page.locator('[data-size-preset="twoBed"]')).toHaveClass(/active/);
+  await expect(page.locator('[data-beds="2"]')).toHaveClass(/active/);
+  await expect(page.locator('[data-area="85"]')).toHaveClass(/active/);
+  await expect(wizard).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("neeky-home-designer-v2"))).toBe(before);
+  await page.locator('[data-baths="2"]').click();
+  await page.locator('[data-setup="back"]').click();
+  await expect(wizard).toContainText("1 Terrain");
+  await expect(page.locator('[data-terrain-preset="hills"]')).toHaveClass(/active/);
+  await page.locator('[data-setup="next"]').click();
+  await expect(page.locator('[data-beds="2"]')).toHaveClass(/active/);
+  await expect(page.locator('[data-baths="2"]')).toHaveClass(/active/);
+  await page.locator('[data-setup="next"]').click();
+  await expect(wizard).toContainText("3 Preview");
+  await expect(page.locator("#wizard-plan-preview")).toBeVisible();
+  await page.locator('[data-setup="commit"]').click();
+  await expect(wizard).toBeHidden();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("neeky-home-designer-v2")));
+  expect(saved.version).toBe(7);
+  expect(saved.site.terrain.heights.length).toBeGreaterThan(4);
+  const names = (saved.rooms || []).map((room) => room.name);
+  expect(names).toContain("Bedroom 1");
+  expect(names).toContain("Bedroom 2");
+  expect(names).toContain("Ensuite");
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("step 1 can import a synthetic OBJ terrain file", async ({ page }) => {
+  const errors = watch(page);
+  await page.goto("/", { waitUntil: "networkidle" });
+  await page.locator('[data-source="import"]').click();
+  const chooserPromise = page.waitForEvent("filechooser");
+  await page.locator('[data-setup="pick-terrain"]').click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({
+    name: "lot.obj",
+    mimeType: "text/plain",
+    buffer: Buffer.from(`v 0 0 0
+v 8 0 0
+v 8 2 8
+v 0 1 8
+f 1 2 3
+f 1 3 4
+`),
+  });
+  await expect(page.locator("#wizard-import-name")).toContainText("lot.obj");
+  await expect(page.locator("#wizard-terrain-preview")).toBeVisible();
+  await page.locator('[data-setup="next"]').click();
+  await page.locator('[data-setup="next"]').click();
+  await page.locator('[data-setup="commit"]').click();
+  await expect(page.locator("#setup-wizard")).toBeHidden();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("neeky-home-designer-v2")));
+  expect(saved.site.terrain.heights.length).toBeGreaterThan(4);
+  expect(saved.site.terrain.cols).toBeLessThanOrEqual(80);
   expect(errors, errors.join("\n")).toEqual([]);
 });

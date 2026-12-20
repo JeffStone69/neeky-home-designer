@@ -17,6 +17,7 @@ test("the top menubar groups file, export, design, and view actions", () => {
   const file = html.slice(html.indexOf('id="file-menu"'), html.indexOf('id="export-menu"'));
   assert.match(file, /data-f="new"/);
   assert.match(file, /data-f="open"/);
+  assert.match(file, /data-f="import-plans"/);
   assert.match(file, /data-f="save"/);
   assert.match(file, /data-f="wizard"/);
   assert.match(file, /data-f="intro"/);
