@@ -425,19 +425,35 @@ export function normalizeEquip(e) {
   };
 }
 
+function rotateEquipPoint(x, z, cx, cz, rot) {
+  if (!rot) return [x, z];
+  const dx = x - cx;
+  const dz = z - cz;
+  const c = Math.cos(rot);
+  const s = Math.sin(rot);
+  return [cx + dx * c - dz * s, cz + dx * s + dz * c];
+}
+
 export function equipmentCorners(eq) {
   const r = normalizeEquip(eq);
+  const rot = Number(r.rot) || 0;
+  const cx = r.x + r.w / 2;
+  const cz = r.z + r.d / 2;
   return [
     [r.x, r.z],
     [r.x + r.w, r.z],
     [r.x + r.w, r.z + r.d],
     [r.x, r.z + r.d],
-  ];
+  ].map(([x, z]) => rotateEquipPoint(x, z, cx, cz, rot));
 }
 
 export function pointInEquipment(p, eq) {
-  const c = equipmentCorners(eq);
-  return p[0] >= c[0][0] - 1e-6 && p[0] <= c[2][0] + 1e-6 && p[1] >= c[0][1] - 1e-6 && p[1] <= c[2][1] + 1e-6;
+  const r = normalizeEquip(eq);
+  const rot = Number(r.rot) || 0;
+  const cx = r.x + r.w / 2;
+  const cz = r.z + r.d / 2;
+  const local = rotateEquipPoint(p[0], p[1], cx, cz, -rot);
+  return local[0] >= r.x - 1e-6 && local[0] <= r.x + r.w + 1e-6 && local[1] >= r.z - 1e-6 && local[1] <= r.z + r.d + 1e-6;
 }
 
 export function cleanEquipment(raw) {
@@ -463,5 +479,6 @@ export function cleanEquipment(raw) {
     d: rect.d,
     tilt: Math.min(90, Math.max(0, finite(raw.tilt, kind === "array" ? ARRAY_TILT : 0))),
     azimuth,
+    rot: finite(raw.rot, 0),
   };
 }

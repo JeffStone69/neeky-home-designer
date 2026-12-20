@@ -220,6 +220,7 @@ export function shellHtml() {
       <p class="dim-note">Drag onto the plan. Select anything to edit it. Right-click, or Tools, for more.</p>
     </aside>
     <div id="terrain-panel" class="terrain-panel" hidden></div>
+    <div id="place-panel" class="terrain-panel place-panel" hidden></div>
     <div class="stage">
       <div class="pane plan-pane">
         <canvas id="plan-canvas"></canvas>
@@ -273,6 +274,7 @@ export function shellHtml() {
       ${menuAction("plumbing-btn", "Plumbing")}
       <div class="file-sep" role="separator"></div>
       ${menuAction("terrain-btn", "Terrain")}
+      ${menuAction("place-btn", "Move / Place House")}
     </div>
     <div id="view-menu" class="app-menu" role="menu" aria-labelledby="view-btn" hidden>
       <button type="button" role="menuitem" data-view-menu="split">Split</button>
@@ -301,7 +303,9 @@ export function escapeHtml(s) {
     .replace(/"/g, "&quot;");
 }
 
-export function viewHint(view, terrainMode = false) {
+export function viewHint(view, terrainMode = false, placeMode = false) {
+  if (placeMode && view === "model") return "Drag to move the house · Right-drag pan · Middle-drag look · Scroll zoom";
+  if (placeMode) return "Drag to move the house and services · Handle rotates · ⌘Z undo";
   if (terrainMode && view === "model") return "Drag sculpt · Right-drag pan · Middle-drag look · Scroll zoom";
   if (terrainMode) return "Drag sculpt on the plan · Terrain tools stay in the panel · ⌘Z undo";
   if (view === "model") return "Drag rotate · Middle-drag look · Right/Shift-drag pan · Scroll zoom";
@@ -1413,6 +1417,40 @@ export function terrainPanelHtml(state) {
       </div>
     </div>
     <div class="terrain-foot">
+      <button type="button" id="terrain-place">Move / Place House</button>
       <button type="button" id="terrain-reset">Reset terrain</button>
+    </div>`;
+}
+
+export function placePanelHtml(state, readout) {
+  const r = readout || { x: 0, z: 0, floorY: 0, minStump: 0, maxStump: 0, stumps: 0, clearance: 0.45 };
+  const auto = state.site?.autoSeat !== false;
+  const deg = Number(state.placeAngleDeg) || 0;
+  return `<div class="terrain-head">
+      <strong>Move / Place House</strong>
+      <button type="button" class="pop-close" id="place-close" aria-label="Close place house">×</button>
+    </div>
+    <p class="terrain-readout" id="place-readout">X ${r.x.toFixed(2)} · Z ${r.z.toFixed(2)} · floor ${r.floorY.toFixed(2)} m · stumps ${r.minStump.toFixed(2)}–${r.maxStump.toFixed(2)} m</p>
+    <div class="terrain-tools" role="toolbar" aria-label="Rotate house">
+      <button type="button" class="terrain-tool" data-place-rot="-90">−90°</button>
+      <button type="button" class="terrain-tool" data-place-rot="-15">−15°</button>
+      <button type="button" class="terrain-tool" data-place-rot="15">+15°</button>
+      <button type="button" class="terrain-tool" data-place-rot="90">+90°</button>
+    </div>
+    <label class="terrain-field">X (m)
+      <input id="place-x" inputmode="decimal" autocomplete="off" value="${r.x.toFixed(2)}" />
+    </label>
+    <label class="terrain-field">Z (m)
+      <input id="place-z" inputmode="decimal" autocomplete="off" value="${r.z.toFixed(2)}" />
+    </label>
+    <label class="terrain-field">Angle (°)
+      <input id="place-angle" inputmode="decimal" autocomplete="off" value="${deg.toFixed(1)}" />
+    </label>
+    <label class="terrain-field">Floor elevation (m)
+      <input id="place-floor" inputmode="decimal" autocomplete="off" value="${r.floorY.toFixed(2)}" ${auto ? "disabled" : ""} />
+    </label>
+    <label class="terrain-field keep"><input id="place-autoseat" type="checkbox"${auto ? " checked" : ""} /> Auto-seat height</label>
+    <div class="terrain-foot">
+      <button type="button" id="place-seat">Seat on terrain</button>
     </div>`;
 }

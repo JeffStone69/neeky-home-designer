@@ -82,6 +82,7 @@ import {
   solarResultHtml,
   statusBarHtml,
   terrainPanelHtml,
+  placePanelHtml,
   viewHint,
   sunFormHtml,
   sunResultHtml,
@@ -106,6 +107,16 @@ import {
 } from "./power.js";
 import { cloneRoof, roofFitCount, roofModel } from "./roof.js";
 import { cloneSite, defaultSite, ensureTerrain, groundHeight, stampStumpHeights, uphillSide } from "./site.js";
+import {
+  applyPlacement,
+  assemblyPivot,
+  cloneAssembly,
+  ensureWorldTerrain,
+  placementReadout,
+  restoreAssembly,
+  rotateHandle,
+  seatFoundation,
+} from "./place.js";
 import { DEFAULT_WATER, floodSelect, hasTerrain, hypoColour, isTerrainTool, terrainRange } from "./terrain.js";
 import { importTerrainFile, rasterizeImport } from "./terrain-import.js";
 import {
@@ -175,7 +186,10 @@ export function mount(root) {
     state.pins = norm.pins;
     state.rooms = norm.rooms;
     state.labels = norm.labels;
-    if (state.site) state.stumps = stampStumpHeights(state.stumps, state.site, state);
+    if (state.site) {
+      if (state.placeMode || state.terrainMode) seatFoundation(state, { anchorTerrain: state.placeMode });
+      else state.stumps = stampStumpHeights(state.stumps, state.site, state);
+    }
     persist.release();
     persist.persist();
     render();
@@ -188,7 +202,7 @@ export function mount(root) {
   }
 
   function liveTerrain() {
-    if (state.site) state.stumps = stampStumpHeights(state.stumps, state.site, state);
+    if (state.site) seatFoundation(state, { anchorTerrain: false });
     render();
   }
 
@@ -263,13 +277,155 @@ export function mount(root) {
 
   function setTerrainMode(on) {
     state.terrainMode = Boolean(on);
+    if (state.terrainMode) state.placeMode = false;
     state.terrainWand = [];
     state.terrainRamp = null;
     state.terrainHover = null;
     const panel = $("#terrain-panel");
     if (panel) panel.dataset.ready = "";
+    const placePanel = $("#place-panel");
+    if (placePanel) placePanel.dataset.ready = "";
     if (state.terrainMode) setTool("raise");
     else setTool("select");
+  }
+
+  function setPlaceMode(on) {
+    state.placeMode = Boolean(on);
+    if (state.placeMode) {
+      state.terrainMode = false;
+      state.terrainWand = [];
+      state.terrainRamp = null;
+      state.placeAngleDeg = 0;
+      if (!state.site) state.site = defaultSite();
+      const before = JSON.stringify({
+        site: state.site,
+        heights: (state.stumps || []).map((s) => s.height),
+        steps: (state.steps || []).map((s) => s.count),
+      });
+      checkpoint(state);
+      ensureWorldTerrain(state);
+      seatFoundation(state, { anchorTerrain: true });
+      const after = JSON.stringify({
+        site: state.site,
+        heights: (state.stumps || []).map((s) => s.height),
+        steps: (state.steps || []).map((s) => s.count),
+      });
+      if (before !== after) commit();
+      else state.past.pop();
+    }
+    const panel = $("#place-panel");
+    if (panel) panel.dataset.ready = "";
+    const terrainPanel = $("#terrain-panel");
+    if (terrainPanel) terrainPanel.dataset.ready = "";
+    setTool("select");
+  }
+
+  function livePlace() {
+    if (state.site) seatFoundation(state, { anchorTerrain: true });
+    refreshRooms();
+    render();
+  }
+
+  function beginPlaceDrag(world) {
+    const handle = rotateHandle(state);
+    const distHandle = Math.hypot(world[0] - handle[0], world[1] - handle[1]);
+    checkpoint(state);
+    if (!state.site) state.site = defaultSite();
+    ensureWorldTerrain(state);
+    dragging = {
+      type: distHandle <= 0.7 ? "place-rotate" : "place-move",
+      x: world[0],
+      z: world[1],
+      snap: cloneAssembly(state),
+      pivot: assemblyPivot(state),
+      moved: false,
+    };
+  }
+
+  function movePlaceDrag(world) {
+    if (!dragging || (dragging.type !== "place-move" && dragging.type !== "place-rotate")) return;
+    restoreAssembly(state, dragging.snap);
+    if (dragging.type === "place-move") {
+      applyPlacement(state, { dx: world[0] - dragging.x, dz: world[1] - dragging.z });
+    } else {
+      const a0 = Math.atan2(dragging.z - dragging.pivot[1], dragging.x - dragging.pivot[0]);
+      const a1 = Math.atan2(world[1] - dragging.pivot[1], world[0] - dragging.pivot[0]);
+      applyPlacement(state, { angle: a1 - a0, pivot: dragging.pivot });
+    }
+    dragging.moved = true;
+    livePlace();
+  }
+
+  function endPlaceDrag() {
+    const stroke = dragging;
+    dragging = null;
+    if (stroke?.moved) commit();
+    else {
+      state.past.pop();
+      render();
+    }
+  }
+
+  function nudgePlace({ dx = 0, dz = 0, angleDeg = 0, x = null, z = null, floorY = null, autoSeat = null }) {
+    checkpoint(state);
+    if (!state.site) state.site = defaultSite();
+    ensureWorldTerrain(state);
+    if (autoSeat != null) {
+      if (autoSeat) {
+        const next = { ...state.site };
+        delete next.autoSeat;
+        state.site = next;
+      } else {
+        state.site = { ...state.site, autoSeat: false };
+      }
+    }
+    if (floorY != null && Number.isFinite(floorY)) {
+      state.site = { ...state.site, autoSeat: false, floorY };
+    }
+    const pivot = assemblyPivot(state);
+    const moveX = x != null ? x - pivot[0] : dx;
+    const moveZ = z != null ? z - pivot[1] : dz;
+    if (moveX || moveZ || angleDeg) {
+      applyPlacement(state, { dx: moveX, dz: moveZ, angle: (angleDeg * Math.PI) / 180 });
+      if (angleDeg) state.placeAngleDeg = (Number(state.placeAngleDeg) || 0) + angleDeg;
+    } else {
+      seatFoundation(state, { anchorTerrain: true });
+    }
+    commit();
+  }
+
+  function syncPlacePanel() {
+    const panel = $("#place-panel");
+    if (!panel) return;
+    if (!state.placeMode) {
+      panel.hidden = true;
+      panel.innerHTML = "";
+      panel.dataset.ready = "";
+      return;
+    }
+    panel.hidden = false;
+    const readout = placementReadout(state);
+    if (panel.dataset.ready !== "1") {
+      panel.innerHTML = placePanelHtml(state, readout);
+      panel.dataset.ready = "1";
+      return;
+    }
+    const line = panel.querySelector("#place-readout");
+    if (line) {
+      line.textContent = `X ${readout.x.toFixed(2)} · Z ${readout.z.toFixed(2)} · floor ${readout.floorY.toFixed(2)} m · stumps ${readout.minStump.toFixed(2)}–${readout.maxStump.toFixed(2)} m`;
+    }
+    const setVal = (id, value) => {
+      const input = panel.querySelector(id);
+      if (input && document.activeElement !== input) input.value = value;
+    };
+    setVal("#place-x", readout.x.toFixed(2));
+    setVal("#place-z", readout.z.toFixed(2));
+    setVal("#place-angle", (Number(state.placeAngleDeg) || 0).toFixed(1));
+    setVal("#place-floor", readout.floorY.toFixed(2));
+    const auto = panel.querySelector("#place-autoseat");
+    if (auto) auto.checked = state.site?.autoSeat !== false;
+    const floor = panel.querySelector("#place-floor");
+    if (floor) floor.disabled = state.site?.autoSeat !== false;
   }
 
   function syncTerrainPanel() {
@@ -778,6 +934,10 @@ export function mount(root) {
     pointerDown(world, screen) {
       hideMenu();
       const g = state.alt ? SNAP_FINE : state.snap;
+      if (state.placeMode) {
+        beginPlaceDrag(world);
+        return;
+      }
       if (state.terrainMode && isTerrainTool(state.tool)) {
         beginTerrainStroke(world);
         return;
@@ -1019,6 +1179,10 @@ export function mount(root) {
     },
     pointerMove(world) {
       const g = state.alt ? SNAP_FINE : state.snap;
+      if (state.placeMode && (dragging?.type === "place-move" || dragging?.type === "place-rotate")) {
+        movePlaceDrag(world);
+        return;
+      }
       if (state.terrainMode) {
         hoverTerrain(world);
         if (dragging?.type === "terrain") {
@@ -1175,6 +1339,10 @@ export function mount(root) {
     pointerUp() {
       if (dragging?.type === "terrain") {
         endTerrainStroke();
+        return;
+      }
+      if (dragging?.type === "place-move" || dragging?.type === "place-rotate") {
+        endPlaceDrag();
         return;
       }
       if (dragging?.type === "deck") {
@@ -1361,7 +1529,7 @@ export function mount(root) {
       tool: toolName,
       action,
       summary,
-      hint: state.planExtrude ? extrudeHint() : viewHint(state.view, state.terrainMode),
+      hint: state.planExtrude ? extrudeHint() : viewHint(state.view, state.terrainMode, state.placeMode),
     });
     status.querySelector("[data-act=snap]")?.addEventListener("click", () => {
       state.snap = state.snap === SNAP ? SNAP_FINE : SNAP;
@@ -1389,10 +1557,13 @@ export function mount(root) {
       appEl.dataset.view = state.view;
       appEl.dataset.tool = state.tool;
       appEl.dataset.terrain = state.terrainMode ? "on" : "off";
+      appEl.dataset.placeMode = state.placeMode ? "on" : "off";
       appEl.dataset.planExtrude = state.planExtrude ? "on" : "off";
     }
     view3d?.setTerrainMode(state.terrainMode);
+    view3d?.setPlaceMode(state.placeMode);
     syncTerrainPanel();
+    syncPlacePanel();
     root.querySelectorAll("[data-tool]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tool === state.tool);
     });
@@ -1430,7 +1601,8 @@ export function mount(root) {
     $("#plumbing-btn")?.classList.toggle("active", plumbingOn);
     $("#gen-btn")?.classList.toggle("active", genOn);
     $("#terrain-btn")?.classList.toggle("active", !!state.terrainMode);
-    $("#design-btn")?.classList.toggle("active", solarOn || materialsOn || basementOn || roofOn || sunOn || electricalOn || plumbingOn || genOn || state.terrainMode);
+    $("#place-btn")?.classList.toggle("active", !!state.placeMode);
+    $("#design-btn")?.classList.toggle("active", solarOn || materialsOn || basementOn || roofOn || sunOn || electricalOn || plumbingOn || genOn || state.terrainMode || state.placeMode);
     root.querySelectorAll("[data-furn]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.furn === state.furnish);
     });
@@ -1548,6 +1720,11 @@ export function mount(root) {
       const panel = $("#terrain-panel");
       if (panel) panel.dataset.ready = "";
     }
+    if (state.placeMode && t !== "select") {
+      state.placeMode = false;
+      const panel = $("#place-panel");
+      if (panel) panel.dataset.ready = "";
+    }
     state.tool = t;
     state.chain = null;
     state.preview = null;
@@ -1605,6 +1782,7 @@ export function mount(root) {
     if (!prev) return;
     state.future.push(snapshot(state));
     applySnapshot(state, prev);
+    state.placeAngleDeg = 0;
     refreshRooms();
     saveNow();
     render();
@@ -1614,6 +1792,7 @@ export function mount(root) {
     if (!nxt) return;
     state.past.push(snapshot(state));
     applySnapshot(state, nxt);
+    state.placeAngleDeg = 0;
     refreshRooms();
     saveNow();
     render();
@@ -2960,6 +3139,21 @@ export function mount(root) {
         },
       });
       view3d.setTerrainMode(state.terrainMode);
+      view3d.setPlaceHandlers({
+        down(hit) {
+          if (!state.placeMode) return;
+          beginPlaceDrag([hit.x, hit.z]);
+        },
+        move(hit) {
+          if (!state.placeMode) return;
+          movePlaceDrag([hit.x, hit.z]);
+        },
+        up() {
+          if (!state.placeMode) return;
+          if (dragging?.type === "place-move" || dragging?.type === "place-rotate") endPlaceDrag();
+        },
+      });
+      view3d.setPlaceMode(state.placeMode);
       view3d.rebuild(state);
       view3d.fit(state);
       return view3d;
@@ -2990,9 +3184,40 @@ export function mount(root) {
       if (panel) panel.dataset.ready = "";
       render();
     }
+    if (e.target.id === "place-x" || e.target.id === "place-z" || e.target.id === "place-angle" || e.target.id === "place-floor") {
+      const n = Number(String(e.target.value).trim().replace(/,/g, "."));
+      if (!Number.isFinite(n)) return;
+      if (e.target.id === "place-x") nudgePlace({ x: n });
+      if (e.target.id === "place-z") nudgePlace({ z: n });
+      if (e.target.id === "place-angle") nudgePlace({ angleDeg: n - (Number(state.placeAngleDeg) || 0) });
+      if (e.target.id === "place-floor") nudgePlace({ floorY: n });
+      const panel = $("#place-panel");
+      if (panel) panel.dataset.ready = "";
+      render();
+      return;
+    }
+    if (e.target.id === "place-autoseat") {
+      nudgePlace({ autoSeat: e.target.checked });
+      return;
+    }
     if (e.target.id === "terrain-water-h") {
       const n = Number(String(e.target.value).trim().replace(",", "."));
       if (Number.isFinite(n)) commands.edit(() => commands.setWater(n));
+    }
+    if (e.target.id === "place-x" || e.target.id === "place-z" || e.target.id === "place-angle" || e.target.id === "place-floor") {
+      const n = Number(String(e.target.value).trim().replace(/,/g, "."));
+      if (!Number.isFinite(n)) return;
+      if (e.target.id === "place-x") nudgePlace({ x: n });
+      if (e.target.id === "place-z") nudgePlace({ z: n });
+      if (e.target.id === "place-angle") nudgePlace({ angleDeg: n - (Number(state.placeAngleDeg) || 0) });
+      if (e.target.id === "place-floor") nudgePlace({ floorY: n });
+      const panel = $("#place-panel");
+      if (panel) panel.dataset.ready = "";
+      render();
+      return;
+    }
+    if (e.target.id === "place-autoseat") {
+      nudgePlace({ autoSeat: e.target.checked });
     }
   });
 
@@ -3071,6 +3296,27 @@ export function mount(root) {
     if (e.target.closest("#sun-btn")) sunPopover(visibleAnchor(e.target.closest("#sun-btn"), "#design-btn"));
     if (e.target.closest("#electrical-btn")) electricalPopover(visibleAnchor(e.target.closest("#electrical-btn"), "#design-btn"));
     if (e.target.closest("#plumbing-btn")) plumbingPopover(visibleAnchor(e.target.closest("#plumbing-btn"), "#design-btn"));
+    if (e.target.closest("#place-btn") || e.target.closest("#terrain-place")) {
+      closeMenus();
+      setPlaceMode(!state.placeMode);
+      return;
+    }
+    if (e.target.closest("#place-close")) {
+      setPlaceMode(false);
+      return;
+    }
+    const placeRot = e.target.closest("[data-place-rot]");
+    if (placeRot) {
+      nudgePlace({ angleDeg: Number(placeRot.dataset.placeRot) });
+      const panel = $("#place-panel");
+      if (panel) panel.dataset.ready = "";
+      render();
+      return;
+    }
+    if (e.target.closest("#place-seat")) {
+      nudgePlace({ autoSeat: true });
+      return;
+    }
     if (e.target.closest("#terrain-btn")) {
       closeMenus();
       setTerrainMode(!state.terrainMode);

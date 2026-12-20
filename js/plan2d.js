@@ -12,7 +12,8 @@ import { EQUIP, equipmentCorners, normalizeEquip } from "./power.js";
 import { framingPartOnPlane, normalizePlane, onPlane } from "./planes.js";
 import { roofModel } from "./roof.js";
 import { planShadow, sunPosition } from "./sun.js";
-import { groundHeight, normalizeSection } from "./site.js";
+import { assemblyBounds, assemblyPivot, rotateHandle, stumpRange } from "./place.js";
+import { floorYOf, groundHeight, normalizeSection } from "./site.js";
 import {
   contourSegments,
   hasTerrain,
@@ -947,6 +948,14 @@ export function createPlan2D(canvas, getState, actions) {
     canvas.dataset.camZ = String(cam.z);
     canvas.dataset.planPlane = plane;
     canvas.dataset.utilityLens = normalizeLens(s.utilityLens);
+    canvas.dataset.place = s.placeMode ? "1" : "0";
+    const pivot = assemblyPivot(s);
+    const range = stumpRange(s);
+    canvas.dataset.houseX = pivot[0].toFixed(3);
+    canvas.dataset.houseZ = pivot[1].toFixed(3);
+    canvas.dataset.floorY = floorYOf(s).toFixed(3);
+    canvas.dataset.stumpMin = range.min.toFixed(3);
+    canvas.dataset.stumpMax = range.max.toFixed(3);
     drawGrid(cam);
     if (sees("ground")) drawTerrain(s, cam);
     if (sees("shadow")) drawShadow(cam);
@@ -1224,6 +1233,38 @@ export function createPlan2D(canvas, getState, actions) {
     drawDimensions(cam, s.dimMode);
     drawNorth();
     drawSunRose();
+    if (s.placeMode) {
+      const box = assemblyBounds(s);
+      if (box) {
+        polyScreen(
+          [
+            [box.minX, box.minZ],
+            [box.maxX, box.minZ],
+            [box.maxX, box.maxZ],
+            [box.minX, box.maxZ],
+          ],
+          cam,
+        );
+        ctx.strokeStyle = COLORS.accent;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([6, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      const handle = rotateHandle(s);
+      const pivotPt = assemblyPivot(s);
+      const a = toScreen(pivotPt, cam);
+      const b = toScreen(handle, cam);
+      ctx.strokeStyle = COLORS.accent;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.fillStyle = COLORS.accent;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     if (!s.walls.length && !s.chain && !(s.decks || []).length && !s.basement) {
       ctx.fillStyle = COLORS.muted;

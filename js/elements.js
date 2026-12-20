@@ -5,22 +5,37 @@ import { equipmentCorners } from "./power.js";
 export function normalizeDeck(d) {
   const x = d.w < 0 ? d.x + d.w : d.x;
   const z = d.d < 0 ? d.z + d.d : d.z;
-  return { ...d, x, z, w: Math.abs(d.w), d: Math.abs(d.d) };
+  const rot = Number(d.rot);
+  return { ...d, x, z, w: Math.abs(d.w), d: Math.abs(d.d), rot: Number.isFinite(rot) ? rot : 0 };
+}
+
+function rotateAround(x, z, cx, cz, rot) {
+  if (!rot) return [x, z];
+  const dx = x - cx;
+  const dz = z - cz;
+  const c = Math.cos(rot);
+  const s = Math.sin(rot);
+  return [cx + dx * c - dz * s, cz + dx * s + dz * c];
 }
 
 export function deckCorners(d) {
   const r = normalizeDeck(d);
+  const cx = r.x + r.w / 2;
+  const cz = r.z + r.d / 2;
   return [
     [r.x, r.z],
     [r.x + r.w, r.z],
     [r.x + r.w, r.z + r.d],
     [r.x, r.z + r.d],
-  ];
+  ].map(([x, z]) => rotateAround(x, z, cx, cz, r.rot));
 }
 
 export function pointInDeck(p, d) {
   const r = normalizeDeck(d);
-  return p[0] >= r.x - 1e-6 && p[0] <= r.x + r.w + 1e-6 && p[1] >= r.z - 1e-6 && p[1] <= r.z + r.d + 1e-6;
+  const cx = r.x + r.w / 2;
+  const cz = r.z + r.d / 2;
+  const local = rotateAround(p[0], p[1], cx, cz, -r.rot);
+  return local[0] >= r.x - 1e-6 && local[0] <= r.x + r.w + 1e-6 && local[1] >= r.z - 1e-6 && local[1] <= r.z + r.d + 1e-6;
 }
 
 export function stepCorners(step) {

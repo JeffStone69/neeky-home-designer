@@ -239,7 +239,9 @@ export function createCommands(state, api) {
       site.foundation === d.foundation &&
       !site.sections &&
       !site.terrain &&
-      site.water == null;
+      site.water == null &&
+      site.floorY == null &&
+      site.autoSeat !== false;
     state.site = plain ? null : site;
   }
 

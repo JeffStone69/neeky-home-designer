@@ -8,7 +8,7 @@ import { buildHouse, stumpDrop } from "./house3d.js";
 import { applyLayers, layerProbe, normalizeLayers, tagHouseLayers } from "./layers3d.js";
 import { groundMat } from "./look3d.js";
 import { roofModel } from "./roof.js";
-import { groundHeight, hasRelief, hasSections, slopeGridY } from "./site.js";
+import { floorYOf, groundHeight, hasRelief, hasSections, slopeGridY } from "./site.js";
 import { hasTerrain, hasWater, vertexIndex, vertexXZ, waterCells } from "./terrain.js";
 import { sunPosition } from "./sun.js";
 
@@ -565,6 +565,7 @@ export function createView3D(canvas) {
     addGrid(plan);
     const built = buildHouse(plan, selectedRoomId);
     while (built.children.length) house.add(built.children[0]);
+    house.position.y = floorYOf(plan);
     let stumpCount = 0;
     let stumpMin = Infinity;
     house.traverse((obj) => {
@@ -737,7 +738,25 @@ export function createView3D(canvas) {
     dirty = true;
   }
   let terrainDrag = null;
+  let placeOn = false;
+  let placeDrag = null;
+  let onPlaceDown = null;
+  let onPlaceMove = null;
+  let onPlaceUp = null;
   canvas.addEventListener("pointerdown", (e) => {
+    if (placeOn && e.button === 0) {
+      const hit = pickGround(e);
+      if (!hit) return;
+      placeDrag = { id: e.pointerId };
+      controls.enabled = false;
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        /* synthetic events have no active pointer */
+      }
+      onPlaceDown?.(hit, e);
+      return;
+    }
     if (terrainOn && e.button === 0) {
       const hit = pickGround(e);
       if (!hit) return;
@@ -768,6 +787,11 @@ export function createView3D(canvas) {
   });
   let press = null;
   canvas.addEventListener("pointermove", (e) => {
+    if (placeOn) {
+      const hit = pickGround(e);
+      if (placeDrag && e.pointerId === placeDrag.id && hit) onPlaceMove?.(hit, e);
+      if (placeDrag) return;
+    }
     if (terrainOn) {
       const hit = pickGround(e);
       if (hit) onTerrainHover?.(hit);
@@ -786,6 +810,12 @@ export function createView3D(canvas) {
   });
   canvas.addEventListener("pointerup", (e) => {
     if (look && e.pointerId === look.id) look = null;
+    if (placeDrag && e.pointerId === placeDrag.id) {
+      const hit = pickGround(e);
+      placeDrag = null;
+      controls.enabled = true;
+      onPlaceUp?.(hit, e);
+    }
     if (terrainDrag && e.pointerId === terrainDrag.id) {
       const hit = pickGround(e);
       terrainDrag = null;
@@ -807,14 +837,14 @@ export function createView3D(canvas) {
   });
 
   canvas.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || terrainOn) return;
+    if (e.button !== 0 || terrainOn || placeOn) return;
     press = { x: e.clientX, y: e.clientY, id: e.pointerId, dragged: false };
   });
   canvas.addEventListener("pointerup", (e) => {
     if (!press || e.pointerId !== press.id) return;
     const dragged = press.dragged || pointerDragged(e.clientX - press.x, e.clientY - press.y);
     press = null;
-    if (dragged || e.button !== 0 || terrainOn) return;
+    if (dragged || e.button !== 0 || terrainOn || placeOn) return;
     const hit = pickHit(e);
     if (!hit) {
       onEmptyClick?.();
@@ -860,9 +890,19 @@ export function createView3D(canvas) {
     },
     setTerrainMode(on) {
       terrainOn = Boolean(on);
-      controls.enableRotate = !terrainOn;
+      controls.enableRotate = !terrainOn && !placeOn;
       canvas.dataset.terrainMode = terrainOn ? "1" : "0";
       if (lastPlan) syncHover(lastPlan);
+    },
+    setPlaceMode(on) {
+      placeOn = Boolean(on);
+      controls.enableRotate = !terrainOn && !placeOn;
+      canvas.dataset.placeMode = placeOn ? "1" : "0";
+    },
+    setPlaceHandlers(handlers = {}) {
+      onPlaceDown = handlers.down || null;
+      onPlaceMove = handlers.move || null;
+      onPlaceUp = handlers.up || null;
     },
     setTerrainHover(plan) {
       lastPlan = plan;

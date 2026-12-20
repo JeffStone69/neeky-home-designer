@@ -477,6 +477,7 @@ export function buildHouse(plan, selectedRoomId = null) {
     const slab = new THREE.Mesh(new THREE.BoxGeometry(r.w, 0.08, r.d), timber);
     slab.name = "deck";
     slab.position.set(r.x + r.w / 2, 0.04, r.z + r.d / 2);
+    slab.rotation.y = -(r.rot || 0);
     slab.receiveShadow = true;
     slab.castShadow = true;
     slab.userData.deckId = deck.id;
@@ -485,6 +486,7 @@ export function buildHouse(plan, selectedRoomId = null) {
       const roof = new THREE.Mesh(new THREE.BoxGeometry(r.w, 0.05, r.d), plasterMat);
       roof.name = "deck";
       roof.position.set(r.x + r.w / 2, 2.35, r.z + r.d / 2);
+      roof.rotation.y = -(r.rot || 0);
       house.add(roof);
       for (const p of deckCorners(r)) {
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.35 + drop, 0.09), postMat);
@@ -620,7 +622,7 @@ export function buildHouse(plan, selectedRoomId = null) {
     const g = new THREE.Group();
     g.name = "equipment";
     g.position.set((Number(eq.x) || 0) + w / 2, base, (Number(eq.z) || 0) + d / 2);
-    g.rotation.y = -azimuth;
+    g.rotation.y = -azimuth - (Number(eq.rot) || 0);
     const panel = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), selected ? arraySelMat : arrayMat);
     panel.rotation.x = tilt;
     panel.position.y = Math.sin(tilt) * (d / 2);
@@ -644,6 +646,7 @@ export function buildHouse(plan, selectedRoomId = null) {
     );
     mesh.name = "equipment";
     mesh.position.set((Number(eq.x) || 0) + w / 2, (onSoil ? -drop : 0) + h / 2, (Number(eq.z) || 0) + d / 2);
+    mesh.rotation.y = -(Number(eq.rot) || 0);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData.equipId = eq.id;
