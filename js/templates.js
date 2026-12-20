@@ -8,7 +8,7 @@ import { roomsToPlan } from "./generate.js";
 import { bounds, uid } from "./geom.js";
 import { cloneRoof } from "./roof.js";
 import { importPlanData } from "./schema.js";
-import { hasSlope, normalizeSite, postsForFoundation, stampStumpHeights, treadsToGrade, uphillSide } from "./site.js";
+import { hasSlope, normalizeSite, postsForFoundation, seatTerrainUnderPlan, stampStumpHeights, treadsToGrade, uphillSide } from "./site.js";
 
 const BAY = 2.4;
 
@@ -359,7 +359,8 @@ export function applySiteToPlan(plan, site, opts = {}) {
     plan.stumps = postsForFoundation(bounds(plan.walls || []), site);
   }
   plan.stumps = stampStumpHeights(plan.stumps || [], site, plan);
-  placeUphillEntry(plan, site);
+  seatTerrainUnderPlan(plan);
+  placeUphillEntry(plan, plan.site);
   return plan;
 }
 

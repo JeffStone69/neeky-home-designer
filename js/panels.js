@@ -1008,11 +1008,23 @@ function wizardDesignStep(draft) {
 function wizardPreviewStep(draft, plan) {
   const rooms = (plan?.labels || []).map((label) => label.name).join(", ") || "No rooms yet";
   const terrain = hasTerrain(plan?.site) ? `${plan.site.terrain.cols} × ${plan.site.terrain.rows} cells` : "Flat or slope plane";
+  const foundation = plan?.site?.foundation || draft.foundation || "stumps";
+  const foundationName = { stumps: "Stumps", piers: "Piers", slab: "Slab", skids: "Skids" }[foundation] || "Stumps";
+  const clearance = Number(plan?.site?.clearance ?? draft.clearance);
+  const posts = plan?.stumps || [];
+  const heights = posts.map((s) => Number(s.height)).filter((h) => Number.isFinite(h));
+  const postNote =
+    foundation === "slab"
+      ? "slab on the high ground"
+      : heights.length
+        ? `${posts.length} posts, ${Math.min(...heights).toFixed(2)}–${Math.max(...heights).toFixed(2)} m`
+        : "no posts";
   return `
     <p class="wizard-lede">Check the home on the chosen terrain. Nudge or rotate, then commit to start designing.</p>
     <canvas id="wizard-plan-preview" class="wizard-preview tall" width="520" height="280" aria-label="Plan preview"></canvas>
     <p class="wizard-note">${escapeHtml(plan?.title || "Plan")} · ${escapeHtml(rooms)}</p>
     <p class="wizard-note">Terrain: ${escapeHtml(terrain)}${plan?.site?.water != null ? ` · water ${Number(plan.site.water).toFixed(2)} m` : ""}</p>
+    <p class="wizard-note">${escapeHtml(foundationName)} · clearance ${Number.isFinite(clearance) ? clearance.toFixed(2) : "0.45"} m · ${escapeHtml(postNote)}</p>
     <p class="wizard-label">Placement</p>
     <div class="chips">
       <button type="button" class="chip" data-nudge="x-" >West</button>
