@@ -1,9 +1,10 @@
-import { execFileSync } from "node:child_process";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-
 export const MAP_ORIGIN = { lat: -26.4811, lon: 152.871 };
+
+// 64×64 green-to-brown gradient. Embedded so CI does not need ffmpeg.
+const AERIAL_JPEG = Buffer.from(
+  "/9j//gAQTGF2YzYwLjMxLjEwMgD/2wBDAAgEBAQEBAUFBQUFBQYGBgYGBgYGBgYGBgYHBwcICAgHBwcGBgcHCAgICAkJCQgICAgJCQoKCgwMCwsODg4RERT/xABXAAEBAQEAAAAAAAAAAAAAAAADAAUBAQEBAQEBAQEAAAAAAAAAAAACBAADBQYBEAEBAAAAAAAAAAAAAAAAAAACABEAAwEAAAAAAAAAAAAAAAAAAAIBA//AABEIAEAAQAMBEgACEgADEgD/2gAMAwEAAhEDEQA/AMAGQC8q0NpDmwM2ICUC1oLSvNgZsQEoFrQWlebAzYgJQLWhtK82BmxASAWtBaV5sDNiAlBtaC0rzYGbEBKDa0NpXmwM2ICUC/GoWpXmwM2MIGUC9C0Fp8HmwM2ICQC1obSvNgZsQEoFrQWlebAzYgJQLWgtK82BmxASgWtDaV5sDNiAlBtaC0rzYGbEBIBa0FpXmwM2ICUC1obSvNgZsYQEoF6DUDU+EzY55sQEoFrQWlmbHPNiAlAtaG0szY55sQEgFrQWlmbHPNiAlBtaC0szY55sQEoNrQ2lmbHPNiAlAtaC0szY55sQEgFrQWlmbHPNjDAkAvRtBafCZsDNiAlAs1A1K82BmxASg2tBaV5sDNiAlAtaG0rzYGbEBIDa0FpXmwM2OgSAWtBaV5sDNiAlAtaG0rzYGbEBKBa0FpXmwM2P/9k=",
+  "base64",
+);
 
 function u16(n) {
   const b = Buffer.alloc(2);
@@ -51,24 +52,7 @@ export function writeSlopeTiff(width, height) {
 }
 
 export function aerialJpeg() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "neeky-map-"));
-  const ppm = path.join(dir, "aerial.ppm");
-  const jpg = path.join(dir, "aerial.jpg");
-  const w = 64;
-  const h = 64;
-  const rows = [`P6\n${w} ${h}\n255\n`];
-  const pixels = Buffer.alloc(w * h * 3);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const o = (y * w + x) * 3;
-      pixels[o] = 70 + x * 2;
-      pixels[o + 1] = 110 + y;
-      pixels[o + 2] = 60;
-    }
-  }
-  fs.writeFileSync(ppm, Buffer.concat([Buffer.from(rows[0]), pixels]));
-  execFileSync("ffmpeg", ["-y", "-i", ppm, jpg], { stdio: "ignore" });
-  return fs.readFileSync(jpg);
+  return AERIAL_JPEG;
 }
 
 export function cadastreGeojson() {
