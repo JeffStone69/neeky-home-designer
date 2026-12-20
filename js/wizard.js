@@ -5,6 +5,7 @@ import { PRESETS, generateFromSpec } from "./generate.js";
 import { bounds, uid } from "./geom.js";
 import { cloneSite, defaultSite, normalizeSite, stampStumpHeights, uphillSide } from "./site.js";
 import { cloneTerrain, hasTerrain, terrainPreset } from "./terrain.js";
+import { seatFoundation } from "./place.js";
 import { applySiteToPlan, applyWizard, siteFromWizard, TEMPLATE_ORDER } from "./templates.js";
 
 export const WIZARD_PRESETS = {
@@ -242,6 +243,7 @@ export function buildWizardPlan(draft) {
   if (draft.nudgeX || draft.nudgeZ) shiftPlan(plan, Number(draft.nudgeX) || 0, Number(draft.nudgeZ) || 0);
   plan.site = site;
   plan.stumps = stampStumpHeights(plan.stumps || [], site, plan);
+  seatFoundation(plan);
   return plan;
 }
 

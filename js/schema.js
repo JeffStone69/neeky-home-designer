@@ -213,6 +213,9 @@ export function validatePlan(data) {
     } else if (d.kind != null && d.kind !== "deck" && d.kind !== "veranda") {
       errors.push(`Deck ${i + 1} must be a deck or a veranda.`);
     }
+    if (d?.rot != null && !Number.isFinite(Number(d.rot))) {
+      errors.push(`Deck ${i + 1} has a rotation that is not a finite number.`);
+    }
   });
   (Array.isArray(data.steps) ? data.steps : []).forEach((s, i) => {
     if (!s || !Number.isFinite(Number(s.x)) || !Number.isFinite(Number(s.z))) {
@@ -464,6 +467,15 @@ export function validatePlan(data) {
     if (data.site.water != null && normalizeWater(data.site.water) == null) {
       errors.push(`Site water must be a height from ${TERRAIN_H_MIN} to ${TERRAIN_H_MAX} m.`);
     }
+    if (data.site.floorY != null) {
+      const floorY = Number(data.site.floorY);
+      if (!Number.isFinite(floorY) || floorY < -8 || floorY > 12) {
+        errors.push("Site floor elevation must be from -8 to 12 m.");
+      }
+    }
+    if (data.site.autoSeat != null && typeof data.site.autoSeat !== "boolean") {
+      errors.push("Site auto-seat must be true or false.");
+    }
   }
   if (data.basement != null && (typeof data.basement !== "object" || Array.isArray(data.basement))) {
     errors.push("Basement must be an object.");
@@ -528,6 +540,7 @@ export function validatePlan(data) {
     }
     if (e.tilt != null && !Number.isFinite(Number(e.tilt))) errors.push(`Equipment ${i + 1} has a tilt that is not a finite number.`);
     if (e.azimuth != null && !Number.isFinite(Number(e.azimuth))) errors.push(`Equipment ${i + 1} has an azimuth that is not a finite number.`);
+    if (e.rot != null && !Number.isFinite(Number(e.rot))) errors.push(`Equipment ${i + 1} has a rotation that is not a finite number.`);
     if (e.mount != null && !MOUNTS.includes(e.mount)) errors.push(`Equipment ${i + 1} must sit on the ground, a deck, or a flat area.`);
   });
   if (data.walls != null && !Array.isArray(data.walls)) errors.push("Walls must be a list.");
@@ -594,14 +607,18 @@ export function serializePlan(state) {
       name: f.name || "",
       locked: !!f.locked,
     })),
-    decks: (state.decks || []).map((d) => ({
-      kind: d.kind === "veranda" ? "veranda" : "deck",
-      name: d.name || "",
-      x: d.x,
-      z: d.z,
-      w: d.w,
-      d: d.d,
-    })),
+    decks: (state.decks || []).map((d) => {
+      const row = {
+        kind: d.kind === "veranda" ? "veranda" : "deck",
+        name: d.name || "",
+        x: d.x,
+        z: d.z,
+        w: d.w,
+        d: d.d,
+      };
+      if (Number(d.rot)) row.rot = Number(d.rot);
+      return row;
+    }),
     steps: (state.steps || []).map((s) => ({
       x: s.x,
       z: s.z,
@@ -669,6 +686,7 @@ export function serializePlan(state) {
         d: item.d,
         tilt: item.tilt,
         azimuth: item.azimuth,
+        ...(Number(item.rot) ? { rot: Number(item.rot) } : {}),
       };
     }).filter(Boolean),
   };
@@ -724,6 +742,7 @@ export function deserializePlan(data) {
     z: Number(d.z),
     w: Number(d.w),
     d: Number(d.d),
+    rot: finiteNum(d.rot, 0),
   }));
   const steps = (data.steps || []).map((s) => ({
     id: uid("steps"),

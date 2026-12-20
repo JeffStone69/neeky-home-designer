@@ -947,7 +947,8 @@
   z-index: 6;
 }
 
-.app[data-terrain="on"] .terrain-panel {
+.app[data-terrain="on"] .terrain-panel,
+.app[data-place-mode="on"] .place-panel {
   display: flex;
 }
 
@@ -3226,18 +3227,33 @@ function normalizeEquip(e) {
     d: Math.abs(d)
   };
 }
+function rotateEquipPoint(x, z, cx, cz, rot) {
+  if (!rot) return [x, z];
+  const dx = x - cx;
+  const dz = z - cz;
+  const c = Math.cos(rot);
+  const s = Math.sin(rot);
+  return [cx + dx * c - dz * s, cz + dx * s + dz * c];
+}
 function equipmentCorners(eq) {
   const r = normalizeEquip(eq);
+  const rot = Number(r.rot) || 0;
+  const cx = r.x + r.w / 2;
+  const cz = r.z + r.d / 2;
   return [
     [r.x, r.z],
     [r.x + r.w, r.z],
     [r.x + r.w, r.z + r.d],
     [r.x, r.z + r.d]
-  ];
+  ].map(([x, z]) => rotateEquipPoint(x, z, cx, cz, rot));
 }
 function pointInEquipment(p, eq) {
-  const c = equipmentCorners(eq);
-  return p[0] >= c[0][0] - 1e-6 && p[0] <= c[2][0] + 1e-6 && p[1] >= c[0][1] - 1e-6 && p[1] <= c[2][1] + 1e-6;
+  const r = normalizeEquip(eq);
+  const rot = Number(r.rot) || 0;
+  const cx = r.x + r.w / 2;
+  const cz = r.z + r.d / 2;
+  const local = rotateEquipPoint(p[0], p[1], cx, cz, -rot);
+  return local[0] >= r.x - 1e-6 && local[0] <= r.x + r.w + 1e-6 && local[1] >= r.z - 1e-6 && local[1] <= r.z + r.d + 1e-6;
 }
 function cleanEquipment(raw) {
   if (!raw || typeof raw !== "object") return null;
@@ -3261,7 +3277,8 @@ function cleanEquipment(raw) {
     w: rect2.w,
     d: rect2.d,
     tilt: Math.min(90, Math.max(0, finite(raw.tilt, kind === "array" ? ARRAY_TILT : 0))),
-    azimuth
+    azimuth,
+    rot: finite(raw.rot, 0)
   };
 }
 var SUNSHINE_COAST_PSH, LOW_MONTH_PSH, BELLI_QUOTE, ARRAY_TILT, POWER_NOTE, EQUIP_KINDS, MOUNTS, EQUIP, TINY_HOME_APPLIANCES, HOUSE_PEAK_HOURS, GEN_HEADROOM, GEN_PF;
@@ -3309,20 +3326,34 @@ var init_power = __esm({
 function normalizeDeck(d) {
   const x = d.w < 0 ? d.x + d.w : d.x;
   const z = d.d < 0 ? d.z + d.d : d.z;
-  return { ...d, x, z, w: Math.abs(d.w), d: Math.abs(d.d) };
+  const rot = Number(d.rot);
+  return { ...d, x, z, w: Math.abs(d.w), d: Math.abs(d.d), rot: Number.isFinite(rot) ? rot : 0 };
+}
+function rotateAround(x, z, cx, cz, rot) {
+  if (!rot) return [x, z];
+  const dx = x - cx;
+  const dz = z - cz;
+  const c = Math.cos(rot);
+  const s = Math.sin(rot);
+  return [cx + dx * c - dz * s, cz + dx * s + dz * c];
 }
 function deckCorners(d) {
   const r = normalizeDeck(d);
+  const cx = r.x + r.w / 2;
+  const cz = r.z + r.d / 2;
   return [
     [r.x, r.z],
     [r.x + r.w, r.z],
     [r.x + r.w, r.z + r.d],
     [r.x, r.z + r.d]
-  ];
+  ].map(([x, z]) => rotateAround(x, z, cx, cz, r.rot));
 }
 function pointInDeck(p, d) {
   const r = normalizeDeck(d);
-  return p[0] >= r.x - 1e-6 && p[0] <= r.x + r.w + 1e-6 && p[1] >= r.z - 1e-6 && p[1] <= r.z + r.d + 1e-6;
+  const cx = r.x + r.w / 2;
+  const cz = r.z + r.d / 2;
+  const local = rotateAround(p[0], p[1], cx, cz, -r.rot);
+  return local[0] >= r.x - 1e-6 && local[0] <= r.x + r.w + 1e-6 && local[1] >= r.z - 1e-6 && local[1] <= r.z + r.d + 1e-6;
 }
 function stepCorners(step) {
   const ang = step.rot || 0;
@@ -3876,6 +3907,12 @@ function normalizeSite(raw) {
     access: SITE_FALLS.includes(raw.access) ? raw.access : d.access,
     foundation: SITE_FOUNDATIONS.includes(raw.foundation) ? raw.foundation : d.foundation
   };
+  let floorY = Number(raw.floorY);
+  if (Number.isFinite(floorY)) {
+    floorY = Math.min(12, Math.max(-8, roundMm2(floorY)));
+    if (floorY !== 0) site.floorY = floorY;
+  }
+  if (raw.autoSeat === false) site.autoSeat = false;
   const sections = normalizeSections(raw.sections);
   if (sections.length) site.sections = sections;
   const terrain = normalizeTerrain(raw.terrain);
@@ -3928,20 +3965,25 @@ function stumpHeightAt(x, z, site, samples) {
   const drop = Math.max(0, extreme - (x * ux + z * uz)) * slope;
   return roundMm2(s.clearance + drop);
 }
+function floorYOf(plan) {
+  const n = Number(plan?.site?.floorY);
+  return Number.isFinite(n) ? n : 0;
+}
 function stampStumpHeights(stumps, site, plan) {
   const list = stumps || [];
   if (!site || !list.length) return list.map((s) => ({ ...s }));
+  const floorY = floorYOf({ site });
   if (hasSections(site) || hasTerrain(site)) {
     const host = { ...plan || {}, site, stumps: list, walls: plan?.walls || [] };
     return list.map((s) => ({
       ...s,
-      height: roundMm2(Math.max(0.05, -groundHeight(Number(s.x), Number(s.z), host)))
+      height: roundMm2(Math.max(0.05, floorY - groundHeight(Number(s.x), Number(s.z), host)))
     }));
   }
   const samples = list.map((s) => [Number(s.x), Number(s.z)]);
   return list.map((s) => ({
     ...s,
-    height: stumpHeightAt(Number(s.x), Number(s.z), site, samples)
+    height: roundMm2(stumpHeightAt(Number(s.x), Number(s.z), site, samples) + floorY)
   }));
 }
 function groundSamples(plan) {
@@ -4012,10 +4054,11 @@ function treadsToGrade(step, plan) {
   const ang = Number(step?.rot) || 0;
   const runX = Math.cos(ang);
   const runZ = Math.sin(ang);
-  if (-groundHeight(x0, z0, plan) <= 0.02) return 0;
+  const floorY = floorYOf(plan);
+  if (floorY - groundHeight(x0, z0, plan) <= 0.02) return 0;
   for (let n = 1; n < MAX_TREADS; n++) {
     const ground = groundHeight(x0 + runX * going * n, z0 + runZ * going * n, plan);
-    if (-rise * n <= ground + 0.02) return n;
+    if (floorY - rise * n <= ground + 0.02) return n;
   }
   return MAX_TREADS;
 }
@@ -40939,6 +40982,7 @@ function buildHouse(plan, selectedRoomId = null) {
     const slab = new Mesh(new BoxGeometry(r.w, 0.08, r.d), timber);
     slab.name = "deck";
     slab.position.set(r.x + r.w / 2, 0.04, r.z + r.d / 2);
+    slab.rotation.y = -(r.rot || 0);
     slab.receiveShadow = true;
     slab.castShadow = true;
     slab.userData.deckId = deck.id;
@@ -40947,6 +40991,7 @@ function buildHouse(plan, selectedRoomId = null) {
       const roof = new Mesh(new BoxGeometry(r.w, 0.05, r.d), plasterMat);
       roof.name = "deck";
       roof.position.set(r.x + r.w / 2, 2.35, r.z + r.d / 2);
+      roof.rotation.y = -(r.rot || 0);
       house.add(roof);
       for (const p of deckCorners(r)) {
         const post = new Mesh(new BoxGeometry(0.09, 2.35 + drop2, 0.09), postMat);
@@ -41073,7 +41118,7 @@ function buildHouse(plan, selectedRoomId = null) {
     const g = new Group();
     g.name = "equipment";
     g.position.set((Number(eq.x) || 0) + w / 2, base, (Number(eq.z) || 0) + d / 2);
-    g.rotation.y = -azimuth;
+    g.rotation.y = -azimuth - (Number(eq.rot) || 0);
     const panel = new Mesh(new BoxGeometry(w, 0.05, d), selected ? arraySelMat : arrayMat);
     panel.rotation.x = tilt;
     panel.position.y = Math.sin(tilt) * (d / 2);
@@ -41096,6 +41141,7 @@ function buildHouse(plan, selectedRoomId = null) {
     );
     mesh.name = "equipment";
     mesh.position.set((Number(eq.x) || 0) + w / 2, (onSoil ? -drop2 : 0) + h / 2, (Number(eq.z) || 0) + d / 2);
+    mesh.rotation.y = -(Number(eq.rot) || 0);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData.equipId = eq.id;
@@ -43249,6 +43295,7 @@ function createView3D(canvas) {
     addGrid(plan);
     const built = buildHouse(plan, selectedRoomId);
     while (built.children.length) house.add(built.children[0]);
+    house.position.y = floorYOf(plan);
     placeSun(plan);
     applyPlanLayers(plan);
   }
@@ -43401,7 +43448,24 @@ function createView3D(canvas) {
     dirty = true;
   }
   let terrainDrag = null;
+  let placeOn = false;
+  let placeDrag = null;
+  let onPlaceDown = null;
+  let onPlaceMove = null;
+  let onPlaceUp = null;
   canvas.addEventListener("pointerdown", (e) => {
+    if (placeOn && e.button === 0) {
+      const hit = pickGround(e);
+      if (!hit) return;
+      placeDrag = { id: e.pointerId };
+      controls.enabled = false;
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+      }
+      onPlaceDown?.(hit, e);
+      return;
+    }
     if (terrainOn && e.button === 0) {
       const hit = pickGround(e);
       if (!hit) return;
@@ -43430,6 +43494,11 @@ function createView3D(canvas) {
   });
   let press = null;
   canvas.addEventListener("pointermove", (e) => {
+    if (placeOn) {
+      const hit = pickGround(e);
+      if (placeDrag && e.pointerId === placeDrag.id && hit) onPlaceMove?.(hit, e);
+      if (placeDrag) return;
+    }
     if (terrainOn) {
       const hit = pickGround(e);
       if (hit) onTerrainHover?.(hit);
@@ -43448,6 +43517,12 @@ function createView3D(canvas) {
   });
   canvas.addEventListener("pointerup", (e) => {
     if (look && e.pointerId === look.id) look = null;
+    if (placeDrag && e.pointerId === placeDrag.id) {
+      const hit = pickGround(e);
+      placeDrag = null;
+      controls.enabled = true;
+      onPlaceUp?.(hit, e);
+    }
     if (terrainDrag && e.pointerId === terrainDrag.id) {
       const hit = pickGround(e);
       terrainDrag = null;
@@ -43468,14 +43543,14 @@ function createView3D(canvas) {
     if (hit) onContext(hit, e.clientX, e.clientY);
   });
   canvas.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || terrainOn) return;
+    if (e.button !== 0 || terrainOn || placeOn) return;
     press = { x: e.clientX, y: e.clientY, id: e.pointerId, dragged: false };
   });
   canvas.addEventListener("pointerup", (e) => {
     if (!press || e.pointerId !== press.id) return;
     const dragged = press.dragged || pointerDragged(e.clientX - press.x, e.clientY - press.y);
     press = null;
-    if (dragged || e.button !== 0 || terrainOn) return;
+    if (dragged || e.button !== 0 || terrainOn || placeOn) return;
     const hit = pickHit2(e);
     if (!hit) {
       onEmptyClick?.();
@@ -43519,9 +43594,19 @@ function createView3D(canvas) {
     },
     setTerrainMode(on) {
       terrainOn = Boolean(on);
-      controls.enableRotate = !terrainOn;
+      controls.enableRotate = !terrainOn && !placeOn;
       canvas.dataset.terrainMode = terrainOn ? "1" : "0";
       if (lastPlan) syncHover(lastPlan);
+    },
+    setPlaceMode(on) {
+      placeOn = Boolean(on);
+      controls.enableRotate = !terrainOn && !placeOn;
+      canvas.dataset.placeMode = placeOn ? "1" : "0";
+    },
+    setPlaceHandlers(handlers = {}) {
+      onPlaceDown = handlers.down || null;
+      onPlaceMove = handlers.move || null;
+      onPlaceUp = handlers.up || null;
     },
     setTerrainHover(plan) {
       lastPlan = plan;
@@ -43990,7 +44075,7 @@ function createCommands(state, api) {
     if (!state.site) return;
     const site = normalizeSite(state.site);
     const d = defaultSite();
-    const plain = site.grade === d.grade && site.fall === d.fall && site.clearance === d.clearance && site.access === d.access && site.foundation === d.foundation && !site.sections && !site.terrain && site.water == null;
+    const plain = site.grade === d.grade && site.fall === d.fall && site.clearance === d.clearance && site.access === d.access && site.foundation === d.foundation && !site.sections && !site.terrain && site.water == null && site.floorY == null && site.autoSeat !== false;
     state.site = plain ? null : site;
   }
   function writeTerrain(terrain) {
@@ -48396,6 +48481,9 @@ function validatePlan(data) {
     } else if (d.kind != null && d.kind !== "deck" && d.kind !== "veranda") {
       errors.push(`Deck ${i + 1} must be a deck or a veranda.`);
     }
+    if (d?.rot != null && !Number.isFinite(Number(d.rot))) {
+      errors.push(`Deck ${i + 1} has a rotation that is not a finite number.`);
+    }
   });
   (Array.isArray(data.steps) ? data.steps : []).forEach((s, i) => {
     if (!s || !Number.isFinite(Number(s.x)) || !Number.isFinite(Number(s.z))) {
@@ -48647,6 +48735,15 @@ function validatePlan(data) {
     if (data.site.water != null && normalizeWater(data.site.water) == null) {
       errors.push(`Site water must be a height from ${TERRAIN_H_MIN} to ${TERRAIN_H_MAX} m.`);
     }
+    if (data.site.floorY != null) {
+      const floorY = Number(data.site.floorY);
+      if (!Number.isFinite(floorY) || floorY < -8 || floorY > 12) {
+        errors.push("Site floor elevation must be from -8 to 12 m.");
+      }
+    }
+    if (data.site.autoSeat != null && typeof data.site.autoSeat !== "boolean") {
+      errors.push("Site auto-seat must be true or false.");
+    }
   }
   if (data.basement != null && (typeof data.basement !== "object" || Array.isArray(data.basement))) {
     errors.push("Basement must be an object.");
@@ -48711,6 +48808,7 @@ function validatePlan(data) {
     }
     if (e.tilt != null && !Number.isFinite(Number(e.tilt))) errors.push(`Equipment ${i + 1} has a tilt that is not a finite number.`);
     if (e.azimuth != null && !Number.isFinite(Number(e.azimuth))) errors.push(`Equipment ${i + 1} has an azimuth that is not a finite number.`);
+    if (e.rot != null && !Number.isFinite(Number(e.rot))) errors.push(`Equipment ${i + 1} has a rotation that is not a finite number.`);
     if (e.mount != null && !MOUNTS.includes(e.mount)) errors.push(`Equipment ${i + 1} must sit on the ground, a deck, or a flat area.`);
   });
   if (data.walls != null && !Array.isArray(data.walls)) errors.push("Walls must be a list.");
@@ -48774,14 +48872,18 @@ function serializePlan(state) {
       name: f.name || "",
       locked: !!f.locked
     })),
-    decks: (state.decks || []).map((d) => ({
-      kind: d.kind === "veranda" ? "veranda" : "deck",
-      name: d.name || "",
-      x: d.x,
-      z: d.z,
-      w: d.w,
-      d: d.d
-    })),
+    decks: (state.decks || []).map((d) => {
+      const row = {
+        kind: d.kind === "veranda" ? "veranda" : "deck",
+        name: d.name || "",
+        x: d.x,
+        z: d.z,
+        w: d.w,
+        d: d.d
+      };
+      if (Number(d.rot)) row.rot = Number(d.rot);
+      return row;
+    }),
     steps: (state.steps || []).map((s) => ({
       x: s.x,
       z: s.z,
@@ -48846,7 +48948,8 @@ function serializePlan(state) {
         w: item2.w,
         d: item2.d,
         tilt: item2.tilt,
-        azimuth: item2.azimuth
+        azimuth: item2.azimuth,
+        ...Number(item2.rot) ? { rot: Number(item2.rot) } : {}
       };
     }).filter(Boolean)
   };
@@ -48900,7 +49003,8 @@ function deserializePlan(data) {
     x: Number(d.x),
     z: Number(d.z),
     w: Number(d.w),
-    d: Number(d.d)
+    d: Number(d.d),
+    rot: finiteNum(d.rot, 0)
   }));
   const steps = (data.steps || []).map((s) => ({
     id: uid("steps"),
@@ -49034,6 +49138,397 @@ init_insulation();
 init_power();
 init_roof();
 init_sun();
+
+// js/place.js
+init_basement();
+init_elements();
+init_geom();
+init_mep();
+init_power();
+init_roof();
+init_site();
+init_terrain();
+var COMPASS2 = ["east", "north", "west", "south"];
+function roundMm13(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function roundRot2(n) {
+  return Math.round(n * 1e6) / 1e6;
+}
+function rotatePoint(x, z, cx, cz, angle2) {
+  const dx = x - cx;
+  const dz = z - cz;
+  const c = Math.cos(angle2);
+  const s = Math.sin(angle2);
+  return [roundMm13(cx + dx * c - dz * s), roundMm13(cz + dx * s + dz * c)];
+}
+function movePair(p, dx, dz) {
+  if (!p) return p;
+  p[0] = roundMm13(p[0] + dx);
+  p[1] = roundMm13(p[1] + dz);
+  return p;
+}
+function spinPair(p, cx, cz, angle2) {
+  if (!p) return p;
+  const n = rotatePoint(p[0], p[1], cx, cz, angle2);
+  p[0] = n[0];
+  p[1] = n[1];
+  return p;
+}
+function rectCentre(item2) {
+  return [(Number(item2.x) || 0) + (Number(item2.w) || 0) / 2, (Number(item2.z) || 0) + (Number(item2.d) || 0) / 2];
+}
+function setRectCentre(item2, cx, cz) {
+  item2.x = roundMm13(cx - (Number(item2.w) || 0) / 2);
+  item2.z = roundMm13(cz - (Number(item2.d) || 0) / 2);
+}
+function rotateCompass(side, angle2) {
+  if (!side || side === "none") return side;
+  const i = COMPASS2.indexOf(side);
+  if (i < 0) return side;
+  const turns = Math.round(angle2 / (Math.PI / 2));
+  if (!turns) return side;
+  return COMPASS2[(i + turns + 16) % 4];
+}
+function assemblyPoints(plan) {
+  const pts = [];
+  for (const w of plan?.walls || []) {
+    if (w.a) pts.push(w.a);
+    if (w.b) pts.push(w.b);
+  }
+  for (const l of plan?.labels || []) if (l.at) pts.push(l.at);
+  for (const d of plan?.decks || []) pts.push(...deckCorners(d));
+  for (const s of plan?.stumps || []) pts.push([s.x, s.z]);
+  for (const s of plan?.steps || []) pts.push([s.x, s.z]);
+  for (const f of plan?.furniture || []) pts.push([f.x, f.z]);
+  for (const e of plan?.equipment || []) pts.push(...equipmentCorners(e));
+  for (const f of plan?.fittings || []) pts.push([f.x, f.z]);
+  for (const f of plan?.fixtures || []) pts.push([f.x, f.z]);
+  for (const c of [...plan?.cables || [], ...plan?.pipes || []]) {
+    if (c.a) pts.push(c.a);
+    if (c.b) pts.push(c.b);
+  }
+  const mep = cloneMep(plan?.mep);
+  for (const wall of mep.wetWalls) pts.push(wall.a, wall.b);
+  for (const duct of mep.ducts) pts.push(duct.a, duct.b);
+  for (const node of mep.nodes) pts.push([node.x, node.z]);
+  if (plan?.basement) {
+    const b = plan.basement;
+    pts.push([b.x, b.z], [b.x + b.w, b.z], [b.x + b.w, b.z + b.d], [b.x, b.z + b.d]);
+  }
+  return pts.filter((p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+}
+function assemblyBounds(plan) {
+  const pts = assemblyPoints(plan);
+  const box = bounds(plan?.walls || []);
+  if (!pts.length) return box;
+  let minX = Infinity;
+  let minZ = Infinity;
+  let maxX = -Infinity;
+  let maxZ = -Infinity;
+  for (const p of pts) {
+    minX = Math.min(minX, p[0]);
+    minZ = Math.min(minZ, p[1]);
+    maxX = Math.max(maxX, p[0]);
+    maxZ = Math.max(maxZ, p[1]);
+  }
+  return { minX, minZ, maxX, maxZ, w: maxX - minX, h: maxZ - minZ };
+}
+function assemblyPivot(plan) {
+  const box = bounds(plan?.walls || []) || assemblyBounds(plan);
+  if (!box) return [0, 0];
+  return [roundMm13((box.minX + box.maxX) / 2), roundMm13((box.minZ + box.maxZ) / 2)];
+}
+function rotateHandle(plan) {
+  const box = assemblyBounds(plan);
+  const pivot = assemblyPivot(plan);
+  if (!box) return [pivot[0], pivot[1] + 2];
+  return [pivot[0], roundMm13(box.maxZ + 1.4)];
+}
+function translateAssembly(plan, dx, dz) {
+  if (!plan || !dx && !dz) return plan;
+  const shift = (p) => movePair(p, dx, dz);
+  for (const w of plan.walls || []) {
+    shift(w.a);
+    shift(w.b);
+  }
+  for (const l of plan.labels || []) if (l.at) shift(l.at);
+  for (const p of plan.pins || []) shift(p);
+  for (const key of ["furniture", "decks", "steps", "stumps", "fittings", "fixtures", "equipment"]) {
+    for (const item2 of plan[key] || []) {
+      if (Number.isFinite(item2.x)) item2.x = roundMm13(item2.x + dx);
+      if (Number.isFinite(item2.z)) item2.z = roundMm13(item2.z + dz);
+    }
+  }
+  for (const c of [...plan.cables || [], ...plan.pipes || []]) {
+    shift(c.a);
+    shift(c.b);
+  }
+  if (plan.mep) {
+    const mep = cloneMep(plan.mep);
+    for (const wall of mep.wetWalls) {
+      shift(wall.a);
+      shift(wall.b);
+    }
+    for (const duct of mep.ducts) {
+      shift(duct.a);
+      shift(duct.b);
+    }
+    for (const node of mep.nodes) {
+      node.x = roundMm13(node.x + dx);
+      node.z = roundMm13(node.z + dz);
+    }
+    plan.mep = mep;
+  }
+  if (plan.basement) {
+    const b = cloneBasement(plan.basement);
+    b.x = roundMm13(b.x + dx);
+    b.z = roundMm13(b.z + dz);
+    plan.basement = b;
+  }
+  return plan;
+}
+function rotateAssembly(plan, angle2, pivot = null) {
+  if (!plan || !angle2) return plan;
+  const [cx, cz] = pivot || assemblyPivot(plan);
+  const spin2 = (p) => spinPair(p, cx, cz, angle2);
+  for (const w of plan.walls || []) {
+    spin2(w.a);
+    spin2(w.b);
+  }
+  for (const l of plan.labels || []) if (l.at) spin2(l.at);
+  for (const p of plan.pins || []) spin2(p);
+  for (const item2 of [...plan.furniture || [], ...plan.steps || [], ...plan.stumps || [], ...plan.fittings || [], ...plan.fixtures || []]) {
+    const n = rotatePoint(item2.x, item2.z, cx, cz, angle2);
+    item2.x = n[0];
+    item2.z = n[1];
+  }
+  for (const f of plan.furniture || []) f.rot = roundRot2((f.rot || 0) + angle2);
+  for (const s of plan.steps || []) s.rot = roundRot2((s.rot || 0) + angle2);
+  for (const d of plan.decks || []) {
+    const [mx, mz] = rectCentre(d);
+    const n = rotatePoint(mx, mz, cx, cz, angle2);
+    setRectCentre(d, n[0], n[1]);
+    d.rot = roundRot2((Number(d.rot) || 0) + angle2);
+  }
+  for (const e of plan.equipment || []) {
+    const [mx, mz] = rectCentre(e);
+    const n = rotatePoint(mx, mz, cx, cz, angle2);
+    setRectCentre(e, n[0], n[1]);
+    e.rot = roundRot2((Number(e.rot) || 0) + angle2);
+    if (Number.isFinite(Number(e.azimuth))) {
+      e.azimuth = ((Number(e.azimuth) + angle2 * 180 / Math.PI) % 360 + 360) % 360;
+    }
+  }
+  for (const c of [...plan.cables || [], ...plan.pipes || []]) {
+    spin2(c.a);
+    spin2(c.b);
+  }
+  if (plan.mep) {
+    const mep = cloneMep(plan.mep);
+    for (const wall of mep.wetWalls) {
+      spin2(wall.a);
+      spin2(wall.b);
+    }
+    for (const duct of mep.ducts) {
+      spin2(duct.a);
+      spin2(duct.b);
+    }
+    for (const node of mep.nodes) {
+      const n = rotatePoint(node.x, node.z, cx, cz, angle2);
+      node.x = n[0];
+      node.z = n[1];
+    }
+    plan.mep = mep;
+  }
+  if (plan.basement) {
+    const b = cloneBasement(plan.basement);
+    const [mx, mz] = rectCentre(b);
+    const n = rotatePoint(mx, mz, cx, cz, angle2);
+    setRectCentre(b, n[0], n[1]);
+    b.stairRot = roundRot2((b.stairRot || 0) + angle2);
+    b.extend = rotateCompass(b.extend, angle2);
+    b.ramp = rotateCompass(b.ramp, angle2);
+    plan.basement = b;
+  }
+  if (plan.roof) {
+    plan.roof = cloneRoof({ ...plan.roof, high: rotateCompass(plan.roof.high, angle2) });
+  }
+  if (plan.site?.access) {
+    plan.site = { ...plan.site, access: rotateCompass(plan.site.access, angle2) };
+  }
+  return plan;
+}
+function footprintSamples(plan) {
+  const box = bounds(plan?.walls || []) || assemblyBounds(plan);
+  const pts = [];
+  if (box) {
+    const xs = [box.minX, (box.minX + box.maxX) / 2, box.maxX];
+    const zs = [box.minZ, (box.minZ + box.maxZ) / 2, box.maxZ];
+    for (const x of xs) for (const z of zs) pts.push([x, z]);
+  }
+  for (const s of plan?.stumps || []) pts.push([Number(s.x), Number(s.z)]);
+  for (const d of plan?.decks || []) pts.push(...deckCorners(d));
+  return pts.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+}
+function highestGround(plan) {
+  const pts = footprintSamples(plan);
+  if (!pts.length) return groundHeight(0, 0, plan);
+  let high = -Infinity;
+  for (const p of pts) high = Math.max(high, groundHeight(p[0], p[1], plan));
+  return high;
+}
+function seatedFloorY(plan) {
+  const site = plan?.site;
+  if (!site) return 0;
+  const high = highestGround(plan);
+  if (site.foundation === "slab") return roundMm13(high);
+  const clearance = Number(site.clearance);
+  return roundMm13(high + (Number.isFinite(clearance) ? clearance : 0.45));
+}
+function ensureWorldTerrain(plan) {
+  if (!plan) return plan;
+  if (!plan.site) return plan;
+  if (hasTerrain(plan.site)) return plan;
+  if (!(plan.site.grade > 0) && !(plan.site.sections || []).length) return plan;
+  plan.site = { ...plan.site, terrain: bakeTerrain(plan) };
+  return plan;
+}
+function expandTerrainForAssembly(plan) {
+  if (!hasTerrain(plan?.site)) return plan;
+  const terrain = plan.site.terrain;
+  const box = assemblyBounds(plan);
+  if (!box) return plan;
+  const pad = 6;
+  const minX = box.minX - pad;
+  const minZ = box.minZ - pad;
+  const maxX = box.maxX + pad;
+  const maxZ = box.maxZ + pad;
+  const tMaxX = terrain.x + terrain.cols * terrain.cell;
+  const tMaxZ = terrain.z + terrain.rows * terrain.cell;
+  if (minX >= terrain.x && minZ >= terrain.z && maxX <= tMaxX && maxZ <= tMaxZ) return plan;
+  const cell = terrain.cell;
+  let x0 = Math.min(terrain.x, Math.floor(minX / cell) * cell);
+  let z0 = Math.min(terrain.z, Math.floor(minZ / cell) * cell);
+  let x1 = Math.max(tMaxX, Math.ceil(maxX / cell) * cell);
+  let z1 = Math.max(tMaxZ, Math.ceil(maxZ / cell) * cell);
+  let cols = Math.round((x1 - x0) / cell);
+  let rows = Math.round((z1 - z0) / cell);
+  if (cols > TERRAIN_MAX_CELLS) {
+    const extra = cols - TERRAIN_MAX_CELLS;
+    x0 += Math.floor(extra / 2) * cell;
+    cols = TERRAIN_MAX_CELLS;
+    x1 = x0 + cols * cell;
+  }
+  if (rows > TERRAIN_MAX_CELLS) {
+    const extra = rows - TERRAIN_MAX_CELLS;
+    z0 += Math.floor(extra / 2) * cell;
+    rows = TERRAIN_MAX_CELLS;
+    z1 = z0 + rows * cell;
+  }
+  const host = { ...plan, site: { ...plan.site, terrain: void 0 } };
+  const next = makeTerrain({ x: x0, z: z0, cell, cols, rows }, (x, z) => {
+    const sampled = sampleTerrain(terrain, x, z);
+    if (sampled != null) return sampled;
+    return groundHeight(x, z, host);
+  });
+  plan.site = { ...plan.site, terrain: next };
+  return plan;
+}
+function restampSteps(plan) {
+  if (!plan?.site) return plan;
+  for (const step of plan.steps || []) {
+    const needed = treadsToGrade(step, plan);
+    if (needed > 0) step.count = Math.max(1, needed);
+  }
+  return plan;
+}
+function seatFoundation(plan, opts = {}) {
+  if (!plan) return plan;
+  if (opts.anchorTerrain) ensureWorldTerrain(plan);
+  expandTerrainForAssembly(plan);
+  if (!plan.site) return plan;
+  const auto = opts.autoSeat ?? plan.site.autoSeat !== false;
+  if (auto) {
+    const y = seatedFloorY(plan);
+    if (Math.abs(y) < 1e-9) {
+      const next = { ...plan.site };
+      delete next.floorY;
+      plan.site = next;
+    } else {
+      plan.site = { ...plan.site, floorY: y };
+    }
+  }
+  if (plan.stumps?.length) plan.stumps = stampStumpHeights(plan.stumps, plan.site, plan);
+  restampSteps(plan);
+  return plan;
+}
+function stumpRange(plan) {
+  const heights = (plan?.stumps || []).map((s) => Number(s.height)).filter(Number.isFinite);
+  if (!heights.length) return { min: 0, max: 0, count: 0 };
+  return { min: Math.min(...heights), max: Math.max(...heights), count: heights.length };
+}
+function placementReadout(plan) {
+  const pivot = assemblyPivot(plan);
+  const range = stumpRange(plan);
+  return {
+    x: pivot[0],
+    z: pivot[1],
+    floorY: floorYOf(plan),
+    minStump: range.min,
+    maxStump: range.max,
+    stumps: range.count,
+    clearance: plan?.site?.clearance ?? 0.45
+  };
+}
+function cloneAssembly(plan) {
+  return {
+    walls: (plan.walls || []).map((w) => ({ ...w, a: [...w.a], b: [...w.b] })),
+    labels: (plan.labels || []).map((l) => ({ ...l, at: l.at ? [...l.at] : l.at })),
+    pins: (plan.pins || []).map((p) => [...p]),
+    furniture: (plan.furniture || []).map((f) => ({ ...f })),
+    decks: (plan.decks || []).map((d) => ({ ...d })),
+    steps: (plan.steps || []).map((s) => ({ ...s })),
+    stumps: (plan.stumps || []).map((s) => ({ ...s })),
+    fittings: (plan.fittings || []).map((f) => ({ ...f })),
+    fixtures: (plan.fixtures || []).map((f) => ({ ...f })),
+    equipment: (plan.equipment || []).map((e) => ({ ...e })),
+    cables: (plan.cables || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b] })),
+    pipes: (plan.pipes || []).map((p) => ({ ...p, a: [...p.a], b: [...p.b] })),
+    mep: cloneMep(plan.mep),
+    basement: plan.basement ? cloneBasement(plan.basement) : null,
+    roof: plan.roof ? cloneRoof(plan.roof) : plan.roof,
+    site: plan.site ? { ...plan.site, terrain: plan.site.terrain ? cloneTerrain(plan.site.terrain) : plan.site.terrain } : plan.site
+  };
+}
+function restoreAssembly(plan, snap2) {
+  if (!plan || !snap2) return plan;
+  plan.walls = snap2.walls.map((w) => ({ ...w, a: [...w.a], b: [...w.b] }));
+  plan.labels = snap2.labels.map((l) => ({ ...l, at: l.at ? [...l.at] : l.at }));
+  plan.pins = snap2.pins.map((p) => [...p]);
+  plan.furniture = snap2.furniture.map((f) => ({ ...f }));
+  plan.decks = snap2.decks.map((d) => ({ ...d }));
+  plan.steps = snap2.steps.map((s) => ({ ...s }));
+  plan.stumps = snap2.stumps.map((s) => ({ ...s }));
+  plan.fittings = snap2.fittings.map((f) => ({ ...f }));
+  plan.fixtures = snap2.fixtures.map((f) => ({ ...f }));
+  plan.equipment = snap2.equipment.map((e) => ({ ...e }));
+  plan.cables = snap2.cables.map((c) => ({ ...c, a: [...c.a], b: [...c.b] }));
+  plan.pipes = snap2.pipes.map((p) => ({ ...p, a: [...p.a], b: [...p.b] }));
+  plan.mep = cloneMep(snap2.mep);
+  plan.basement = snap2.basement ? cloneBasement(snap2.basement) : null;
+  if (snap2.roof) plan.roof = cloneRoof(snap2.roof);
+  if (snap2.site) plan.site = { ...snap2.site, terrain: snap2.site.terrain ? cloneTerrain(snap2.site.terrain) : snap2.site.terrain };
+  return plan;
+}
+function applyPlacement(plan, { dx = 0, dz = 0, angle: angle2 = 0, pivot = null } = {}) {
+  if (dx || dz) translateAssembly(plan, dx, dz);
+  if (angle2) rotateAssembly(plan, angle2, pivot);
+  seatFoundation(plan, { anchorTerrain: true });
+  return plan;
+}
+
+// js/plan2d.js
 init_site();
 init_terrain();
 init_furniture();
@@ -49912,6 +50407,14 @@ function createPlan2D(canvas, getState, actions) {
     canvas.dataset.camZ = String(cam.z);
     canvas.dataset.planPlane = plane;
     canvas.dataset.utilityLens = normalizeLens(s.utilityLens);
+    canvas.dataset.place = s.placeMode ? "1" : "0";
+    const pivot = assemblyPivot(s);
+    const range = stumpRange(s);
+    canvas.dataset.houseX = pivot[0].toFixed(3);
+    canvas.dataset.houseZ = pivot[1].toFixed(3);
+    canvas.dataset.floorY = floorYOf(s).toFixed(3);
+    canvas.dataset.stumpMin = range.min.toFixed(3);
+    canvas.dataset.stumpMax = range.max.toFixed(3);
     drawGrid(cam);
     if (sees("ground")) drawTerrain(s, cam);
     if (sees("shadow")) drawShadow(cam);
@@ -50172,6 +50675,38 @@ function createPlan2D(canvas, getState, actions) {
     drawDimensions(cam, s.dimMode);
     drawNorth();
     drawSunRose();
+    if (s.placeMode) {
+      const box = assemblyBounds(s);
+      if (box) {
+        polyScreen(
+          [
+            [box.minX, box.minZ],
+            [box.maxX, box.minZ],
+            [box.maxX, box.maxZ],
+            [box.minX, box.maxZ]
+          ],
+          cam
+        );
+        ctx.strokeStyle = COLORS.accent;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([6, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      const handle = rotateHandle(s);
+      const pivotPt = assemblyPivot(s);
+      const a = toScreen(pivotPt, cam);
+      const b = toScreen(handle, cam);
+      ctx.strokeStyle = COLORS.accent;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.fillStyle = COLORS.accent;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (!s.walls.length && !s.chain && !(s.decks || []).length && !s.basement) {
       ctx.fillStyle = COLORS.muted;
       ctx.font = "500 16px IBM Plex Sans, sans-serif";
@@ -51579,6 +52114,7 @@ function applySiteToPlan(plan, site, opts = {}) {
   }
   plan.stumps = stampStumpHeights(plan.stumps || [], site, plan);
   placeUphillEntry(plan, site);
+  seatFoundation(plan);
   return plan;
 }
 function applyWizard(input) {
@@ -51821,6 +52357,7 @@ function buildWizardPlan(draft) {
   if (draft.nudgeX || draft.nudgeZ) shiftPlan2(plan, Number(draft.nudgeX) || 0, Number(draft.nudgeZ) || 0);
   plan.site = site;
   plan.stumps = stampStumpHeights(plan.stumps || [], site, plan);
+  seatFoundation(plan);
   return plan;
 }
 function withPreservedSite(plan, site) {
@@ -51835,7 +52372,7 @@ var UNSUPPORTED_TERRAIN_MESSAGE = "This file cannot be read offline. Export an u
 var RELIEF_WARN_M = 16;
 var POINT_PERCENTILE = 0.1;
 var REJECT_EXT = /* @__PURE__ */ new Set(["blend", "fbx", "usdz", "spz", "laz", "usd", "usda", "usdc"]);
-function roundMm13(n) {
+function roundMm14(n) {
   return Math.round(n * 1e3) / 1e3;
 }
 function asBytes(input) {
@@ -51932,7 +52469,7 @@ function chooseGrid(box, opts) {
   if (!Number.isFinite(cell) || cell <= 0) cell = TERRAIN_CELL;
   cell = Math.min(2, Math.max(0.25, cell));
   while ((spanX / cell > TERRAIN_MAX_CELLS || spanZ / cell > TERRAIN_MAX_CELLS) && cell < 2) {
-    cell = Math.min(2, roundMm13(cell * 2));
+    cell = Math.min(2, roundMm14(cell * 2));
   }
   if (spanX / cell > TERRAIN_MAX_CELLS) {
     const extra = spanX - TERRAIN_MAX_CELLS * cell;
@@ -51946,7 +52483,7 @@ function chooseGrid(box, opts) {
   }
   const cols = Math.max(1, Math.min(TERRAIN_MAX_CELLS, Math.round(spanX / cell)));
   const rows = Math.max(1, Math.min(TERRAIN_MAX_CELLS, Math.round(spanZ / cell)));
-  return { x: roundMm13(minX), z: roundMm13(minZ), cell: roundMm13(cell), cols, rows };
+  return { x: roundMm14(minX), z: roundMm14(minZ), cell: roundMm14(cell), cols, rows };
 }
 function percentile(values, p) {
   if (!values.length) return null;
@@ -52094,7 +52631,7 @@ function centreTerrain(terrain, centre, rawRelief) {
   const mid = (min + max) / 2;
   const heights = terrain.heights.map((h) => {
     const next = h - mid;
-    return roundMm13(Math.min(TERRAIN_H_MAX, Math.max(TERRAIN_H_MIN, next)));
+    return roundMm14(Math.min(TERRAIN_H_MAX, Math.max(TERRAIN_H_MIN, next)));
   });
   const warning = relief > RELIEF_WARN_M ? `This terrain has ${relief.toFixed(1)} m of relief. Heights were centred on 0 m and clamped to ±8 m.` : null;
   return { terrain: { ...terrain, heights }, warning, relief };
@@ -52948,6 +53485,7 @@ function shellHtml() {
       <p class="dim-note">Drag onto the plan. Select anything to edit it. Right-click, or Tools, for more.</p>
     </aside>
     <div id="terrain-panel" class="terrain-panel" hidden></div>
+    <div id="place-panel" class="terrain-panel place-panel" hidden></div>
     <div class="stage">
       <div class="pane plan-pane">
         <canvas id="plan-canvas"></canvas>
@@ -52997,6 +53535,7 @@ function shellHtml() {
       ${menuAction("plumbing-btn", "Plumbing")}
       <div class="file-sep" role="separator"></div>
       ${menuAction("terrain-btn", "Terrain")}
+      ${menuAction("place-btn", "Move / Place House")}
     </div>
     <div id="view-menu" class="app-menu" role="menu" aria-labelledby="view-btn" hidden>
       <button type="button" role="menuitem" data-view-menu="split">Split</button>
@@ -53018,7 +53557,9 @@ function shellHtml() {
 function escapeHtml(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
-function viewHint(view, terrainMode = false) {
+function viewHint(view, terrainMode = false, placeMode = false) {
+  if (placeMode && view === "model") return "Drag to move the house · Right-drag pan · Middle-drag look · Scroll zoom";
+  if (placeMode) return "Drag to move the house and services · Handle rotates · ⌘Z undo";
   if (terrainMode && view === "model") return "Drag sculpt · Right-drag pan · Middle-drag look · Scroll zoom";
   if (terrainMode) return "Drag sculpt on the plan · Terrain tools stay in the panel · ⌘Z undo";
   if (view === "model") return "Drag rotate · Middle-drag look · Right/Shift-drag pan · Scroll zoom";
@@ -53964,7 +54505,40 @@ function terrainPanelHtml(state) {
       </div>
     </div>
     <div class="terrain-foot">
+      <button type="button" id="terrain-place">Move / Place House</button>
       <button type="button" id="terrain-reset">Reset terrain</button>
+    </div>`;
+}
+function placePanelHtml(state, readout) {
+  const r = readout || { x: 0, z: 0, floorY: 0, minStump: 0, maxStump: 0, stumps: 0, clearance: 0.45 };
+  const auto = state.site?.autoSeat !== false;
+  const deg = Number(state.placeAngleDeg) || 0;
+  return `<div class="terrain-head">
+      <strong>Move / Place House</strong>
+      <button type="button" class="pop-close" id="place-close" aria-label="Close place house">×</button>
+    </div>
+    <p class="terrain-readout" id="place-readout">X ${r.x.toFixed(2)} · Z ${r.z.toFixed(2)} · floor ${r.floorY.toFixed(2)} m · stumps ${r.minStump.toFixed(2)}–${r.maxStump.toFixed(2)} m</p>
+    <div class="terrain-tools" role="toolbar" aria-label="Rotate house">
+      <button type="button" class="terrain-tool" data-place-rot="-90">−90°</button>
+      <button type="button" class="terrain-tool" data-place-rot="-15">−15°</button>
+      <button type="button" class="terrain-tool" data-place-rot="15">+15°</button>
+      <button type="button" class="terrain-tool" data-place-rot="90">+90°</button>
+    </div>
+    <label class="terrain-field">X (m)
+      <input id="place-x" inputmode="decimal" autocomplete="off" value="${r.x.toFixed(2)}" />
+    </label>
+    <label class="terrain-field">Z (m)
+      <input id="place-z" inputmode="decimal" autocomplete="off" value="${r.z.toFixed(2)}" />
+    </label>
+    <label class="terrain-field">Angle (°)
+      <input id="place-angle" inputmode="decimal" autocomplete="off" value="${deg.toFixed(1)}" />
+    </label>
+    <label class="terrain-field">Floor elevation (m)
+      <input id="place-floor" inputmode="decimal" autocomplete="off" value="${r.floorY.toFixed(2)}" ${auto ? "disabled" : ""} />
+    </label>
+    <label class="terrain-field keep"><input id="place-autoseat" type="checkbox"${auto ? " checked" : ""} /> Auto-seat height</label>
+    <div class="terrain-foot">
+      <button type="button" id="place-seat">Seat on terrain</button>
     </div>`;
 }
 
@@ -54014,6 +54588,7 @@ function createState() {
     sun: defaultSun(),
     site: null,
     terrainMode: false,
+    placeMode: false,
     terrainBrush: { radius: 1.5, step: 0.25, target: null },
     terrainHover: null,
     terrainWand: [],
@@ -54495,7 +55070,10 @@ function mount(root) {
     state.pins = norm.pins;
     state.rooms = norm.rooms;
     state.labels = norm.labels;
-    if (state.site) state.stumps = stampStumpHeights(state.stumps, state.site, state);
+    if (state.site) {
+      if (state.placeMode || state.terrainMode) seatFoundation(state, { anchorTerrain: state.placeMode });
+      else state.stumps = stampStumpHeights(state.stumps, state.site, state);
+    }
     persist.release();
     persist.persist();
     render();
@@ -54506,7 +55084,7 @@ function mount(root) {
     return { radius: brush.radius, step: brush.step, target: Number.isFinite(target) ? target : void 0, ...extra };
   }
   function liveTerrain() {
-    if (state.site) state.stumps = stampStumpHeights(state.stumps, state.site, state);
+    if (state.site) seatFoundation(state, { anchorTerrain: false });
     render();
   }
   function hoverTerrain(world) {
@@ -54576,13 +55154,148 @@ function mount(root) {
   }
   function setTerrainMode(on) {
     state.terrainMode = Boolean(on);
+    if (state.terrainMode) state.placeMode = false;
     state.terrainWand = [];
     state.terrainRamp = null;
     state.terrainHover = null;
     const panel = $("#terrain-panel");
     if (panel) panel.dataset.ready = "";
+    const placePanel = $("#place-panel");
+    if (placePanel) placePanel.dataset.ready = "";
     if (state.terrainMode) setTool("raise");
     else setTool("select");
+  }
+  function setPlaceMode(on) {
+    state.placeMode = Boolean(on);
+    if (state.placeMode) {
+      state.terrainMode = false;
+      state.terrainWand = [];
+      state.terrainRamp = null;
+      state.placeAngleDeg = 0;
+      if (!state.site) state.site = defaultSite();
+      const before = JSON.stringify({
+        site: state.site,
+        heights: (state.stumps || []).map((s) => s.height),
+        steps: (state.steps || []).map((s) => s.count)
+      });
+      checkpoint(state);
+      ensureWorldTerrain(state);
+      seatFoundation(state, { anchorTerrain: true });
+      const after = JSON.stringify({
+        site: state.site,
+        heights: (state.stumps || []).map((s) => s.height),
+        steps: (state.steps || []).map((s) => s.count)
+      });
+      if (before !== after) commit();
+      else state.past.pop();
+    }
+    const panel = $("#place-panel");
+    if (panel) panel.dataset.ready = "";
+    const terrainPanel = $("#terrain-panel");
+    if (terrainPanel) terrainPanel.dataset.ready = "";
+    setTool("select");
+  }
+  function livePlace() {
+    if (state.site) seatFoundation(state, { anchorTerrain: true });
+    refreshRooms();
+    render();
+  }
+  function beginPlaceDrag(world) {
+    const handle = rotateHandle(state);
+    const distHandle = Math.hypot(world[0] - handle[0], world[1] - handle[1]);
+    checkpoint(state);
+    if (!state.site) state.site = defaultSite();
+    ensureWorldTerrain(state);
+    dragging = {
+      type: distHandle <= 0.7 ? "place-rotate" : "place-move",
+      x: world[0],
+      z: world[1],
+      snap: cloneAssembly(state),
+      pivot: assemblyPivot(state),
+      moved: false
+    };
+  }
+  function movePlaceDrag(world) {
+    if (!dragging || dragging.type !== "place-move" && dragging.type !== "place-rotate") return;
+    restoreAssembly(state, dragging.snap);
+    if (dragging.type === "place-move") {
+      applyPlacement(state, { dx: world[0] - dragging.x, dz: world[1] - dragging.z });
+    } else {
+      const a0 = Math.atan2(dragging.z - dragging.pivot[1], dragging.x - dragging.pivot[0]);
+      const a1 = Math.atan2(world[1] - dragging.pivot[1], world[0] - dragging.pivot[0]);
+      applyPlacement(state, { angle: a1 - a0, pivot: dragging.pivot });
+    }
+    dragging.moved = true;
+    livePlace();
+  }
+  function endPlaceDrag() {
+    const stroke = dragging;
+    dragging = null;
+    if (stroke?.moved) commit();
+    else {
+      state.past.pop();
+      render();
+    }
+  }
+  function nudgePlace({ dx = 0, dz = 0, angleDeg = 0, x = null, z = null, floorY = null, autoSeat = null }) {
+    checkpoint(state);
+    if (!state.site) state.site = defaultSite();
+    ensureWorldTerrain(state);
+    if (autoSeat != null) {
+      if (autoSeat) {
+        const next = { ...state.site };
+        delete next.autoSeat;
+        state.site = next;
+      } else {
+        state.site = { ...state.site, autoSeat: false };
+      }
+    }
+    if (floorY != null && Number.isFinite(floorY)) {
+      state.site = { ...state.site, autoSeat: false, floorY };
+    }
+    const pivot = assemblyPivot(state);
+    const moveX = x != null ? x - pivot[0] : dx;
+    const moveZ = z != null ? z - pivot[1] : dz;
+    if (moveX || moveZ || angleDeg) {
+      applyPlacement(state, { dx: moveX, dz: moveZ, angle: angleDeg * Math.PI / 180 });
+      if (angleDeg) state.placeAngleDeg = (Number(state.placeAngleDeg) || 0) + angleDeg;
+    } else {
+      seatFoundation(state, { anchorTerrain: true });
+    }
+    commit();
+  }
+  function syncPlacePanel() {
+    const panel = $("#place-panel");
+    if (!panel) return;
+    if (!state.placeMode) {
+      panel.hidden = true;
+      panel.innerHTML = "";
+      panel.dataset.ready = "";
+      return;
+    }
+    panel.hidden = false;
+    const readout = placementReadout(state);
+    if (panel.dataset.ready !== "1") {
+      panel.innerHTML = placePanelHtml(state, readout);
+      panel.dataset.ready = "1";
+      return;
+    }
+    const line = panel.querySelector("#place-readout");
+    if (line) {
+      line.textContent = `X ${readout.x.toFixed(2)} · Z ${readout.z.toFixed(2)} · floor ${readout.floorY.toFixed(2)} m · stumps ${readout.minStump.toFixed(2)}–${readout.maxStump.toFixed(2)} m`;
+    }
+    const setVal = (id, value) => {
+      const input = panel.querySelector(id);
+      if (input && document.activeElement !== input) input.value = value;
+    };
+    setVal("#place-x", readout.x.toFixed(2));
+    setVal("#place-z", readout.z.toFixed(2));
+    setVal("#place-angle", (Number(state.placeAngleDeg) || 0).toFixed(1));
+    setVal("#place-floor", readout.floorY.toFixed(2));
+    const auto = panel.querySelector("#place-autoseat");
+    if (auto) auto.checked = state.site?.autoSeat !== false;
+    const floor = panel.querySelector("#place-floor");
+    if (floor) floor.disabled = state.site?.autoSeat !== false;
   }
   function syncTerrainPanel() {
     const panel = $("#terrain-panel");
@@ -54997,6 +55710,10 @@ function mount(root) {
     pointerDown(world, screen) {
       hideMenu();
       const g = state.alt ? SNAP_FINE : state.snap;
+      if (state.placeMode) {
+        beginPlaceDrag(world);
+        return;
+      }
       if (state.terrainMode && isTerrainTool(state.tool)) {
         beginTerrainStroke(world);
         return;
@@ -55238,6 +55955,10 @@ function mount(root) {
     },
     pointerMove(world) {
       const g = state.alt ? SNAP_FINE : state.snap;
+      if (state.placeMode && (dragging?.type === "place-move" || dragging?.type === "place-rotate")) {
+        movePlaceDrag(world);
+        return;
+      }
       if (state.terrainMode) {
         hoverTerrain(world);
         if (dragging?.type === "terrain") {
@@ -55394,6 +56115,10 @@ function mount(root) {
     pointerUp() {
       if (dragging?.type === "terrain") {
         endTerrainStroke();
+        return;
+      }
+      if (dragging?.type === "place-move" || dragging?.type === "place-rotate") {
+        endPlaceDrag();
         return;
       }
       if (dragging?.type === "deck") {
@@ -55572,7 +56297,7 @@ function mount(root) {
       tool: toolName,
       action,
       summary,
-      hint: viewHint(state.view, state.terrainMode)
+      hint: viewHint(state.view, state.terrainMode, state.placeMode)
     });
     status.querySelector("[data-act=snap]")?.addEventListener("click", () => {
       state.snap = state.snap === SNAP ? SNAP_FINE : SNAP;
@@ -55599,9 +56324,12 @@ function mount(root) {
       appEl.dataset.view = state.view;
       appEl.dataset.tool = state.tool;
       appEl.dataset.terrain = state.terrainMode ? "on" : "off";
+      appEl.dataset.placeMode = state.placeMode ? "on" : "off";
     }
     view3d?.setTerrainMode(state.terrainMode);
+    view3d?.setPlaceMode(state.placeMode);
     syncTerrainPanel();
+    syncPlacePanel();
     root.querySelectorAll("[data-tool]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tool === state.tool);
     });
@@ -55632,7 +56360,8 @@ function mount(root) {
     $("#plumbing-btn")?.classList.toggle("active", plumbingOn);
     $("#gen-btn")?.classList.toggle("active", genOn);
     $("#terrain-btn")?.classList.toggle("active", !!state.terrainMode);
-    $("#design-btn")?.classList.toggle("active", solarOn || materialsOn || basementOn || roofOn || sunOn || electricalOn || plumbingOn || genOn || state.terrainMode);
+    $("#place-btn")?.classList.toggle("active", !!state.placeMode);
+    $("#design-btn")?.classList.toggle("active", solarOn || materialsOn || basementOn || roofOn || sunOn || electricalOn || plumbingOn || genOn || state.terrainMode || state.placeMode);
     root.querySelectorAll("[data-furn]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.furn === state.furnish);
     });
@@ -55746,6 +56475,11 @@ function mount(root) {
       const panel = $("#terrain-panel");
       if (panel) panel.dataset.ready = "";
     }
+    if (state.placeMode && t !== "select") {
+      state.placeMode = false;
+      const panel = $("#place-panel");
+      if (panel) panel.dataset.ready = "";
+    }
     state.tool = t;
     state.chain = null;
     state.preview = null;
@@ -55778,6 +56512,7 @@ function mount(root) {
     if (!prev) return;
     state.future.push(snapshot(state));
     applySnapshot(state, prev);
+    state.placeAngleDeg = 0;
     refreshRooms();
     saveNow();
     render();
@@ -55787,6 +56522,7 @@ function mount(root) {
     if (!nxt) return;
     state.past.push(snapshot(state));
     applySnapshot(state, nxt);
+    state.placeAngleDeg = 0;
     refreshRooms();
     saveNow();
     render();
@@ -57074,6 +57810,21 @@ function mount(root) {
       }
     });
     view3d.setTerrainMode(state.terrainMode);
+    view3d.setPlaceHandlers({
+      down(hit) {
+        if (!state.placeMode) return;
+        beginPlaceDrag([hit.x, hit.z]);
+      },
+      move(hit) {
+        if (!state.placeMode) return;
+        movePlaceDrag([hit.x, hit.z]);
+      },
+      up() {
+        if (!state.placeMode) return;
+        if (dragging?.type === "place-move" || dragging?.type === "place-rotate") endPlaceDrag();
+      }
+    });
+    view3d.setPlaceMode(state.placeMode);
     view3d.rebuild(state);
     view3d.fit(state);
     return view3d;
@@ -57102,9 +57853,40 @@ function mount(root) {
       if (panel) panel.dataset.ready = "";
       render();
     }
+    if (e.target.id === "place-x" || e.target.id === "place-z" || e.target.id === "place-angle" || e.target.id === "place-floor") {
+      const n = Number(String(e.target.value).trim().replace(/,/g, "."));
+      if (!Number.isFinite(n)) return;
+      if (e.target.id === "place-x") nudgePlace({ x: n });
+      if (e.target.id === "place-z") nudgePlace({ z: n });
+      if (e.target.id === "place-angle") nudgePlace({ angleDeg: n - (Number(state.placeAngleDeg) || 0) });
+      if (e.target.id === "place-floor") nudgePlace({ floorY: n });
+      const panel = $("#place-panel");
+      if (panel) panel.dataset.ready = "";
+      render();
+      return;
+    }
+    if (e.target.id === "place-autoseat") {
+      nudgePlace({ autoSeat: e.target.checked });
+      return;
+    }
     if (e.target.id === "terrain-water-h") {
       const n = Number(String(e.target.value).trim().replace(",", "."));
       if (Number.isFinite(n)) commands.edit(() => commands.setWater(n));
+    }
+    if (e.target.id === "place-x" || e.target.id === "place-z" || e.target.id === "place-angle" || e.target.id === "place-floor") {
+      const n = Number(String(e.target.value).trim().replace(/,/g, "."));
+      if (!Number.isFinite(n)) return;
+      if (e.target.id === "place-x") nudgePlace({ x: n });
+      if (e.target.id === "place-z") nudgePlace({ z: n });
+      if (e.target.id === "place-angle") nudgePlace({ angleDeg: n - (Number(state.placeAngleDeg) || 0) });
+      if (e.target.id === "place-floor") nudgePlace({ floorY: n });
+      const panel = $("#place-panel");
+      if (panel) panel.dataset.ready = "";
+      render();
+      return;
+    }
+    if (e.target.id === "place-autoseat") {
+      nudgePlace({ autoSeat: e.target.checked });
     }
   });
   root.addEventListener("click", (e) => {
@@ -57177,6 +57959,27 @@ function mount(root) {
     if (e.target.closest("#sun-btn")) sunPopover(visibleAnchor(e.target.closest("#sun-btn"), "#design-btn"));
     if (e.target.closest("#electrical-btn")) electricalPopover(visibleAnchor(e.target.closest("#electrical-btn"), "#design-btn"));
     if (e.target.closest("#plumbing-btn")) plumbingPopover(visibleAnchor(e.target.closest("#plumbing-btn"), "#design-btn"));
+    if (e.target.closest("#place-btn") || e.target.closest("#terrain-place")) {
+      closeMenus();
+      setPlaceMode(!state.placeMode);
+      return;
+    }
+    if (e.target.closest("#place-close")) {
+      setPlaceMode(false);
+      return;
+    }
+    const placeRot = e.target.closest("[data-place-rot]");
+    if (placeRot) {
+      nudgePlace({ angleDeg: Number(placeRot.dataset.placeRot) });
+      const panel = $("#place-panel");
+      if (panel) panel.dataset.ready = "";
+      render();
+      return;
+    }
+    if (e.target.closest("#place-seat")) {
+      nudgePlace({ autoSeat: true });
+      return;
+    }
     if (e.target.closest("#terrain-btn")) {
       closeMenus();
       setTerrainMode(!state.terrainMode);

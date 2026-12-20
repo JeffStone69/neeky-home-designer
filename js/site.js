@@ -121,6 +121,12 @@ export function normalizeSite(raw) {
     access: SITE_FALLS.includes(raw.access) ? raw.access : d.access,
     foundation: SITE_FOUNDATIONS.includes(raw.foundation) ? raw.foundation : d.foundation,
   };
+  let floorY = Number(raw.floorY);
+  if (Number.isFinite(floorY)) {
+    floorY = Math.min(12, Math.max(-8, roundMm(floorY)));
+    if (floorY !== 0) site.floorY = floorY;
+  }
+  if (raw.autoSeat === false) site.autoSeat = false;
   const sections = normalizeSections(raw.sections);
   if (sections.length) site.sections = sections;
   const terrain = normalizeTerrain(raw.terrain);
@@ -189,20 +195,26 @@ export function stumpHeightAt(x, z, site, samples) {
   return roundMm(s.clearance + drop);
 }
 
+export function floorYOf(plan) {
+  const n = Number(plan?.site?.floorY);
+  return Number.isFinite(n) ? n : 0;
+}
+
 export function stampStumpHeights(stumps, site, plan) {
   const list = stumps || [];
   if (!site || !list.length) return list.map((s) => ({ ...s }));
+  const floorY = floorYOf({ site });
   if (hasSections(site) || hasTerrain(site)) {
     const host = { ...(plan || {}), site, stumps: list, walls: plan?.walls || [] };
     return list.map((s) => ({
       ...s,
-      height: roundMm(Math.max(0.05, -groundHeight(Number(s.x), Number(s.z), host))),
+      height: roundMm(Math.max(0.05, floorY - groundHeight(Number(s.x), Number(s.z), host))),
     }));
   }
   const samples = list.map((s) => [Number(s.x), Number(s.z)]);
   return list.map((s) => ({
     ...s,
-    height: stumpHeightAt(Number(s.x), Number(s.z), site, samples),
+    height: roundMm(stumpHeightAt(Number(s.x), Number(s.z), site, samples) + floorY),
   }));
 }
 
@@ -292,10 +304,11 @@ export function treadsToGrade(step, plan) {
   const ang = Number(step?.rot) || 0;
   const runX = Math.cos(ang);
   const runZ = Math.sin(ang);
-  if (-groundHeight(x0, z0, plan) <= 0.02) return 0;
+  const floorY = floorYOf(plan);
+  if (floorY - groundHeight(x0, z0, plan) <= 0.02) return 0;
   for (let n = 1; n < MAX_TREADS; n++) {
     const ground = groundHeight(x0 + runX * going * n, z0 + runZ * going * n, plan);
-    if (-rise * n <= ground + 0.02) return n;
+    if (floorY - rise * n <= ground + 0.02) return n;
   }
   return MAX_TREADS;
 }

@@ -36,6 +36,7 @@ export function createState() {
     sun: defaultSun(),
     site: null,
     terrainMode: false,
+    placeMode: false,
     terrainBrush: { radius: 1.5, step: 0.25, target: null },
     terrainHover: null,
     terrainWand: [],
