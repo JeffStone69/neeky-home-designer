@@ -19,6 +19,10 @@ export function pointerDragged(dx, dy, limit = CLICK_PX) {
   return Math.hypot(dx, dy) > limit;
 }
 
+export function flatGroundWanted(plan) {
+  return !hasRelief(plan) && basementCuts(plan).length === 0;
+}
+
 export function orbitLimits() {
   return {
     minDistance: 0.6,
@@ -177,9 +181,18 @@ export function createView3D(canvas) {
     const min = [];
     for (const g of pts) {
       const arr = g.major ? maj : min;
-      const y0 = slopeGridY(g.a[0], g.a[1], plan);
-      const y1 = slopeGridY(g.b[0], g.b[1], plan);
-      arr.push(g.a[0], y0, g.a[1], g.b[0], y1, g.b[1]);
+      const span = Math.hypot(g.b[0] - g.a[0], g.b[1] - g.a[1]);
+      const step = hasTerrain(plan.site) ? plan.site.terrain.cell : sloped ? 1 : span;
+      const n = Math.max(1, Math.ceil(span / Math.max(step, 1e-6)));
+      for (let i = 0; i < n; i++) {
+        const t0 = i / n;
+        const t1 = (i + 1) / n;
+        const ax = g.a[0] + (g.b[0] - g.a[0]) * t0;
+        const az = g.a[1] + (g.b[1] - g.a[1]) * t0;
+        const bx = g.a[0] + (g.b[0] - g.a[0]) * t1;
+        const bz = g.a[1] + (g.b[1] - g.a[1]) * t1;
+        arr.push(ax, slopeGridY(ax, az, plan), az, bx, slopeGridY(bx, bz, plan), bz);
+      }
     }
     const mk = (arr, color, opacity) => {
       const geo = new THREE.BufferGeometry();
@@ -445,10 +458,18 @@ export function createView3D(canvas) {
     canvas.dataset.layerProbe = JSON.stringify(layerProbe(scene, modes));
   }
 
+  function syncFlatGroundFlag(plan) {
+    if (!flatGroundWanted(plan)) ground.visible = false;
+    canvas.dataset.flatGround = ground.visible ? "1" : "0";
+    const reliefMesh = slopeGround || cutGround;
+    canvas.dataset.terrainGround = reliefMesh && reliefMesh.visible !== false ? "1" : "0";
+  }
+
   function applyPlanLayers(plan) {
     tagGround();
     tagHouseLayers(house, plan);
     applyLayers(scene, plan?.layers3d);
+    syncFlatGroundFlag(plan);
     writeLayerProbe(plan);
     dirty = true;
   }
@@ -587,7 +608,6 @@ export function createView3D(canvas) {
     canvas.dataset.stumpMin = stumpCount ? stumpMin.toFixed(3) : "0";
     placeSun(plan);
     applyPlanLayers(plan);
-    if (hasRelief(plan) || basementCuts(plan).length) ground.visible = false;
   }
 
   function fit(plan) {
