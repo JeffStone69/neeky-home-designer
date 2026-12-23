@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { basementCuts } from "../js/basement.js";
 import { buildHouse } from "../js/house3d.js";
 import {
   LOOK,
@@ -13,7 +14,7 @@ import {
 } from "../js/look3d.js";
 import { normalizePlan } from "../js/geom.js";
 import { importPlanData, serializePlan } from "../js/schema.js";
-import { VIEW3D_LOOK, orbitLimits } from "../js/view3d.js";
+import { VIEW3D_LOOK, flatGroundWanted, orbitLimits } from "../js/view3d.js";
 
 function load(name) {
   const file = JSON.parse(readFileSync(new URL(`../plans/${name}`, import.meta.url), "utf8"));
@@ -27,6 +28,28 @@ function meshes(group) {
   });
   return out;
 }
+
+test("the flat ground disc is only wanted when the site has no terrain or relief", () => {
+  const flat = load("belli-park-6x9-plan.json");
+  assert.equal(flatGroundWanted(flat), true);
+  assert.equal(basementCuts(flat).length, 0);
+
+  const terrain = {
+    ...flat,
+    site: {
+      grade: 0,
+      fall: "south",
+      clearance: 0.45,
+      access: "north",
+      foundation: "stumps",
+      terrain: { x: 0, z: 0, cell: 1, cols: 1, rows: 1, heights: [-0.4, -0.5, -0.6, -0.7] },
+    },
+  };
+  assert.equal(flatGroundWanted(terrain), false);
+
+  const slope = { ...flat, site: { grade: 8, fall: "south", clearance: 0.45, access: "north", foundation: "stumps" } };
+  assert.equal(flatGroundWanted(slope), false);
+});
 
 test("3D daylight look uses ACES tone mapping and a fitted shadow rig", () => {
   assert.equal(VIEW3D_LOOK.toneMapping, "ACESFilmic");

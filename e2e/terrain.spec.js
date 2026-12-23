@@ -200,6 +200,61 @@ test("terrain tools work in 3D, including ramp, wand, water, and reload", async 
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
+function valleyPlan() {
+  const belli = JSON.parse(fs.readFileSync(planPath, "utf8"));
+  const x = -16;
+  const z = -16;
+  const cell = 0.5;
+  const cols = 80;
+  const rows = 80;
+  const heights = [];
+  for (let j = 0; j <= rows; j++) {
+    for (let i = 0; i <= cols; i++) {
+      const dx = x + i * cell - 4.5;
+      heights.push(-1.6 * Math.exp(-(dx * dx) / 18) - 0.45);
+    }
+  }
+  return {
+    ...belli,
+    version: 7,
+    site: {
+      grade: 0,
+      fall: "south",
+      clearance: 0.45,
+      access: "north",
+      foundation: "stumps",
+      terrain: { x, z, cell, cols, rows, heights },
+    },
+  };
+}
+
+test("3D hides the flat ground plane when terrain is enabled", async ({ page }) => {
+  const errors = watch(page);
+  await openPlan(page);
+  await page.click('[data-view="model"]');
+  const view = page.locator("#view-canvas");
+  await expect(view).toHaveAttribute("data-flat-ground", "1");
+
+  await page.click('[data-view="plan"]');
+  await page.setInputFiles("#file-in", {
+    name: "valley.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(valleyPlan())),
+  });
+  await expect(page.locator("#plan-canvas")).toHaveAttribute("data-terrain", "1");
+  await page.click('[data-view="model"]');
+  await expect(view).toHaveAttribute("data-flat-ground", "0");
+  await expect(view).toHaveAttribute("data-terrain-ground", "1");
+
+  await page.click('#layer-rail [data-layer="ground"]');
+  await page.click('#layer-rail [data-layer="ground"]');
+  await page.click('#layer-rail [data-layer="ground"]');
+  await expect(page.locator('#layer-rail [data-layer="ground"]')).toHaveAttribute("data-mode", "solid");
+  await expect(view).toHaveAttribute("data-flat-ground", "0");
+  await expect(view).toHaveAttribute("data-terrain-ground", "1");
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
 test("smooth and level stay available from the terrain panel", async ({ page }) => {
   const errors = watch(page);
   await openTerrain(page);
