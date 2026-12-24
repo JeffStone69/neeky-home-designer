@@ -13,7 +13,7 @@ import {
   snapToWetWall,
 } from "./mep.js";
 import { createCommands } from "./commands.js";
-import { normalizeDeck } from "./elements.js";
+import { normalizeDeck, normalizeFloor, pointInFloor } from "./elements.js";
 import { FURN, cloneFurn, ensurePlants, furnLabel, furnMatches, moveFurniture, placeDefaultFurniture, placeFurniture, setFurnitureDim } from "./furniture.js";
 import { PRESETS, familyPlan, generateFromSpec, parseBrief } from "./generate.js";
 import {
@@ -90,7 +90,7 @@ import {
 } from "./panels.js";
 import { cloneInsulation } from "./insulation.js";
 import { cloneMaterials, takeoff } from "./materials.js";
-import { COVERINGS, roomCover } from "./finish.js";
+import { normalizeCover, roomCover } from "./finish.js";
 import { DEFAULT_COATS, faceLabels, normalizeColour, setWallFace, wallFacePaint } from "./paint.js";
 import { fitWarnings } from "./warnings.js";
 import {
@@ -546,6 +546,7 @@ export function mount(root) {
       pins: plan.pins || [],
       furniture: plan.furniture || [],
       decks: plan.decks || [],
+      floors: plan.floors || [],
       steps: plan.steps || [],
       stumps: plan.stumps || [],
       equipment: plan.equipment || [],
@@ -559,6 +560,7 @@ export function mount(root) {
     state.pins = norm.pins;
     state.furniture = (norm.furniture || []).map(cloneFurn);
     state.decks = (norm.decks || []).map((d) => ({ ...d }));
+    state.floors = (norm.floors || plan.floors || []).map((f) => ({ ...normalizeFloor(f), id: f.id }));
     state.steps = (norm.steps || []).map((s) => ({ ...s }));
     state.stumps = (norm.stumps || []).map((s) => ({ ...s }));
     state.equipment = (norm.equipment || []).map((e) => ({ ...e }));
@@ -996,6 +998,33 @@ export function mount(root) {
         render();
         return;
       }
+      if (state.tool === "floor") {
+        const p = snapPt(world, g);
+        state.draft = {
+          type: "floor",
+          name: "Floor",
+          x: p[0],
+          z: p[1],
+          w: 0,
+          d: 0,
+          thickness: 0.12,
+          elevation: 0,
+          cover: normalizeCover(state.flooring) || "timber",
+        };
+        dragging = { type: "floor" };
+        render();
+        return;
+      }
+      if (state.tool === "flooring") {
+        const floor = (state.floors || []).find((f) => pointInFloor(world, f));
+        if (floor) {
+          commands.edit(() => commands.paintCover("floor", floor.id, state.flooring));
+          return;
+        }
+        const room = state.rooms.find((r) => pointInPoly(world, r.points));
+        if (room) commands.edit(() => commands.paintCover("room", room.id, state.flooring));
+        return;
+      }
       if (state.tool === "ground") {
         const p = snapPt(world, g);
         state.draft = { type: "ground", name: "Pad", x: p[0], z: p[1], w: 0, d: 0, elevation: 0, grade: 0, fall: "south" };
@@ -1137,6 +1166,14 @@ export function mount(root) {
         render();
         return;
       }
+      if (hit?.kind === "floor") {
+        const floor = (state.floors || []).find((d) => d.id === hit.id);
+        state.selection = { kind: "floor", id: hit.id };
+        checkpoint(state);
+        dragging = { type: "move-floor", id: hit.id, dx: world[0] - floor.x, dz: world[1] - floor.z };
+        render();
+        return;
+      }
       if (hit?.kind === "ground") {
         const section = (state.site?.sections || []).find((s) => s.id === hit.id);
         state.selection = { kind: "ground", id: hit.id };
@@ -1236,7 +1273,7 @@ export function mount(root) {
         updateStatus();
         return;
       }
-      if ((dragging?.type === "deck" || dragging?.type === "ground") && state.draft) {
+      if ((dragging?.type === "deck" || dragging?.type === "floor" || dragging?.type === "ground") && state.draft) {
         const p = snapPt(world, g);
         state.draft.w = p[0] - state.draft.x;
         state.draft.d = p[1] - state.draft.z;
@@ -1349,6 +1386,15 @@ export function mount(root) {
         render();
         return;
       }
+      if (dragging?.type === "move-floor") {
+        const floor = (state.floors || []).find((d) => d.id === dragging.id);
+        if (!floor) return;
+        const p = snapPt([world[0] - dragging.dx, world[1] - dragging.dz], g);
+        floor.x = p[0];
+        floor.z = p[1];
+        render();
+        return;
+      }
       if (dragging?.type === "move-ground") {
         const section = (state.site?.sections || []).find((s) => s.id === dragging.id);
         if (!section) return;
@@ -1392,6 +1438,17 @@ export function mount(root) {
         if (draft && Math.abs(draft.w) >= 0.4 && Math.abs(draft.d) >= 0.4) {
           checkpoint(state);
           commands.placeDeck(draft);
+          commit();
+        } else render();
+        return;
+      }
+      if (dragging?.type === "floor") {
+        const draft = state.draft;
+        state.draft = null;
+        dragging = null;
+        if (draft && Math.abs(draft.w) >= 0.4 && Math.abs(draft.d) >= 0.4) {
+          checkpoint(state);
+          commands.placeFloor(draft);
           commit();
         } else render();
         return;
@@ -1458,7 +1515,7 @@ export function mount(root) {
       openMenu(client.x, client.y);
     },
     doubleClick(world, screen) {
-      if (["wall", "door", "window", "delete", "furnish", "deck", "steps", "stumps", "array", "battery", "inverter", "charger", "generator", "cable", "pipe", ...Object.keys(FITTING), ...Object.keys(FIXTURE)].includes(state.tool)) return false;
+      if (["wall", "door", "window", "delete", "furnish", "deck", "floor", "flooring", "steps", "stumps", "array", "battery", "inverter", "charger", "generator", "cable", "pipe", ...Object.keys(FITTING), ...Object.keys(FIXTURE)].includes(state.tool)) return false;
       const hit = pick(world, screen);
       if (!hit || hit.kind === "handle") return false;
       state.selection = { kind: hit.kind, id: hit.id };
@@ -1513,6 +1570,8 @@ export function mount(root) {
     } else if (state.tool === "furnish") {
       extra = ` · ${FURN[state.furnish]?.label || "Furnish"} — drag to place`;
     } else if (state.tool === "deck") extra = " · drag a deck rectangle";
+    else if (state.tool === "floor") extra = " · drag a floor slab";
+    else if (state.tool === "flooring") extra = " · click a room or floor slab";
     else if (state.tool === "ground") extra = " · drag a ground section";
     else if (state.tool === "steps") extra = " · click to place steps";
     else if (state.tool === "stumps") extra = " · click to place a stump";
@@ -1542,6 +1601,8 @@ export function mount(root) {
       delete: "Delete",
       furnish: "Furnish",
       deck: "Deck",
+      floor: "Floor",
+      flooring: "Flooring",
       steps: "Steps",
       stumps: "Stumps",
       ground: "Ground",
@@ -1602,11 +1663,19 @@ export function mount(root) {
     }
     view3d?.setTerrainMode(state.terrainMode);
     view3d?.setPlaceMode(state.placeMode);
+    view3d?.setPaintMode(state.tool === "flooring");
     syncTerrainPanel();
     syncPlacePanel();
     root.querySelectorAll("[data-tool]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tool === state.tool);
     });
+    const flooringPalette = $("#flooring-palette");
+    if (flooringPalette) {
+      flooringPalette.hidden = state.tool !== "flooring";
+      flooringPalette.querySelectorAll("[data-cover]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.cover === state.flooring);
+      });
+    }
     root.querySelectorAll("button[data-view]").forEach((btn) => {
       const on = btn.dataset.view === state.view;
       btn.classList.toggle("active", on);
@@ -2627,7 +2696,7 @@ export function mount(root) {
 
   fileMenu.querySelector("[data-f=new]").onclick = () => {
     closeMenus();
-    loadPlan({ walls: [], openings: [], labels: [], furniture: [], decks: [], steps: [], stumps: [] }, true);
+    loadPlan({ walls: [], openings: [], labels: [], furniture: [], decks: [], floors: [], steps: [], stumps: [] }, true);
   };
   fileMenu.querySelector("[data-f=wizard]").onclick = () => {
     closeMenus();
@@ -2719,8 +2788,8 @@ export function mount(root) {
     if (sel.kind === "furniture") return [obj.x, obj.z];
     if (sel.kind === "stump" || sel.kind === "steps" || sel.kind === "fitting" || sel.kind === "fixture") return [obj.x, obj.z];
     if (sel.kind === "cable" || sel.kind === "pipe") return [(obj.a[0] + obj.b[0]) / 2, (obj.a[1] + obj.b[1]) / 2];
-    if (sel.kind === "deck" || sel.kind === "equipment" || sel.kind === "ground") {
-      const d = sel.kind === "deck" ? normalizeDeck(obj) : obj;
+    if (sel.kind === "deck" || sel.kind === "floor" || sel.kind === "equipment" || sel.kind === "ground") {
+      const d = sel.kind === "deck" ? normalizeDeck(obj) : sel.kind === "floor" ? normalizeFloor(obj) : obj;
       return [d.x + Math.abs(d.w) / 2, d.z + Math.abs(d.d) / 2];
     }
     if (sel.kind === "wall") return [(obj.a[0] + obj.b[0]) / 2, (obj.a[1] + obj.b[1]) / 2];
@@ -2739,6 +2808,7 @@ export function mount(root) {
     if (sel.kind === "wall") return `w:${obj.id}`;
     if (sel.kind === "room") return `r:${obj.id}:${(state.fittings || []).length}:${(state.fixtures || []).length}:${(state.mep?.nodes || []).length}`;
     if (sel.kind === "deck") return `deck:${obj.id}:${obj.kind}`;
+    if (sel.kind === "floor") return `floor:${obj.id}:${obj.cover}:${obj.thickness}:${obj.elevation}`;
     if (sel.kind === "steps") return `steps:${obj.id}`;
     if (sel.kind === "stump") return `stump:${obj.id}`;
     if (sel.kind === "ground") return `ground:${obj.id}:${obj.grade}:${obj.fall}`;
@@ -2754,7 +2824,7 @@ export function mount(root) {
   function fieldValue(obj, field) {
     const sel = state.selection;
     if (field === "name") {
-      if (sel?.kind === "room" || sel?.kind === "deck" || sel?.kind === "equipment" || sel?.kind === "ground") return obj.name || "";
+      if (sel?.kind === "room" || sel?.kind === "deck" || sel?.kind === "floor" || sel?.kind === "equipment" || sel?.kind === "ground") return obj.name || "";
       return obj.name || (obj.type === "tank" ? "Blue-tongue" : FURN[obj.type]?.label || "");
     }
     if (field === "len") return fmtNum(wallLen(obj));
@@ -2773,6 +2843,7 @@ export function mount(root) {
     if (field === "going") return fmtNum(obj.going);
     if (field === "size") return fmtNum(obj.size);
     if (field === "elevation") return fmtNum(obj.elevation || 0);
+    if (field === "thickness") return fmtNum(obj.thickness ?? 0.12);
     if (field === "grade") return String(Math.round((Number(obj.grade) || 0) * 10) / 10);
     if (field === "fall") return obj.fall || "south";
     if (field === "mountH") return fmtNum(fittingMountH(obj));
@@ -2791,6 +2862,10 @@ export function mount(root) {
       }
       if (kind === "deck") {
         obj.name = text || (obj.kind === "veranda" ? "Veranda" : "Deck");
+        return;
+      }
+      if (kind === "floor") {
+        obj.name = text || "Floor";
         return;
       }
       if (kind === "ground") {
@@ -2813,10 +2888,11 @@ export function mount(root) {
       if (["north", "south", "east", "west"].includes(raw)) obj.fall = raw;
       return;
     }
-    if (kind === "room" && field === "cover") {
-      if (COVERINGS.includes(raw)) {
-        obj.cover = raw;
-        state.labels = labelsFromRooms(state.rooms);
+    if ((kind === "room" || kind === "floor") && field === "cover") {
+      const next = normalizeCover(raw);
+      if (next) {
+        obj.cover = next;
+        if (kind === "room") state.labels = labelsFromRooms(state.rooms);
       }
       return;
     }
@@ -2863,6 +2939,13 @@ export function mount(root) {
     }
     if (kind === "deck" && (field === "w" || field === "d")) {
       obj[field] = clamp(n, 0.4, 40);
+      return;
+    }
+    if (kind === "floor") {
+      if (field === "w" || field === "d") obj[field] = clamp(n, 0.4, 40);
+      else if (field === "thickness") obj.thickness = clamp(n, 0.04, 0.4);
+      else if (field === "elevation") obj.elevation = clamp(n, -2, 4);
+      else if (field === "rot") obj.rot = (n * Math.PI) / 180;
       return;
     }
     if (kind === "steps") {
@@ -2919,6 +3002,17 @@ export function mount(root) {
     }
     if (sel.kind === "deck") {
       return [nameField(obj.name || ""), inspField("w", "Width m", fieldValue(obj, "w")), inspField("d", "Depth m", fieldValue(obj, "d"))].join("");
+    }
+    if (sel.kind === "floor") {
+      return [
+        nameField(obj.name || "Floor"),
+        coverField(normalizeCover(obj.cover) || "timber"),
+        inspField("w", "Width m", fieldValue(obj, "w")),
+        inspField("d", "Depth m", fieldValue(obj, "d")),
+        inspField("rot", "Angle °", fieldValue(obj, "rot"), true),
+        inspField("elevation", "Elevation (m)", fieldValue(obj, "elevation"), true),
+        inspField("thickness", "Thickness m", fieldValue(obj, "thickness"), true),
+      ].join("");
     }
     if (sel.kind === "steps") {
       return [inspField("width", "Width m", fieldValue(obj, "width")), inspField("count", "Risers", fieldValue(obj, "count")), inspField("going", "Going m", fieldValue(obj, "going"), true)].join("");
@@ -3130,7 +3224,20 @@ export function mount(root) {
       view3d = mod.createView3D(canvas3d);
       view3d.setOnRoomClick((id) => {
         hideMenu();
+        if (state.tool === "flooring") {
+          commands.edit(() => commands.paintCover("room", id, state.flooring));
+          return;
+        }
         state.selection = { kind: "room", id };
+        render();
+      });
+      view3d.setOnFloorClick((id) => {
+        hideMenu();
+        if (state.tool === "flooring") {
+          commands.edit(() => commands.paintCover("floor", id, state.flooring));
+          return;
+        }
+        state.selection = { kind: "floor", id };
         render();
       });
       view3d.setOnFurnClick((id) => {
@@ -3271,7 +3378,15 @@ export function mount(root) {
 
   root.addEventListener("click", (e) => {
     const tool = e.target.closest("button[data-tool]");
-    if (tool) setTool(tool.dataset.tool);
+    if (tool) {
+      closeMenus();
+      setTool(tool.dataset.tool);
+    }
+    const coverBtn = e.target.closest("#flooring-palette [data-cover]");
+    if (coverBtn && normalizeCover(coverBtn.dataset.cover)) {
+      state.flooring = coverBtn.dataset.cover;
+      render();
+    }
     const view = e.target.closest("button[data-view]");
     if (view) setView(view.dataset.view);
     const viewMenu = e.target.closest("button[data-view-menu]");
@@ -3732,7 +3847,7 @@ export function mount(root) {
         checkpoint(state);
         commands.removeFurniture(state.selection.id);
         commit();
-      } else if (["deck", "steps", "stump", "ground", "equipment", "fitting", "cable", "fixture", "pipe"].includes(state.selection?.kind)) {
+      } else if (["deck", "floor", "steps", "stump", "ground", "equipment", "fitting", "cable", "fixture", "pipe"].includes(state.selection?.kind)) {
         commands.deleteHit(state.selection);
       }
     }

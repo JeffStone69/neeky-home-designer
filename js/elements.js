@@ -38,6 +38,46 @@ export function pointInDeck(p, d) {
   return local[0] >= r.x - 1e-6 && local[0] <= r.x + r.w + 1e-6 && local[1] >= r.z - 1e-6 && local[1] <= r.z + r.d + 1e-6;
 }
 
+const FLOOR_COVERS = ["tiles", "timber", "carpet", "concrete", "slate", "subfloor"];
+const FLOOR_ALIASES = {
+  "ceramic-tile": "tiles",
+  "oak-timber": "timber",
+  "warm-carpet": "carpet",
+  "polished-concrete": "concrete",
+  "terrace-slate": "slate",
+};
+
+function floorCover(value) {
+  if (FLOOR_COVERS.includes(value)) return value;
+  return FLOOR_ALIASES[value] || "timber";
+}
+
+export function normalizeFloor(d) {
+  const box = normalizeDeck(d || {});
+  const thickness = Number(d?.thickness);
+  const elevation = Number(d?.elevation);
+  return {
+    ...box,
+    name: d?.name ? String(d.name) : "Floor",
+    thickness: Number.isFinite(thickness) ? Math.min(0.4, Math.max(0.04, thickness)) : 0.12,
+    elevation: Number.isFinite(elevation) ? Math.min(4, Math.max(-2, elevation)) : 0,
+    cover: floorCover(d?.cover),
+  };
+}
+
+export function floorCorners(d) {
+  return deckCorners(normalizeFloor(d));
+}
+
+export function pointInFloor(p, d) {
+  return pointInDeck(p, normalizeFloor(d));
+}
+
+export function floorArea(d) {
+  const r = normalizeFloor(d);
+  return Math.round(r.w * r.d * 1000) / 1000;
+}
+
 export function stepCorners(step) {
   const ang = step.rot || 0;
   const c = Math.cos(ang);
@@ -106,6 +146,7 @@ export function stumpGrid(box, opts = {}) {
 export function elementPoints(state) {
   const pts = [];
   for (const d of state.decks || []) pts.push(...deckCorners(d));
+  for (const f of state.floors || []) pts.push(...floorCorners(f));
   for (const s of state.steps || []) pts.push(...stepCorners(s));
   for (const s of state.stumps || []) pts.push([s.x, s.z]);
   for (const e of state.equipment || []) pts.push(...equipmentCorners(e));

@@ -707,6 +707,7 @@ export function normalizePlan(plan) {
     labels: labelsFromRooms(rooms),
     furniture: plan.furniture || [],
     decks: plan.decks || [],
+    floors: plan.floors || [],
     steps: plan.steps || [],
     stumps: plan.stumps || [],
     equipment: plan.equipment || [],

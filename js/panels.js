@@ -6,7 +6,7 @@ import { FIXTURE, FIXTURE_KINDS, PIPE, PIPE_TYPES, PLUMBING_NOTE, plumbingOrderL
 import { FURN, FURN_CATS, furnDimText, furnLabel } from "./furniture.js";
 import { fmtArea, internalArea } from "./geom.js";
 import { BARRIER_NOTE } from "./barriers.js";
-import { COVERINGS, FINISH_NOTE } from "./finish.js";
+import { COVERINGS, COVER_INFO, FINISH_NOTE } from "./finish.js";
 import { INSULATION_NOTE } from "./insulation.js";
 import { PAINT_NOTE } from "./paint.js";
 import { TRIM_NOTE } from "./trim.js";
@@ -60,6 +60,8 @@ export const ICONS = {
   deck: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 15 h16"/><path d="M6 15 v4 M10 15 v4 M14 15 v4 M18 15 v4"/><path d="M4 11 h16"/></svg>`,
   steps: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 18 h5 v-4 h5 V10 h6"/></svg>`,
   stumps: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="7" cy="8" r="1.4"/><circle cx="12" cy="8" r="1.4"/><circle cx="17" cy="8" r="1.4"/><circle cx="7" cy="13" r="1.4"/><circle cx="12" cy="13" r="1.4"/><circle cx="17" cy="13" r="1.4"/><circle cx="7" cy="18" r="1.4"/><circle cx="12" cy="18" r="1.4"/><circle cx="17" cy="18" r="1.4"/></svg>`,
+  floor: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="7" width="16" height="10" rx="1"/><path d="M4 17 h16 v2 H4z"/></svg>`,
+  flooring: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="5" width="7" height="7" rx="1"/><rect x="13" y="5" width="7" height="7" rx="1"/><rect x="4" y="14" width="7" height="5" rx="1"/><rect x="13" y="14" width="7" height="5" rx="1"/></svg>`,
   ground: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 16 L8 11 L13 14 L21 7"/><path d="M3 19 h18"/></svg>`,
   terrain: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 17c3-6 6-2 9-7 2-3 5-4 9-2"/><path d="M3 20 h18"/></svg>`,
   gen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4 v3 M12 17 v3 M4 12 h3 M17 12 h3"/><circle cx="12" cy="12" r="4.5"/></svg>`,
@@ -194,6 +196,8 @@ export function shellHtml() {
           ${toolBtn("room", "Room name", ICONS.room)}
           ${toolBtn("delete", "Delete", ICONS.del)}
           ${toolBtn("deck", "Deck", ICONS.deck)}
+          ${toolBtn("floor", "Floor", ICONS.floor)}
+          ${toolBtn("flooring", "Flooring", ICONS.flooring)}
           ${toolBtn("steps", "Steps", ICONS.steps)}
           ${toolBtn("stumps", "Stumps", ICONS.stumps)}
         </div>
@@ -219,6 +223,12 @@ export function shellHtml() {
       <button type="button" class="plants-toggle" id="plants-toggle">Hide plants</button>
       <p class="dim-note">Drag onto the plan. Select anything to edit it. Right-click, or Tools, for more.</p>
     </aside>
+    <div id="flooring-palette" class="flooring-palette" hidden>
+      <p class="pop-title">Flooring</p>
+      <div class="flooring-swatches" role="listbox" aria-label="Floor finishes">
+        ${COVERINGS.map((id) => `<button type="button" class="floor-swatch" data-cover="${id}" title="${COVER_INFO[id].label}" aria-label="${COVER_INFO[id].label}"><i style="background:${COVER_INFO[id].colour}"></i><span>${COVER_INFO[id].label}</span></button>`).join("")}
+      </div>
+    </div>
     <div id="terrain-panel" class="terrain-panel" hidden></div>
     <div id="place-panel" class="terrain-panel place-panel" hidden></div>
     <div class="stage">
@@ -264,6 +274,8 @@ export function shellHtml() {
     </div>
     <div id="design-menu" class="app-menu" role="menu" aria-labelledby="design-btn" hidden>
       <button type="button" role="menuitem" id="furnish-menu-btn">Furnish</button>
+      <button type="button" role="menuitem" id="floor-menu-btn" data-tool="floor">Floor</button>
+      <button type="button" role="menuitem" id="flooring-menu-btn" data-tool="flooring">Flooring</button>
       ${menuAction("gen-btn", "Generate")}
       ${menuAction("solar-btn", "Solar")}
       ${menuAction("materials-btn", "Materials")}
@@ -597,9 +609,8 @@ function finishParagraphs(qty) {
     <p>Joists ${qty.subfloor.joists} · ${formatNum(qty.subfloor.joistMetres)} m</p>`;
   return `<p>Ceiling ${formatNum(qty.ceiling.area)} m² · ${qty.ceiling.sheets} sheets</p>
     <p>Ceiling battens ${qty.ceiling.battens} · ${formatNum(qty.ceiling.battenMetres)} m</p>
-    <p>Tiles ${formatNum(qty.covering.tiles)} m²</p>
-    <p>Timber ${formatNum(qty.covering.timber)} m²</p>
-    <p>Carpet ${formatNum(qty.covering.carpet)} m²</p>
+    ${COVERINGS.map((id) => `<p>${COVER_INFO[id].label} ${formatNum(qty.covering[id])} m²</p>`).join("\n    ")}
+    <p>Drawn floor slabs ${qty.covering.slabs?.length || 0}</p>
     ${sub}
     <p class="solar-note">${escapeHtml(FINISH_NOTE)}</p>`;
 }
@@ -1195,7 +1206,7 @@ export function colourField(name, label, value) {
 export function coverField(value) {
   const current = COVERINGS.includes(value) ? value : "timber";
   const opt = (id, label) => `<option value="${id}"${current === id ? " selected" : ""}>${label}</option>`;
-  return `<label class="insp-field span2">Floor<select data-field="cover">${opt("tiles", "Tiles")}${opt("timber", "Timber")}${opt("carpet", "Carpet")}</select></label>`;
+  return `<label class="insp-field span2">Floor<select data-field="cover">${COVERINGS.map((id) => opt(id, COVER_INFO[id].label)).join("")}</select></label>`;
 }
 
 export function menuHtml(state, obj, splitT) {
@@ -1262,6 +1273,11 @@ export function menuHtml(state, obj, splitT) {
     act("veranda", obj.kind === "veranda" ? "Make deck" : "Make veranda");
     sep();
     act("del", "Delete", `class="danger"`);
+  } else if (sel.kind === "floor") {
+    act("rot90", "Rotate 90°");
+    act("dup", "Duplicate");
+    sep();
+    act("del", "Delete", `class="danger"`);
   } else if (sel.kind === "steps") {
     act("rot90", "Rotate 90°");
     sep();
@@ -1290,6 +1306,7 @@ export function kickerFor(sel, obj) {
   if (sel.kind === "opening") return obj.type === "window" ? "Window" : "Door";
   if (sel.kind === "room") return "Room";
   if (sel.kind === "deck") return obj.kind === "veranda" ? "Veranda" : "Deck";
+  if (sel.kind === "floor") return "Floor slab";
   if (sel.kind === "steps") return "Steps";
   if (sel.kind === "stump") return "Stump";
   if (sel.kind === "ground") return "Ground section";

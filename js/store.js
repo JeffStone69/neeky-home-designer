@@ -21,6 +21,7 @@ export function createState() {
     rooms: [],
     furniture: [],
     decks: [],
+    floors: [],
     steps: [],
     stumps: [],
     equipment: [],
@@ -67,6 +68,7 @@ export function createState() {
     mepStamp: "kitchen",
     cableType: "power",
     pipeType: "cold",
+    flooring: "timber",
     snap: SNAP,
     space: false,
     alt: false,
@@ -93,6 +95,7 @@ export function snapshot(state) {
     furniture: state.furniture.map(cloneFurn),
     pins: (state.pins || []).map((p) => [...p]),
     decks: (state.decks || []).map((d) => ({ ...d })),
+    floors: (state.floors || []).map((f) => ({ ...f })),
     steps: (state.steps || []).map((s) => ({ ...s })),
     stumps: (state.stumps || []).map((s) => ({ ...s })),
     equipment: (state.equipment || []).map((e) => ({ ...e })),
@@ -119,6 +122,7 @@ export function applySnapshot(state, s) {
   state.furniture = s.furniture || [];
   state.pins = (s.pins || []).map((p) => [...p]);
   state.decks = (s.decks || []).map((d) => ({ ...d }));
+  state.floors = (s.floors || []).map((f) => ({ ...f }));
   state.steps = (s.steps || []).map((d) => ({ ...d }));
   state.stumps = (s.stumps || []).map((d) => ({ ...d }));
   state.equipment = (s.equipment || []).map((e) => ({ ...e }));

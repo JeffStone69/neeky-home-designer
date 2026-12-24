@@ -73,7 +73,7 @@ test("barriers, finishes, trim, and HVAC show on the plan, in 3D, and in Materia
   await expect(materials).toContainText("Roof sarking");
   await expect(materials).toContainText("Wet-area membrane");
   await expect(materials).toContainText("Ceiling");
-  await expect(materials).toContainText("Tiles");
+  await expect(materials).toContainText("Ceramic Tile");
   await expect(materials).toContainText("Joists");
   await expect(materials).toContainText("Lintels");
   await expect(materials).toContainText("Skirting");

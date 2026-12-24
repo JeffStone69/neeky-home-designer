@@ -125,11 +125,13 @@ export function createView3D(canvas) {
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   let onRoomClick = null;
+  let onFloorClick = null;
   let onFurnClick = null;
   let onEquipClick = null;
   let onContext = null;
   let onEmptyClick = null;
   let selectedRoomId = null;
+  let paintMode = false;
   let raf = 0;
   let running = true;
   let dirty = true;
@@ -738,11 +740,17 @@ export function createView3D(canvas) {
     for (const h of hits) {
       let o = h.object;
       while (o) {
-        if (o.userData.furnId) return { kind: "furniture", id: o.userData.furnId };
-        if (o.userData.equipId) return { kind: "equipment", id: o.userData.equipId };
-        if (o.userData.openingId) return { kind: "opening", id: o.userData.openingId };
-        if (o.userData.wallId) return { kind: "wall", id: o.userData.wallId };
-        if (o.userData.roomId) return { kind: "room", id: o.userData.roomId };
+        if (paintMode) {
+          if (o.userData.floorId) return { kind: "floor", id: o.userData.floorId };
+          if (o.userData.roomId) return { kind: "room", id: o.userData.roomId };
+        } else {
+          if (o.userData.furnId) return { kind: "furniture", id: o.userData.furnId };
+          if (o.userData.equipId) return { kind: "equipment", id: o.userData.equipId };
+          if (o.userData.openingId) return { kind: "opening", id: o.userData.openingId };
+          if (o.userData.wallId) return { kind: "wall", id: o.userData.wallId };
+          if (o.userData.floorId) return { kind: "floor", id: o.userData.floorId };
+          if (o.userData.roomId) return { kind: "room", id: o.userData.roomId };
+        }
         o = o.parent;
       }
     }
@@ -883,6 +891,7 @@ export function createView3D(canvas) {
     if (hit.kind === "furniture" && onFurnClick) onFurnClick(hit.id);
     else if (hit.kind === "equipment" && onEquipClick) onEquipClick(hit.id);
     else if (hit.kind === "room" && onRoomClick) onRoomClick(hit.id);
+    else if (hit.kind === "floor" && onFloorClick) onFloorClick(hit.id);
   });
   canvas.addEventListener("pointercancel", (e) => {
     if (press && e.pointerId === press.id) press = null;
@@ -902,6 +911,12 @@ export function createView3D(canvas) {
     mouseLook,
     setOnRoomClick(fn) {
       onRoomClick = fn;
+    },
+    setOnFloorClick(fn) {
+      onFloorClick = fn;
+    },
+    setPaintMode(on) {
+      paintMode = Boolean(on);
     },
     setOnFurnClick(fn) {
       onFurnClick = fn;

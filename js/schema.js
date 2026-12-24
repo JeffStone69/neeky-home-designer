@@ -11,7 +11,8 @@ import { FURN } from "./furniture.js";
 import { uid } from "./geom.js";
 import { cloneInsulation } from "./insulation.js";
 import { cloneMaterials, defaultMaterials } from "./materials.js";
-import { COVERINGS } from "./finish.js";
+import { normalizeCover } from "./finish.js";
+import { normalizeFloor } from "./elements.js";
 import { normalizeColour, readWallPaint, writeWallPaint } from "./paint.js";
 import { EQUIP_KINDS, MOUNTS, cleanEquipment, clonePower, defaultPower } from "./power.js";
 import { CABLE_TYPES, FITTING_KINDS, cableType } from "./electrical.js";
@@ -198,8 +199,8 @@ export function validatePlan(data) {
   });
   (Array.isArray(data.rooms) ? data.rooms : []).forEach((r, i) => {
     if (!r || !finitePair(r.labelAt)) errors.push(`Room label ${i + 1} has a coordinate that is not a finite number.`);
-    if (r?.cover != null && !COVERINGS.includes(r.cover)) {
-      errors.push(`Room label ${i + 1} covering must be tiles, timber, or carpet.`);
+    if (r?.cover != null && !normalizeCover(r.cover)) {
+      errors.push(`Room label ${i + 1} covering must be tiles, timber, carpet, concrete, slate, or subfloor.`);
     }
   });
   (Array.isArray(data.furniture) ? data.furniture : []).forEach((f, i) => {
@@ -227,6 +228,23 @@ export function validatePlan(data) {
     }
     if (d?.rot != null && !Number.isFinite(Number(d.rot))) {
       errors.push(`Deck ${i + 1} has a rotation that is not a finite number.`);
+    }
+  });
+  (Array.isArray(data.floors) ? data.floors : []).forEach((f, i) => {
+    if (!f || ["x", "z", "w", "d"].some((k) => !Number.isFinite(Number(f[k])))) {
+      errors.push(`Floor ${i + 1} has a size or position that is not a finite number.`);
+    }
+    if (f?.rot != null && !Number.isFinite(Number(f.rot))) {
+      errors.push(`Floor ${i + 1} has a rotation that is not a finite number.`);
+    }
+    if (f?.thickness != null && !Number.isFinite(Number(f.thickness))) {
+      errors.push(`Floor ${i + 1} has a thickness that is not a finite number.`);
+    }
+    if (f?.elevation != null && !Number.isFinite(Number(f.elevation))) {
+      errors.push(`Floor ${i + 1} has an elevation that is not a finite number.`);
+    }
+    if (f?.cover != null && !normalizeCover(f.cover)) {
+      errors.push(`Floor ${i + 1} covering must be tiles, timber, carpet, concrete, slate, or subfloor.`);
     }
   });
   (Array.isArray(data.steps) ? data.steps : []).forEach((s, i) => {
@@ -635,7 +653,7 @@ export function serializePlan(state) {
     openings,
     rooms: (state.rooms || []).map((r) => {
       const row = { name: r.name, labelAt: [r.centroid[0], r.centroid[1]] };
-      if (COVERINGS.includes(r.cover)) row.cover = r.cover;
+      if (normalizeCover(r.cover)) row.cover = normalizeCover(r.cover);
       return row;
     }),
     furniture: (state.furniture || []).map((f) => ({
@@ -663,6 +681,25 @@ export function serializePlan(state) {
       if (Number(d.rot)) row.rot = Number(d.rot);
       return row;
     }),
+    ...( (state.floors || []).length
+      ? {
+          floors: (state.floors || []).map((f) => {
+            const n = normalizeFloor(f);
+            const row = {
+              name: n.name || "Floor",
+              x: n.x,
+              z: n.z,
+              w: n.w,
+              d: n.d,
+              thickness: n.thickness,
+              elevation: n.elevation,
+              cover: n.cover,
+            };
+            if (n.rot) row.rot = n.rot;
+            return row;
+          }),
+        }
+      : {}),
     steps: (state.steps || []).map((s) => ({
       x: s.x,
       z: s.z,
@@ -760,7 +797,7 @@ export function deserializePlan(data) {
       name: String(r.name || "Room"),
       at: finitePair(r.labelAt),
     };
-    if (COVERINGS.includes(r.cover)) row.cover = r.cover;
+    if (normalizeCover(r.cover)) row.cover = normalizeCover(r.cover);
     return row;
   });
   const furniture = (data.furniture || []).map((f) => ({
@@ -788,6 +825,17 @@ export function deserializePlan(data) {
     d: Number(d.d),
     rot: finiteNum(d.rot, 0),
   }));
+  const floors = (data.floors || []).map((f) => {
+    const n = normalizeFloor({
+      ...f,
+      x: Number(f.x),
+      z: Number(f.z),
+      w: Number(f.w),
+      d: Number(f.d),
+      rot: finiteNum(f.rot, 0),
+    });
+    return { id: uid("floor"), ...n };
+  });
   const steps = (data.steps || []).map((s) => ({
     id: uid("steps"),
     x: Number(s.x),
@@ -848,6 +896,7 @@ export function deserializePlan(data) {
     furniture,
     pins,
     decks,
+    floors,
     steps,
     stumps,
     power: clonePower(data.power),

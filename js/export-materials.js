@@ -184,9 +184,13 @@ function pushFinish(items, qty) {
   items.push(item("ceiling", "ceiling", "Ceiling lining", metres(qty.ceiling.area), "m2"));
   items.push(item("ceiling", "ceiling-sheet", "Ceiling sheet", whole(qty.ceiling.sheets), "sheet", { wastage: true }));
   items.push(item("ceiling", "batten", "Ceiling batten", whole(qty.ceiling.battens), "each", { lengthM: metres(qty.ceiling.battenLength) }));
-  items.push(item("floor", "tiles", "Tiles", metres(qty.covering.tiles), "m2"));
-  items.push(item("floor", "timber", "Timber floor", metres(qty.covering.timber), "m2"));
-  items.push(item("floor", "carpet", "Carpet", metres(qty.covering.carpet), "m2"));
+  items.push(item("floor", "tiles", "Ceramic Tile", metres(qty.covering.tiles), "m2"));
+  items.push(item("floor", "timber", "Oak Timber", metres(qty.covering.timber), "m2"));
+  items.push(item("floor", "carpet", "Warm Carpet", metres(qty.covering.carpet), "m2"));
+  items.push(item("floor", "concrete", "Polished Concrete", metres(qty.covering.concrete), "m2"));
+  items.push(item("floor", "slate", "Terrace Slate", metres(qty.covering.slate), "m2"));
+  items.push(item("floor", "subfloor", "Timber Subfloor", metres(qty.covering.subfloor), "m2"));
+  items.push(item("floor", "floor-slab", "Drawn floor slabs", whole(qty.covering.slabs?.length || 0), "each"));
   if (qty.subfloor.foundation === "slab") {
     items.push(item("subfloor", "slab", "Subfloor slab", 0, "each"));
   } else {
