@@ -271,6 +271,10 @@ export function buildWizardPlan(draft) {
   if (draft.garage) addGarage(plan, site.access);
   spinPlan(plan, draft.turns || 0);
   if (draft.nudgeX || draft.nudgeZ) shiftPlan(plan, Number(draft.nudgeX) || 0, Number(draft.nudgeZ) || 0);
+  if (plan.site?.sections?.length) {
+    plan.stumps = stampStumpHeights(plan.stumps || [], plan.site, plan);
+    return seatTerrainUnderPlan(plan);
+  }
   plan.site = cloneSite(site);
   plan.stumps = stampStumpHeights(plan.stumps || [], plan.site, plan);
   return seatTerrainUnderPlan(plan);

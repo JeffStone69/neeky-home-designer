@@ -131,7 +131,7 @@ import {
 } from "./wizard.js";
 import { cloneSun, sunPosition } from "./sun.js";
 import { serializePlan } from "./schema.js";
-import { servicesDemoPlan } from "./templates.js";
+import { hilltopOffGridPlan, servicesDemoPlan } from "./templates.js";
 import { applySnapshot, checkpoint, createPersist, createState, keepUnreadableAutosave, readAutosave, snapshot } from "./store.js";
 import { mountSplash, shouldShowSplash, splashAssetUrls } from "./splash.js";
 
@@ -2643,6 +2643,14 @@ export function mount(root) {
       loadPlan(servicesDemoPlan(), true);
     } catch (err) {
       showError(err.message || "Could not open the services demonstration");
+    }
+  };
+  fileMenu.querySelector("[data-f=hilltop]").onclick = () => {
+    closeMenus();
+    try {
+      loadPlan(hilltopOffGridPlan(), true);
+    } catch (err) {
+      showError(err.message || "Could not open the hilltop retreat");
     }
   };
   fileMenu.querySelector("[data-f=open]").onclick = () => {
