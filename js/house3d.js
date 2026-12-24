@@ -2,7 +2,7 @@
 import * as THREE from "./vendor/three.module.js";
 import { basementModel, stairCorners } from "./basement.js";
 import { STUD_DEPTH, STUD_THICK, WALL_HEIGHT, WALL_THICK } from "./constants.js";
-import { deckCorners, normalizeDeck } from "./elements.js";
+import { deckCorners, normalizeDeck, normalizeFloor } from "./elements.js";
 import { addFurniture3d } from "./furniture.js";
 import { bearerRuns, framingMembers } from "./framing.js";
 import { fittingMountH } from "./au-standards.js";
@@ -497,6 +497,22 @@ export function buildHouse(plan, selectedRoomId = null) {
     }
   }
 
+  function addFloorSlab(floor) {
+    const r = normalizeFloor(floor);
+    if (r.w < 0.05 || r.d < 0.05) return;
+    const selected = plan.selection?.kind === "floor" && plan.selection.id === floor.id;
+    const mat = selected ? floorSel : COVER_MAT[r.cover] || floorMat;
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(r.w, r.thickness, r.d), mat);
+    slab.name = "floor-slab";
+    const top = r.elevation + 0.016;
+    slab.position.set(r.x + r.w / 2, top - r.thickness / 2, r.z + r.d / 2);
+    slab.rotation.y = -(r.rot || 0);
+    slab.receiveShadow = true;
+    slab.castShadow = true;
+    slab.userData.floorId = floor.id;
+    house.add(slab);
+  }
+
   function addSteps(step) {
     const g = new THREE.Group();
     g.name = "steps";
@@ -959,6 +975,7 @@ export function buildHouse(plan, selectedRoomId = null) {
   addBasement();
   if (stumps.length) addStumps(stumps);
   for (const deck of plan.decks || []) addDeck(deck, drop);
+  for (const floor of plan.floors || []) addFloorSlab(floor);
   if (!plan.framing) addRoof(plan);
   for (const step of plan.steps || []) addSteps(step);
   if (plan.framing) {

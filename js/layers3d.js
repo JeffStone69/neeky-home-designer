@@ -38,6 +38,7 @@ const NAME_LAYER = {
   "terrain-hover": "ground",
   "floor-grid": "ground",
   stump: "ground",
+  "floor-slab": "ground",
   bearer: "ground",
   basement: "ground",
   "basement-door": "ground",

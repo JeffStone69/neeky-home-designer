@@ -3,7 +3,7 @@ import { nearestNode } from "./mep.js";
 import { nearestPipe } from "./plumbing.js";
 import { containsPoint } from "./furniture.js";
 import { nearestWall, pointInPoly, wallLen } from "./geom.js";
-import { pointInDeck, pointInStep } from "./elements.js";
+import { pointInDeck, pointInFloor, pointInStep } from "./elements.js";
 import { onPlane } from "./planes.js";
 import { pointInEquipment } from "./power.js";
 import { pointInSection } from "./site.js";
@@ -16,6 +16,7 @@ export function selectedObj(state) {
   if (sel.kind === "opening") return state.openings.find((o) => o.id === sel.id) || null;
   if (sel.kind === "room") return state.rooms.find((r) => r.id === sel.id) || null;
   if (sel.kind === "deck") return (state.decks || []).find((d) => d.id === sel.id) || null;
+  if (sel.kind === "floor") return (state.floors || []).find((d) => d.id === sel.id) || null;
   if (sel.kind === "steps") return (state.steps || []).find((s) => s.id === sel.id) || null;
   if (sel.kind === "stump") return (state.stumps || []).find((s) => s.id === sel.id) || null;
   if (sel.kind === "ground") return (state.site?.sections || []).find((s) => s.id === sel.id) || null;
@@ -34,6 +35,7 @@ export function objectBy(state, kind, id) {
   if (kind === "opening") return state.openings.find((o) => o.id === id) || null;
   if (kind === "room") return state.rooms.find((r) => r.id === id) || null;
   if (kind === "deck") return (state.decks || []).find((d) => d.id === id) || null;
+  if (kind === "floor") return (state.floors || []).find((d) => d.id === id) || null;
   if (kind === "steps") return (state.steps || []).find((s) => s.id === id) || null;
   if (kind === "stump") return (state.stumps || []).find((s) => s.id === id) || null;
   if (kind === "ground") return (state.site?.sections || []).find((s) => s.id === id) || null;
@@ -140,6 +142,11 @@ export function pickHit(state, world, screen, view) {
   if (sees("deck")) {
     for (const d of state.decks || []) {
       if (pointInDeck(world, d)) return { kind: "deck", id: d.id };
+    }
+  }
+  if (sees("floor")) {
+    for (const f of state.floors || []) {
+      if (pointInFloor(world, f)) return { kind: "floor", id: f.id };
     }
   }
   if (sees("room")) {

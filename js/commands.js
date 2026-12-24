@@ -11,7 +11,8 @@ import {
 import { CABLE_TYPES, FITTING_KINDS } from "./electrical.js";
 import { snapToWetWall } from "./mep.js";
 import { FIXTURE_KINDS, PIPE_TYPES } from "./plumbing.js";
-import { normalizeDeck, stumpGrid } from "./elements.js";
+import { normalizeDeck, normalizeFloor, stumpGrid } from "./elements.js";
+import { normalizeCover } from "./finish.js";
 import { defaultSite, ensureTerrain, normalizeSection, normalizeSite } from "./site.js";
 import {
   applyBrush,
@@ -34,6 +35,7 @@ import {
   clamp,
   clampOpening,
   dist,
+  labelsFromRooms,
   mergeCollinear,
   nearestWall,
   openingFits,
@@ -136,7 +138,7 @@ export function createCommands(state, api) {
       api.commit();
       return;
     }
-    if (hit.kind === "deck" || hit.kind === "steps" || hit.kind === "stump" || hit.kind === "ground") {
+    if (hit.kind === "deck" || hit.kind === "floor" || hit.kind === "steps" || hit.kind === "stump" || hit.kind === "ground") {
       api.checkpoint();
       removeSite(hit.kind, hit.id);
       api.commit();
@@ -174,6 +176,7 @@ export function createCommands(state, api) {
 
   function removeSite(kind, id) {
     if (kind === "deck") state.decks = state.decks.filter((d) => d.id !== id);
+    if (kind === "floor") state.floors = (state.floors || []).filter((d) => d.id !== id);
     if (kind === "steps") state.steps = state.steps.filter((d) => d.id !== id);
     if (kind === "stump") state.stumps = state.stumps.filter((d) => d.id !== id);
     if (kind === "ground" && state.site?.sections) {
@@ -207,6 +210,47 @@ export function createCommands(state, api) {
     });
     state.selection = { kind: "deck", id: state.decks.at(-1).id };
     return true;
+  }
+
+  function placeFloor(draft) {
+    const d = normalizeFloor(draft);
+    if (d.w < 0.4 || d.d < 0.4) return false;
+    if (!state.floors) state.floors = [];
+    state.floors.push({
+      id: uid("floor"),
+      name: draft.name || "Floor",
+      x: d.x,
+      z: d.z,
+      w: d.w,
+      d: d.d,
+      rot: d.rot || 0,
+      thickness: d.thickness,
+      elevation: d.elevation,
+      cover: normalizeCover(draft.cover) || d.cover,
+    });
+    state.selection = { kind: "floor", id: state.floors.at(-1).id };
+    return true;
+  }
+
+  function paintCover(kind, id, cover) {
+    const next = normalizeCover(cover);
+    if (!next) return false;
+    if (kind === "room") {
+      const room = (state.rooms || []).find((r) => r.id === id);
+      if (!room) return false;
+      room.cover = next;
+      state.labels = labelsFromRooms(state.rooms);
+      state.selection = { kind: "room", id };
+      return true;
+    }
+    if (kind === "floor") {
+      const floor = (state.floors || []).find((f) => f.id === id);
+      if (!floor) return false;
+      floor.cover = next;
+      state.selection = { kind: "floor", id };
+      return true;
+    }
+    return false;
   }
 
   function placeSection(draft) {
@@ -740,8 +784,14 @@ export function createCommands(state, api) {
         if (!obj.name || obj.name === "Deck" || obj.name === "Veranda") obj.name = obj.kind === "veranda" ? "Veranda" : "Deck";
         return;
       }
-      if (act === "rot90" && state.selection.kind === "steps") {
+      if (act === "rot90" && (state.selection.kind === "steps" || state.selection.kind === "floor")) {
         obj.rot = (obj.rot || 0) + Math.PI / 2;
+        return;
+      }
+      if (act === "dup" && state.selection.kind === "floor") {
+        const copy = { ...obj, id: uid("floor"), x: obj.x + 0.4, z: obj.z + 0.4 };
+        state.floors.push(copy);
+        state.selection = { kind: "floor", id: copy.id };
         return;
       }
       return false;
@@ -756,7 +806,7 @@ export function createCommands(state, api) {
     else if (sel.kind === "wall") runWall(obj, act);
     else if (sel.kind === "opening") runOpening(obj, act);
     else if (sel.kind === "room") runRoom(obj, act);
-    else if (sel.kind === "deck" || sel.kind === "steps" || sel.kind === "stump" || sel.kind === "ground") runSite(obj, act);
+    else if (sel.kind === "deck" || sel.kind === "floor" || sel.kind === "steps" || sel.kind === "stump" || sel.kind === "ground") runSite(obj, act);
     else if (sel.kind === "equipment") runEquip(obj, act);
     else if ((sel.kind === "fitting" || sel.kind === "cable" || sel.kind === "fixture" || sel.kind === "pipe") && act === "del") deleteHit(sel);
   }
@@ -769,6 +819,8 @@ export function createCommands(state, api) {
     placeOpening,
     deleteHit,
     placeDeck,
+    placeFloor,
+    paintCover,
     placeSection,
     sculptBrush,
     sculptRamp,

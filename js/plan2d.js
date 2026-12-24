@@ -4,7 +4,8 @@ import { auOverlays } from "./au-standards.js";
 import { CABLE, cableType } from "./electrical.js";
 import { NODE, detectWetWalls, flowPaths, lensShowsCable, lensShowsFitting, normalizeLens } from "./mep.js";
 import { FIXTURE, PIPE, pipeType } from "./plumbing.js";
-import { deckCorners, elementPoints, normalizeDeck, stepCorners } from "./elements.js";
+import { deckCorners, elementPoints, floorCorners, normalizeDeck, normalizeFloor, stepCorners } from "./elements.js";
+import { COVER_INFO, roomCover } from "./finish.js";
 import { framingMembers } from "./framing.js";
 import { wrapRuns, wetRooms } from "./barriers.js";
 import { insulationRuns } from "./insulation.js";
@@ -321,6 +322,34 @@ export function createPlan2D(canvas, getState, actions) {
       const elev = `${r.elevation >= 0 ? "+" : ""}${r.elevation.toFixed(2)} m`;
       ctx.fillText(r.name || "Pad", mid.x, mid.y - 7);
       ctx.fillText(elev, mid.x, mid.y + 8);
+    }
+  }
+
+  function coverFill(cover, alpha) {
+    const hex = COVER_INFO[cover]?.colour || COVER_INFO.timber.colour;
+    const n = Number.parseInt(hex.slice(1), 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+  }
+
+  function drawFloor(floor, cam, ghost) {
+    const r = normalizeFloor(floor);
+    if (r.w < 0.05 || r.d < 0.05) return;
+    polyScreen(floorCorners(r), cam);
+    ctx.fillStyle = coverFill(r.cover, ghost ? 0.22 : 0.38);
+    ctx.fill();
+    ctx.strokeStyle = ghost ? COLORS.accent : "#6b6459";
+    ctx.lineWidth = ghost ? 1.6 : 1.3;
+    ctx.setLineDash(ghost ? [5, 4] : []);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (!ghost) {
+      const mid = toScreen([r.x + r.w / 2, r.z + r.d / 2], cam);
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = "500 12px IBM Plex Sans, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(r.name || "Floor", mid.x, mid.y - 7);
+      ctx.fillText(COVER_INFO[r.cover]?.label || "Oak Timber", mid.x, mid.y + 8);
     }
   }
 
@@ -1090,9 +1119,23 @@ export function createPlan2D(canvas, getState, actions) {
         if (room.points.length < 3) continue;
         polyScreen(room.points, cam);
         const sel = s.selection?.kind === "room" && s.selection.id === room.id;
-        ctx.fillStyle = sel ? "rgba(47,93,80,0.18)" : "rgba(28,25,23,0.045)";
+        ctx.fillStyle = coverFill(roomCover(room), sel ? 0.42 : 0.28);
         ctx.fill();
       }
+    }
+    if (sees("floor")) {
+      for (const floor of s.floors || []) {
+        const on = s.selection?.kind === "floor" && s.selection.id === floor.id;
+        drawFloor(floor, cam, false);
+        if (on) {
+          polyScreen(floorCorners(floor), cam);
+          ctx.strokeStyle = COLORS.accent;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([]);
+          ctx.stroke();
+        }
+      }
+      if (s.draft?.type === "floor") drawFloor(s.draft, cam, true);
     }
 
     if (sees("furniture")) {
@@ -1334,7 +1377,7 @@ export function createPlan2D(canvas, getState, actions) {
       ctx.fill();
     }
 
-    if (!s.walls.length && !s.chain && !(s.decks || []).length && !s.basement) {
+    if (!s.walls.length && !s.chain && !(s.decks || []).length && !(s.floors || []).length && !s.basement) {
       ctx.fillStyle = COLORS.muted;
       ctx.font = "500 16px IBM Plex Sans, sans-serif";
       ctx.textAlign = "center";

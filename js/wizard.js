@@ -148,7 +148,7 @@ function shiftPlan(plan, dx, dz) {
     move(w.b);
   }
   for (const l of plan.labels || []) if (l.at) move(l.at);
-  for (const key of ["furniture", "decks", "steps", "stumps", "fittings", "fixtures", "equipment"]) {
+  for (const key of ["furniture", "decks", "floors", "steps", "stumps", "fittings", "fixtures", "equipment"]) {
     for (const item of plan[key] || []) {
       if (Number.isFinite(item.x)) item.x += dx;
       if (Number.isFinite(item.z)) item.z += dz;

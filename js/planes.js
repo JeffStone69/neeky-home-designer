@@ -20,6 +20,7 @@ const KIND_PLANE = {
   room: "main",
   furniture: "main",
   deck: "main",
+  floor: "main",
   steps: "main",
   equipment: "main",
   fitting: "main",

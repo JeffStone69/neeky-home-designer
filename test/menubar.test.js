@@ -36,7 +36,7 @@ test("the top menubar groups file, export, design, and view actions", () => {
   assert.match(exp, /data-f="materials-csv"/);
 
   const design = html.slice(html.indexOf('id="design-menu"'), html.indexOf('id="view-menu"'));
-  for (const id of ["furnish-menu-btn", "gen-btn", "solar-btn", "materials-btn", "roof-btn", "sun-btn", "basement-btn", "electrical-btn", "plumbing-btn", "terrain-btn", "place-btn"]) {
+  for (const id of ["furnish-menu-btn", "floor-menu-btn", "flooring-menu-btn", "gen-btn", "solar-btn", "materials-btn", "roof-btn", "sun-btn", "basement-btn", "electrical-btn", "plumbing-btn", "terrain-btn", "place-btn"]) {
     assert.match(design, new RegExp(`id="${id}"`));
   }
 

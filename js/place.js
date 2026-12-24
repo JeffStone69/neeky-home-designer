@@ -3,7 +3,7 @@
 // Schema 7 optional fields only. No document.
 
 import { cloneBasement } from "./basement.js";
-import { deckCorners } from "./elements.js";
+import { deckCorners, floorCorners } from "./elements.js";
 import { bounds } from "./geom.js";
 import { cloneMep } from "./mep.js";
 import { equipmentCorners } from "./power.js";
@@ -77,6 +77,7 @@ export function assemblyPoints(plan) {
   }
   for (const l of plan?.labels || []) if (l.at) pts.push(l.at);
   for (const d of plan?.decks || []) pts.push(...deckCorners(d));
+  for (const f of plan?.floors || []) pts.push(...floorCorners(f));
   for (const s of plan?.stumps || []) pts.push([s.x, s.z]);
   for (const s of plan?.steps || []) pts.push([s.x, s.z]);
   for (const f of plan?.furniture || []) pts.push([f.x, f.z]);
@@ -143,7 +144,7 @@ export function translateAssembly(plan, dx, dz) {
   }
   for (const l of plan.labels || []) if (l.at) shift(l.at);
   for (const p of plan.pins || []) shift(p);
-  for (const key of ["furniture", "decks", "steps", "stumps", "fittings", "fixtures", "equipment"]) {
+  for (const key of ["furniture", "decks", "floors", "steps", "stumps", "fittings", "fixtures", "equipment"]) {
     for (const item of plan[key] || []) {
       if (Number.isFinite(item.x)) item.x = roundMm(item.x + dx);
       if (Number.isFinite(item.z)) item.z = roundMm(item.z + dz);
@@ -200,6 +201,12 @@ export function rotateAssembly(plan, angle, pivot = null) {
     const n = rotatePoint(mx, mz, cx, cz, angle);
     setRectCentre(d, n[0], n[1]);
     d.rot = roundRot((Number(d.rot) || 0) + angle);
+  }
+  for (const f of plan.floors || []) {
+    const [mx, mz] = rectCentre(f);
+    const n = rotatePoint(mx, mz, cx, cz, angle);
+    setRectCentre(f, n[0], n[1]);
+    f.rot = roundRot((Number(f.rot) || 0) + angle);
   }
   for (const e of plan.equipment || []) {
     const [mx, mz] = rectCentre(e);
@@ -260,6 +267,7 @@ export function footprintSamples(plan) {
   }
   for (const s of plan?.stumps || []) pts.push([Number(s.x), Number(s.z)]);
   for (const d of plan?.decks || []) pts.push(...deckCorners(d));
+  for (const f of plan?.floors || []) pts.push(...floorCorners(f));
   return pts.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
 }
 
@@ -391,6 +399,7 @@ export function cloneAssembly(plan) {
     pins: (plan.pins || []).map((p) => [...p]),
     furniture: (plan.furniture || []).map((f) => ({ ...f })),
     decks: (plan.decks || []).map((d) => ({ ...d })),
+    floors: (plan.floors || []).map((f) => ({ ...f })),
     steps: (plan.steps || []).map((s) => ({ ...s })),
     stumps: (plan.stumps || []).map((s) => ({ ...s })),
     fittings: (plan.fittings || []).map((f) => ({ ...f })),
@@ -422,6 +431,7 @@ export function restoreAssembly(plan, snap) {
   plan.pins = snap.pins.map((p) => [...p]);
   plan.furniture = snap.furniture.map((f) => ({ ...f }));
   plan.decks = snap.decks.map((d) => ({ ...d }));
+  plan.floors = (snap.floors || []).map((f) => ({ ...f }));
   plan.steps = snap.steps.map((s) => ({ ...s }));
   plan.stumps = snap.stumps.map((s) => ({ ...s }));
   plan.fittings = snap.fittings.map((f) => ({ ...f }));

@@ -53,6 +53,79 @@ function paint(kind, size) {
   return data;
 }
 
+function hexRgb(hex) {
+  const n = Number.parseInt(String(hex).replace("#", ""), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function mixRgb(a, b, t) {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t),
+  ];
+}
+
+function floorPaint(cover, size, bump) {
+  const info = {
+    tiles: { colour: "#e6e2d8", accent: "#c8c2b6", pattern: "tile" },
+    timber: { colour: "#c59b6d", accent: "#a97d4f", pattern: "planks" },
+    carpet: { colour: "#d6cec2", accent: "#c5bcb0", pattern: "carpet" },
+    concrete: { colour: "#b7b9b5", accent: "#9ea29e", pattern: "concrete" },
+    slate: { colour: "#777e84", accent: "#5d646b", pattern: "slate" },
+    subfloor: { colour: "#d3bc98", accent: "#b99e75", pattern: "subfloor" },
+  }[cover] || { colour: "#c59b6d", accent: "#a97d4f", pattern: "planks" };
+  const base = hexRgb(info.colour);
+  const accent = hexRgb(info.accent);
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let rgb = base;
+      let h = 180;
+      if (info.pattern === "tile") {
+        const gx = x % 64;
+        const gy = y % 64;
+        const grout = gx < 3 || gy < 3;
+        rgb = grout ? accent : mixRgb(base, accent, hash2(x, y) * 0.12);
+        h = grout ? 70 : 190;
+      } else if (info.pattern === "planks") {
+        const plank = Math.floor(y / 28);
+        const seam = y % 28 < 2 || (x + plank * 40) % 96 < 2;
+        rgb = seam ? accent : mixRgb(base, accent, hash2(x * 0.4, plank * 13) * 0.35);
+        h = seam ? 60 : Math.round(150 + hash2(x * 0.3, plank) * 50);
+      } else if (info.pattern === "carpet") {
+        const n = hash2(x, y);
+        rgb = mixRgb(base, accent, n * 0.55);
+        h = Math.round(120 + n * 80);
+      } else if (info.pattern === "concrete") {
+        const n = hash2(x * 0.6, y * 0.6);
+        rgb = mixRgb(base, accent, n * 0.4);
+        h = Math.round(160 + n * 30);
+      } else if (info.pattern === "slate") {
+        const cell = hash2(Math.floor(x / 36), Math.floor(y / 28));
+        const edge = x % 36 < 2 || y % 28 < 2;
+        rgb = edge ? accent : mixRgb(base, accent, cell * 0.7);
+        h = edge ? 50 : Math.round(110 + cell * 70);
+      } else {
+        const board = Math.floor(y / 36);
+        const gap = y % 36 < 3;
+        rgb = gap ? accent : mixRgb(base, accent, hash2(board, x * 0.2) * 0.3);
+        h = gap ? 55 : 175;
+      }
+      const i = (y * size + x) * 4;
+      if (bump) {
+        data[i] = data[i + 1] = data[i + 2] = h;
+      } else {
+        data[i] = rgb[0];
+        data[i + 1] = rgb[1];
+        data[i + 2] = rgb[2];
+      }
+      data[i + 3] = 255;
+    }
+  }
+  return data;
+}
+
 function canvasFrom(data, size) {
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
@@ -65,20 +138,35 @@ function canvasFrom(data, size) {
   return canvas;
 }
 
-export function lookMap(kind) {
-  let tex = maps.get(kind);
-  if (tex) return tex;
-  const size = LOOK.texSize;
-  const data = paint(kind, size);
+function makeTex(data, size, srgb) {
   const canvas = canvasFrom(data, size);
-  tex = canvas ? new THREE.CanvasTexture(canvas) : new THREE.DataTexture(data, size, size);
+  const tex = canvas ? new THREE.CanvasTexture(canvas) : new THREE.DataTexture(data, size, size);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.NoColorSpace;
+  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
   tex.needsUpdate = true;
+  return tex;
+}
+
+export function lookMap(kind) {
+  let tex = maps.get(kind);
+  if (tex) return tex;
+  const size = LOOK.texSize;
+  tex = makeTex(paint(kind, size), size, false);
   maps.set(kind, tex);
+  return tex;
+}
+
+export function floorMap(cover, bump = false) {
+  const key = `floor:${cover}:${bump ? "b" : "d"}`;
+  let tex = maps.get(key);
+  if (tex) return tex;
+  const size = LOOK.texSize;
+  tex = makeTex(floorPaint(cover, size, bump), size, !bump);
+  tex.repeat.set(2, 2);
+  maps.set(key, tex);
   return tex;
 }
 
@@ -372,10 +460,27 @@ export const wetMat = pbr("wet", {
   opacity: 0.45,
   depthWrite: false,
 });
+function coverMaterial(id, roughness, colour) {
+  const params = {
+    color: typeof document === "undefined" ? colour : 0xffffff,
+    roughness,
+    metalness: 0,
+  };
+  if (typeof document !== "undefined") {
+    params.map = floorMap(id, false);
+    params.bumpMap = floorMap(id, true);
+    params.bumpScale = id === "carpet" ? 0.04 : 0.03;
+  }
+  return pbr(`cover:${id}`, params);
+}
+
 export const COVER_MAT = {
-  tiles: pbr("coverTiles", { color: 0xc5d0d4, roughness: 0.45, metalness: 0 }),
-  timber: floorMat,
-  carpet: pbr("coverCarpet", { color: 0xb7a48a, roughness: 0.95, metalness: 0 }),
+  tiles: coverMaterial("tiles", 0.35, 0xe6e2d8),
+  timber: coverMaterial("timber", 0.62, 0xc59b6d),
+  carpet: coverMaterial("carpet", 0.92, 0xd6cec2),
+  concrete: coverMaterial("concrete", 0.45, 0xb7b9b5),
+  slate: coverMaterial("slate", 0.78, 0x777e84),
+  subfloor: coverMaterial("subfloor", 0.75, 0xd3bc98),
 };
 const groundBump = typeof document === "undefined" ? null : lookMap("ground");
 if (groundBump) groundBump.repeat.set(32, 32);

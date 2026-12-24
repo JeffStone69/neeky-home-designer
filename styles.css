@@ -888,6 +888,61 @@
   font-size: 13px;
 }
 
+.flooring-palette {
+  display: none;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  width: 100%;
+  padding: 8px 12px;
+  background: #f7f4ec;
+  color: var(--ink);
+  border-bottom: 1px solid var(--border);
+}
+
+.app[data-tool="flooring"] .flooring-palette {
+  display: flex;
+}
+
+.flooring-palette[hidden] {
+  display: none;
+}
+
+.flooring-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.floor-swatch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--paper-2);
+  color: var(--ink);
+  font: 500 11px var(--font);
+  cursor: pointer;
+  text-align: left;
+}
+
+.floor-swatch i {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid rgb(28 25 23 / 0.18);
+  flex-shrink: 0;
+}
+
+.floor-swatch.active {
+  border-color: var(--accent);
+  background: #fff;
+}
+
 .terrain-panel {
   display: none;
   flex-shrink: 0;

@@ -111,7 +111,7 @@ test("ceiling, floor coverings, and subfloor joists flow into materials", () => 
   assert.equal(slab.subfloor.joists, 0);
   const lines = materialsSheetLines(plan);
   assert.ok(lines.some((line) => line.startsWith("Ceiling ")));
-  assert.ok(lines.some((line) => line.startsWith("Tiles ")));
+  assert.ok(lines.some((line) => line.startsWith("Ceramic Tile ")));
   assert.ok(lines.some((line) => line.startsWith("Joists ")));
 });
 
