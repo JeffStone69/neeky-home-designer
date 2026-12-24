@@ -236,14 +236,14 @@ export function buildHouse(plan, selectedRoomId = null) {
     if (room.points.length < 3) return;
     const shape = new THREE.Shape();
     room.points.forEach((p, i) => {
-      if (i === 0) shape.moveTo(p[0], p[1]);
-      else shape.lineTo(p[0], p[1]);
+      if (i === 0) shape.moveTo(p[0], -p[1]);
+      else shape.lineTo(p[0], -p[1]);
     });
     shape.closePath();
     const shaft = stairShaft(room);
     if (shaft) {
       const hole = new THREE.Path();
-      shaft.forEach((p, i) => (i === 0 ? hole.moveTo(p[0], p[1]) : hole.lineTo(p[0], p[1])));
+      shaft.forEach((p, i) => (i === 0 ? hole.moveTo(p[0], -p[1]) : hole.lineTo(p[0], -p[1])));
       hole.closePath();
       shape.holes.push(hole);
     }
@@ -368,8 +368,8 @@ export function buildHouse(plan, selectedRoomId = null) {
       if (room.points.length < 3) continue;
       const shape = new THREE.Shape();
       room.points.forEach((p, i) => {
-        if (i === 0) shape.moveTo(p[0], p[1]);
-        else shape.lineTo(p[0], p[1]);
+        if (i === 0) shape.moveTo(p[0], -p[1]);
+        else shape.lineTo(p[0], -p[1]);
       });
       shape.closePath();
       const geo = new THREE.ShapeGeometry(shape);
