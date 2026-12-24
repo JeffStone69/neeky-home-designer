@@ -1,0 +1,37 @@
+# Deploy every merge to main to the Cloudflare Pages *review* link:
+#   https://review.neeky-home-designer.pages.dev
+# Production (https://neeky-home-designer.pages.dev, Pages branch "main") stays manual.
+# This workflow must only ever deploy with --branch review, never --branch main.
+name: Deploy main to Cloudflare review
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-review
+  cancel-in-progress: false
+
+jobs:
+  deploy-review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      # Same static file set as the GitHub Pages workflow (pages.yml).
+      - name: Package site
+        run: |
+          mkdir -p _site
+          cp index.html styles.css fonts.css favicon.svg Neeky.html _site/
+          cp -R js fonts plans assets _site/
+          cp .cloudflare/_headers _site/_headers
+      - name: Deploy to Cloudflare Pages review branch
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy _site --project-name neeky-home-designer --branch review --commit-hash ${{ github.sha }}
