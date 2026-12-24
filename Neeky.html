@@ -63302,7 +63302,7 @@ function mount(root) {
     if (sel.kind === "furniture") return `f:${obj.id}:${obj.type}:${obj.locked ? 1 : 0}`;
     if (sel.kind === "opening") return `o:${obj.id}:${obj.type}`;
     if (sel.kind === "wall") return `w:${obj.id}`;
-    if (sel.kind === "room") return `r:${obj.id}:${(state.fittings || []).length}:${(state.fixtures || []).length}:${(state.mep?.nodes || []).length}`;
+    if (sel.kind === "room") return `r:${obj.id}:${roomCover(obj)}:${(state.fittings || []).length}:${(state.fixtures || []).length}:${(state.mep?.nodes || []).length}`;
     if (sel.kind === "deck") return `deck:${obj.id}:${obj.kind}`;
     if (sel.kind === "floor") return `floor:${obj.id}:${obj.cover}:${obj.thickness}:${obj.elevation}`;
     if (sel.kind === "steps") return `steps:${obj.id}`;
@@ -63339,6 +63339,7 @@ function mount(root) {
     if (field === "size") return fmtNum(obj.size);
     if (field === "elevation") return fmtNum(obj.elevation || 0);
     if (field === "thickness") return fmtNum(obj.thickness ?? 0.12);
+    if (field === "cover") return sel?.kind === "room" ? roomCover(obj) : normalizeCover(obj.cover) || "timber";
     if (field === "grade") return String(Math.round((Number(obj.grade) || 0) * 10) / 10);
     if (field === "fall") return obj.fall || "south";
     if (field === "mountH") return fmtNum(fittingMountH(obj));

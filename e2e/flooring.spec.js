@@ -61,10 +61,25 @@ test("floor slabs, the flooring painter, and schema 7 persistence", async ({ pag
   await expect(page.locator('#flooring-palette [data-cover="slate"]')).toBeVisible();
   await page.click('#flooring-palette [data-cover="slate"]');
 
-  const room = await planPoint(page, 0.7, 0.55);
+  const room = await planPoint(page, 2.4, 1.5);
   await page.mouse.click(room.x, room.y);
   const slab = await planPoint(page, 11.4, 1.5);
   await page.mouse.click(slab.x, slab.y);
+
+  await page.click('.tool[data-tool="select"]');
+  await page.mouse.click(slab.x, slab.y);
+  await expect(page.locator('#inspector select[data-field="cover"]')).toHaveValue("slate");
+  await page.mouse.click(room.x, room.y);
+  await expect(page.locator('#inspector select[data-field="cover"]')).toHaveValue("slate");
+
+  await page.click('.tool[data-tool="flooring"]');
+  await page.click('#flooring-palette [data-cover="concrete"]');
+  await page.mouse.click(room.x, room.y);
+  await page.click('.tool[data-tool="select"]');
+  await page.mouse.click(room.x, room.y);
+  await expect(page.locator('#inspector select[data-field="cover"]')).toHaveValue("concrete");
+  await page.mouse.click(slab.x, slab.y);
+  await expect(page.locator('#inspector select[data-field="cover"]')).toHaveValue("slate");
 
   await page.click('[data-view="model"]');
   await page.waitForTimeout(400);
@@ -75,13 +90,21 @@ test("floor slabs, the flooring painter, and schema 7 persistence", async ({ pag
   expect(saved.version).toBe(7);
   expect(saved.floors?.length).toBe(1);
   expect(saved.floors[0].cover).toBe("slate");
-  expect(saved.rooms.some((roomRow) => roomRow.cover === "slate")).toBe(true);
+  expect(saved.rooms.some((roomRow) => roomRow.cover === "concrete")).toBe(true);
 
   await page.reload({ waitUntil: "networkidle" });
   await page.locator("#plan-canvas").waitFor();
   const again = await page.evaluate(() => JSON.parse(localStorage.getItem("neeky-home-designer-v2")));
   expect(again.floors[0].cover).toBe("slate");
-  expect(again.rooms.some((roomRow) => roomRow.cover === "slate")).toBe(true);
+  expect(again.rooms.some((roomRow) => roomRow.cover === "concrete")).toBe(true);
+  await page.click('[data-view="plan"]');
+  await page.click('.tool[data-tool="select"]');
+  const roomAgain = await planPoint(page, 2.4, 1.5);
+  await page.mouse.click(roomAgain.x, roomAgain.y);
+  await expect(page.locator('#inspector select[data-field="cover"]')).toHaveValue("concrete");
+  const slabAgain = await planPoint(page, 11.4, 1.5);
+  await page.mouse.click(slabAgain.x, slabAgain.y);
+  await expect(page.locator('#inspector select[data-field="cover"]')).toHaveValue("slate");
 
   await clickFromMenu(page, "#design-btn", "#materials-btn");
   await expect(page.locator("#materials-result")).toContainText("Terrace Slate");
