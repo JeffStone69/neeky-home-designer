@@ -41197,14 +41197,14 @@ function buildHouse(plan, selectedRoomId = null) {
     if (room2.points.length < 3) return;
     const shape = new Shape();
     room2.points.forEach((p, i) => {
-      if (i === 0) shape.moveTo(p[0], p[1]);
-      else shape.lineTo(p[0], p[1]);
+      if (i === 0) shape.moveTo(p[0], -p[1]);
+      else shape.lineTo(p[0], -p[1]);
     });
     shape.closePath();
     const shaft = stairShaft(room2);
     if (shaft) {
       const hole = new Path();
-      shaft.forEach((p, i) => i === 0 ? hole.moveTo(p[0], p[1]) : hole.lineTo(p[0], p[1]));
+      shaft.forEach((p, i) => i === 0 ? hole.moveTo(p[0], -p[1]) : hole.lineTo(p[0], -p[1]));
       hole.closePath();
       shape.holes.push(hole);
     }
@@ -41329,8 +41329,8 @@ function buildHouse(plan, selectedRoomId = null) {
       if (room2.points.length < 3) continue;
       const shape = new Shape();
       room2.points.forEach((p, i) => {
-        if (i === 0) shape.moveTo(p[0], p[1]);
-        else shape.lineTo(p[0], p[1]);
+        if (i === 0) shape.moveTo(p[0], -p[1]);
+        else shape.lineTo(p[0], -p[1]);
       });
       shape.closePath();
       const geo = new ShapeGeometry(shape);
