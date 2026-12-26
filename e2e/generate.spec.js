@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { clickFromMenu } from "./ui.js";
+import fs from "node:fs";
+import { clickFromMenu, openFileMenu, waitForView3d } from "./ui.js";
 
 function watch(page) {
   const errors = [];
@@ -126,6 +127,63 @@ test("library generate uses the chosen options and seed, then generate again cha
   const second = await savedPlan(page);
   expect(second.walls).not.toEqual(first.walls);
   await expect(page.locator("#status")).toContainText("seed ");
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("three generated plans render in 2D and 3D top view and survive save and reload", async ({ page }) => {
+  const errors = watch(page);
+  await openStudio(page);
+  const variants = [
+    { beds: "1", baths: "1", wet: "shower", laundry: "combined", kit: "open", seed: "1101", rooms: ["Bedroom 1", "Shower"] },
+    { beds: "2", baths: "2", wet: "bath", laundry: "separate", kit: "separate", seed: "2202", rooms: ["Bedroom 1", "Bedroom 2", "Bath", "Ensuite", "Laundry"] },
+    { beds: "3", baths: "2", wet: "shower", laundry: "combined", kit: "open", seed: "3303", rooms: ["Bedroom 1", "Bedroom 2", "Bedroom 3", "Shower", "Ensuite"] },
+  ];
+
+  for (const variant of variants) {
+    await openGenerate(page);
+    await page.locator(`[data-beds="${variant.beds}"]`).click();
+    await page.locator(`[data-baths="${variant.baths}"]`).click();
+    await page.locator(`[data-wet="${variant.wet}"]`).click();
+    await page.locator(`[data-laundry="${variant.laundry}"]`).click();
+    await page.locator(`[data-kit="${variant.kit}"]`).click();
+    await page.locator("#gen-seed").fill(variant.seed);
+    await page.locator('#gen-form button[type="submit"]').click();
+    await expect(page.locator("#gen-form")).toHaveCount(0);
+    await expect(page.locator("#plan-canvas")).toBeVisible();
+    await expect(page.locator("#status")).toContainText("rooms");
+    await expect(page.locator("#status")).toContainText(`seed ${variant.seed}`);
+
+    const generated = await savedPlan(page);
+    expect(generated.version).toBe(7);
+    const names = (generated.rooms || []).map((room) => room.name);
+    for (const room of variant.rooms) expect(names).toContain(room);
+    expect(generated.walls.length).toBeGreaterThan(4);
+
+    await page.getByRole("button", { name: "Plan", exact: true }).click();
+    await expect(page.locator("#plan-canvas")).toBeVisible();
+
+    await page.click('[data-view="top"]');
+    const view = await waitForView3d(page);
+    await expect(view).toBeVisible();
+    await expect.poll(async () => Number(await view.getAttribute("data-draw-calls"))).toBeGreaterThan(0);
+
+    await openFileMenu(page);
+    const downloadPromise = page.waitForEvent("download");
+    await page.locator('#file-menu [data-f="save"]').click();
+    const saved = JSON.parse(fs.readFileSync(await (await downloadPromise).path(), "utf8"));
+    expect(saved.version).toBe(7);
+    expect(saved.app).toBe("neeky-home-designer");
+
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(page.locator("#setup-wizard")).toBeHidden();
+    await page.locator("#plan-canvas").waitFor();
+    const restored = await savedPlan(page);
+    expect(restored.version).toBe(7);
+    expect(await page.evaluate(() => localStorage.getItem("neeky-home-designer-v2") != null)).toBe(true);
+    expect((restored.rooms || []).map((room) => room.name)).toEqual(names);
+    await expect(page.locator("#status")).toContainText("rooms");
+  }
+
   expect(errors, errors.join("\n")).toEqual([]);
 });
 

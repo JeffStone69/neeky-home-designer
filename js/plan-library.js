@@ -131,6 +131,7 @@ function buildGallery(spec, rng) {
     rects: pack([
       { h: 1.25, cells: [{ name: "Hall", w: width }] },
       { h: jitter(rng, 3.5, 3, 0.25), cells: mid },
+      { h: 1.25, cells: [{ name: "Hall", w: width }] },
       { h: jitter(rng, 5, 4.25, 0.5), cells: livingKitchen(spec, rng, width) },
     ]),
     openPairs: openPairs(spec),
