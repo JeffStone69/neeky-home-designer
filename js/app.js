@@ -15,7 +15,7 @@ import {
 import { createCommands } from "./commands.js";
 import { normalizeDeck, normalizeFloor, pointInFloor } from "./elements.js";
 import { FURN, cloneFurn, ensurePlants, furnLabel, furnMatches, moveFurniture, placeDefaultFurniture, placeFurniture, setFurnitureDim } from "./furniture.js";
-import { PRESETS, familyPlan, generateFromSpec, parseBrief } from "./generate.js";
+import { PRESETS, familyPlan, generateBuilding, generateFromSpec, parseBrief, validateGeneratedPlan } from "./generate.js";
 import {
   assignLabels,
   axisAlign,
@@ -910,6 +910,8 @@ export function mount(root) {
     el.querySelectorAll("[data-baths]").forEach((btn) => btn.addEventListener("click", () => setDraft("bathrooms", Number(btn.dataset.baths))));
     el.querySelectorAll("[data-area]").forEach((btn) => btn.addEventListener("click", () => setDraft("targetArea", Number(btn.dataset.area))));
     el.querySelectorAll("[data-kit]").forEach((btn) => btn.addEventListener("click", () => setDraft("openKitchen", btn.dataset.kit !== "separate")));
+    el.querySelectorAll("[data-wet]").forEach((btn) => btn.addEventListener("click", () => setDraft("shower", btn.dataset.wet !== "bath")));
+    el.querySelectorAll("[data-laundry]").forEach((btn) => btn.addEventListener("click", () => setDraft("combinedLaundry", btn.dataset.laundry === "combined")));
     el.querySelectorAll("[data-stories]").forEach((btn) => btn.addEventListener("click", () => setDraft("stories", Number(btn.dataset.stories))));
     el.querySelectorAll("[data-foundation]").forEach((btn) => btn.addEventListener("click", () => setDraft("foundation", btn.dataset.foundation)));
     el.querySelectorAll("[data-access]").forEach((btn) => btn.addEventListener("click", () => setDraft("access", btn.dataset.access)));
@@ -2020,21 +2022,33 @@ export function mount(root) {
           <button type="button" class="chip active" data-kit="open">Open</button>
           <button type="button" class="chip" data-kit="separate">Separate</button>
         </div></div>
+        <div class="gen-row"><span class="gen-label">Wet room</span><div class="chips">
+          <button type="button" class="chip active" data-wet="shower">Shower</button>
+          <button type="button" class="chip" data-wet="bath">Bath</button>
+        </div></div>
+        <div class="gen-row"><span class="gen-label">Laundry</span><div class="chips">
+          <button type="button" class="chip" data-laundry="combined">Combined</button>
+          <button type="button" class="chip active" data-laundry="separate">Separate</button>
+        </div></div>
+        <label class="brief-label">Seed
+          <input name="seed" id="gen-seed" inputmode="numeric" autocomplete="off" value="${Math.floor(Math.random() * 900000) + 100000}" />
+        </label>
         <div class="mode-row">
           <label class="radio"><input type="radio" name="mode" value="replace" checked /> Replace current</label>
           <label class="radio"><input type="radio" name="mode" value="new" /> New from this</label>
         </div>
         <button type="submit" class="primary">Generate plan</button>
+        <button type="button" class="chip" id="gen-again">Generate again</button>
       </form>`,
-      360,
+      400,
     );
     const form = pop.querySelector("#gen-form");
     const setGroup = (key, value) => {
       form.querySelectorAll(`[data-${key}]`).forEach((b) => b.classList.toggle("active", b.dataset[key] === String(value)));
     };
-    form.querySelectorAll("[data-beds], [data-baths], [data-area], [data-kit]").forEach((b) => {
+    form.querySelectorAll("[data-beds], [data-baths], [data-area], [data-kit], [data-wet], [data-laundry]").forEach((b) => {
       b.addEventListener("click", () => {
-        const key = ["beds", "baths", "area", "kit"].find((k) => k in b.dataset);
+        const key = ["beds", "baths", "area", "kit", "wet", "laundry"].find((k) => k in b.dataset);
         setGroup(key, b.dataset[key]);
       });
     });
@@ -2055,10 +2069,22 @@ export function mount(root) {
         bathrooms: Number(form.querySelector("[data-baths].active")?.dataset.baths ?? 2),
         targetArea: Number(form.querySelector("[data-area].active")?.dataset.area ?? 160),
         openKitchen: form.querySelector("[data-kit].active")?.dataset.kit !== "separate",
+        shower: form.querySelector("[data-wet].active")?.dataset.wet !== "bath",
+        combinedLaundry: form.querySelector("[data-laundry].active")?.dataset.laundry === "combined",
+        seed: String(form.querySelector("#gen-seed")?.value || "").trim() || String(Date.now()),
       };
       const brief = String(form.querySelector("#gen-brief")?.value || "").trim();
       if (brief) return { ...spec, ...parseBrief(brief) };
       return spec;
+    };
+    const planFromSpec = (spec) => {
+      if (spec.bedrooms >= 1 && spec.bedrooms <= 3 && spec.bathrooms <= 2) {
+        const plan = generateBuilding(spec);
+        const check = validateGeneratedPlan(plan, spec);
+        if (!check.ok) throw new Error(check.errors[0] || "Generated plan is not valid.");
+        return plan;
+      }
+      return generateFromSpec(spec);
     };
     const run = (plan) => {
       const mode = form.querySelector('input[name="mode"]:checked')?.value || "replace";
@@ -2069,6 +2095,7 @@ export function mount(root) {
       }
       loadPlan({ ...withPreservedSite(plan, state.site), furniture: [] }, mode === "replace");
       placeDefaultFurniture(state, include);
+      if (plan.seed != null) state.note = `seed ${plan.seed}`;
       persist.persistNow();
       render();
       hidePop();
@@ -2090,7 +2117,13 @@ export function mount(root) {
     );
     form.addEventListener("submit", (e) => {
       e.preventDefault();
-      run(generateFromSpec(specOf()));
+      run(planFromSpec(specOf()));
+    });
+    form.querySelector("#gen-again")?.addEventListener("click", () => {
+      const seed = String(Math.floor(Math.random() * 900000) + 100000);
+      const input = form.querySelector("#gen-seed");
+      if (input) input.value = seed;
+      run(planFromSpec({ ...specOf(), seed }));
     });
     const area = form.querySelector("#gen-brief");
     const stopKeys = (e) => e.stopPropagation();

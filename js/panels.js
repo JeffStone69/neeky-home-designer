@@ -1012,6 +1012,10 @@ function wizardDesignStep(draft) {
     <div class="chips">${[45, 85, 120, 160].map((n) => wizardChip("area", String(n), `${n} m²`, Number(draft.targetArea) === n)).join("")}</div>
     <p class="wizard-label">Kitchen</p>
     <div class="chips">${wizardChip("kit", "open", "Open", draft.openKitchen !== false)}${wizardChip("kit", "separate", "Separate", draft.openKitchen === false)}</div>
+    <p class="wizard-label">Wet room</p>
+    <div class="chips">${wizardChip("wet", "shower", "Shower", draft.shower !== false)}${wizardChip("wet", "bath", "Bath", draft.shower === false)}</div>
+    <p class="wizard-label">Laundry</p>
+    <div class="chips">${wizardChip("laundry", "combined", "Combined", !!draft.combinedLaundry)}${wizardChip("laundry", "separate", "Separate", !draft.combinedLaundry)}</div>
     <p class="wizard-label">Stories</p>
     <div class="chips">${wizardChip("stories", "1", "1 storey", Number(draft.stories) !== 2)}${wizardChip("stories", "2", "2 storeys", Number(draft.stories) === 2)}</div>
     <p class="wizard-note">Generated homes are single storey. Two storeys starts from the Castello split-level.</p>
