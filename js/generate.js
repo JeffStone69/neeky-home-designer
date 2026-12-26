@@ -15,7 +15,7 @@ function rect(name, x, z, w, h) {
   return { name, x: snap(x), z: snap(z), w: snap(w), h: snap(h) };
 }
 
-export function roomsToPlan(rects, openPairs = []) {
+export function roomsToPlan(rects, openPairs = [], nextId = uid) {
   const open = new Set(openPairs.map((p) => [p[0], p[1]].sort().join("|")));
   const horiz = [];
   const vert = [];
@@ -38,7 +38,7 @@ export function roomsToPlan(rects, openPairs = []) {
       if (open.has(pair) && s.names.every((n) => n === "Hall")) continue;
     }
     if (s.L < 0.2) continue;
-    const wall = { id: uid("w"), a: [...s.a], b: [...s.b] };
+    const wall = { id: nextId("w"), a: [...s.a], b: [...s.b] };
     walls.push(wall);
     meta.push({ wall, names: s.names, L: s.L });
   }
@@ -57,7 +57,7 @@ export function roomsToPlan(rects, openPairs = []) {
       const pair = [a, b].sort().join("|");
       if (open.has(pair) && !names.every((n) => n === "Hall")) {
         openings.push({
-          id: uid("d"),
+          id: nextId("d"),
           type: "door",
           wallId: wall.id,
           t: 0.5,
@@ -72,7 +72,7 @@ export function roomsToPlan(rects, openPairs = []) {
       const ensuite = (a === "Ensuite" && b.startsWith("Bedroom")) || (b === "Ensuite" && a.startsWith("Bedroom"));
       if ((connectHall || connectLive || ensuite) && L >= 1.0) {
         openings.push({
-          id: uid("d"),
+          id: nextId("d"),
           type: "door",
           wallId: wall.id,
           t: 0.5,
@@ -88,7 +88,7 @@ export function roomsToPlan(rects, openPairs = []) {
       const isSouth = horizontal && Math.abs(z - minZ) < 1e-6;
       if (hallish(n) && isSouth && L >= 1.0) {
         openings.push({
-          id: uid("d"),
+          id: nextId("d"),
           type: "door",
           wallId: wall.id,
           t: 0.45,
@@ -99,7 +99,7 @@ export function roomsToPlan(rects, openPairs = []) {
       } else if (!hallish(n) && L >= 1.6) {
         if (!openings.some((o) => o.wallId === wall.id)) {
           openings.push({
-            id: uid("win"),
+            id: nextId("win"),
             type: "window",
             wallId: wall.id,
             t: 0.5,
@@ -420,7 +420,7 @@ function varyOpenings(plan, rng) {
   }
 }
 
-function ensureExteriorDoor(plan) {
+function ensureExteriorDoor(plan, nextId = uid) {
   const walls = plan.walls || [];
   if (!walls.length) return;
   const xs = walls.flatMap((w) => [w.a[0], w.b[0]]);
@@ -454,7 +454,7 @@ function ensureExteriorDoor(plan) {
   }
   if (!best || bestLen < DOOR_W + 0.2) return;
   plan.openings.push({
-    id: uid("d"),
+    id: nextId("d"),
     type: "door",
     wallId: best.id,
     t: 0.5,
@@ -474,9 +474,12 @@ export function generateBuilding(input = {}) {
   if (rng() < 0.5) rects = mirrorRects(rects, "x");
   if (rng() < 0.5) rects = mirrorRects(rects, "z");
   rects = rotateRects(rects, Math.floor(rng() * 4));
-  const plan = roomsToPlan(rects, built.openPairs || []);
+  let seq = 0;
+  const tag = hashSeed(spec.seed).toString(36);
+  const nextId = (prefix) => `${prefix}_${tag}_${(seq++).toString(36)}`;
+  const plan = roomsToPlan(rects, built.openPairs || [], nextId);
   varyOpenings(plan, rng);
-  ensureExteriorDoor(plan);
+  ensureExteriorDoor(plan, nextId);
   plan.rects = rects;
   plan.seed = spec.seed;
   plan.planId = picked.id;
