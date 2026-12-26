@@ -45781,14 +45781,353 @@ init_furniture();
 // js/generate.js
 init_constants();
 init_geom();
+
+// js/plan-library.js
+init_constants();
 function snap(v) {
   return Math.round(v / SNAP) * SNAP;
 }
-function rect(name, x, z, w, h) {
-  return { name, x: snap(x), z: snap(z), w: snap(w), h: snap(h) };
+function jitter(rng, base, min, span = 0.5) {
+  return snap(Math.max(min, base + (rng() * 2 - 1) * span));
 }
-function roomsToPlan(rects, openPairs = []) {
-  const open = new Set(openPairs.map((p) => [p[0], p[1]].sort().join("|")));
+function wetName(spec) {
+  return spec.shower ? "Shower" : "Bath";
+}
+function bedroomOrder(count, rng) {
+  const names = [];
+  for (let i = 1; i <= count; i++) names.push(`Bedroom ${i}`);
+  if (count >= 3 && rng() < 0.5) {
+    const swap = names[1];
+    names[1] = names[2];
+    names[2] = swap;
+  }
+  return names;
+}
+function stretchRow(cells, width) {
+  const next = cells.map((cell) => ({ name: cell.name, w: snap(cell.w) }));
+  const used = next.reduce((sum, cell) => sum + cell.w, 0);
+  next[next.length - 1].w = snap(Math.max(1, next[next.length - 1].w + (width - used)));
+  return next;
+}
+function pack2(rows) {
+  const width = snap(Math.max(...rows.map((row) => row.cells.reduce((sum, cell) => sum + snap(cell.w), 0))));
+  const rects = [];
+  let z = 0;
+  for (const row of rows) {
+    const cells = stretchRow(row.cells, width);
+    const h = snap(row.h);
+    let x = 0;
+    for (const cell of cells) {
+      rects.push({ name: cell.name, x: snap(x), z: snap(z), w: snap(cell.w), h });
+      x += cell.w;
+    }
+    z += h;
+  }
+  return rects;
+}
+function packFixed(rows) {
+  const rects = [];
+  let z = 0;
+  for (const row of rows) {
+    const h = snap(row.h);
+    let x = 0;
+    for (const cell of row.cells) {
+      rects.push({ name: cell.name, x: snap(x), z: snap(z), w: snap(cell.w), h });
+      x += snap(cell.w);
+    }
+    z += h;
+  }
+  return rects;
+}
+function livingKitchen(spec, rng, width) {
+  const kitW = snap(Math.max(3.25, width * (spec.openKitchen ? 0.38 : 0.32)));
+  const liveW = snap(Math.max(3.5, width - kitW));
+  if (rng() < 0.5) return [{ name: "Kitchen", w: kitW }, { name: "Living", w: liveW }];
+  return [{ name: "Living", w: liveW }, { name: "Kitchen", w: kitW }];
+}
+function wetCells(spec, rng) {
+  const cells = [{ name: wetName(spec), w: jitter(rng, spec.combinedLaundry ? 2.25 : 2, 1.75, 0.25) }];
+  if (!spec.combinedLaundry) cells.push({ name: "Laundry", w: jitter(rng, 1.75, 1.5, 0.25) });
+  return cells;
+}
+function openPairs(spec) {
+  const open = [["Hall", "Hall"]];
+  if (spec.openKitchen) open.push(["Living", "Kitchen"]);
+  return open;
+}
+function matchesAll(spec) {
+  return spec.bedrooms >= 1 && spec.bedrooms <= 3 && (spec.bathrooms === 1 || spec.bathrooms === 2);
+}
+function southBeds(spec, rng) {
+  const names = bedroomOrder(spec.bedrooms, rng);
+  const cells = [];
+  for (const name of names) {
+    if (name === "Bedroom 1") continue;
+    cells.push({ name, w: jitter(rng, 3.25, 3, 0.25) });
+  }
+  cells.push({ name: "Hall", w: 1.25 });
+  cells.push(...wetCells(spec, rng));
+  if (spec.bathrooms >= 2) cells.push({ name: "Ensuite", w: jitter(rng, 1.75, 1.5, 0.25) });
+  cells.push({ name: "Bedroom 1", w: jitter(rng, 3.75, 3.25, 0.25) });
+  return cells;
+}
+function buildRowHall(spec, rng) {
+  const south = southBeds(spec, rng);
+  const width = south.reduce((sum, cell) => sum + cell.w, 0);
+  return {
+    rects: pack2([
+      { h: jitter(rng, 3.5, 3, 0.25), cells: south },
+      { h: 1.25, cells: [{ name: "Hall", w: width }] },
+      { h: jitter(rng, 5, 4.25, 0.5), cells: livingKitchen(spec, rng, width) }
+    ]),
+    openPairs: openPairs(spec)
+  };
+}
+function buildGallery(spec, rng) {
+  const names = bedroomOrder(spec.bedrooms, rng);
+  const mid = [];
+  for (const name of names) {
+    if (name === "Bedroom 1") continue;
+    mid.push({ name, w: jitter(rng, 3.25, 3, 0.25) });
+  }
+  mid.push({ name: "Hall", w: 1.25 });
+  mid.push(...wetCells(spec, rng));
+  if (spec.bathrooms >= 2) mid.push({ name: "Ensuite", w: jitter(rng, 1.75, 1.5, 0.25) });
+  mid.push({ name: "Bedroom 1", w: jitter(rng, 3.75, 3.25, 0.25) });
+  const width = mid.reduce((sum, cell) => sum + cell.w, 0);
+  return {
+    rects: pack2([
+      { h: 1.25, cells: [{ name: "Hall", w: width }] },
+      { h: jitter(rng, 3.5, 3, 0.25), cells: mid },
+      { h: jitter(rng, 5, 4.25, 0.5), cells: livingKitchen(spec, rng, width) }
+    ]),
+    openPairs: openPairs(spec)
+  };
+}
+function buildCourt(spec, rng) {
+  const south = southBeds(spec, rng);
+  const width = south.reduce((sum, cell) => sum + cell.w, 0);
+  return {
+    rects: pack2([
+      { h: jitter(rng, 5, 4.25, 0.5), cells: livingKitchen(spec, rng, width) },
+      { h: 1.25, cells: [{ name: "Hall", w: width }] },
+      { h: jitter(rng, 3.5, 3, 0.25), cells: south }
+    ]),
+    openPairs: openPairs(spec)
+  };
+}
+function buildSplitBeds(spec, rng) {
+  const wet = wetName(spec);
+  const left = jitter(rng, 3.25, 3, 0.25);
+  const hall = 1.25;
+  const bathW = jitter(rng, spec.combinedLaundry ? 2.25 : 2, 1.75, 0.25);
+  const laundryW = spec.combinedLaundry ? 0 : jitter(rng, 1.75, 1.5, 0.25);
+  const ensuite = spec.bathrooms >= 2 ? jitter(rng, 1.75, 1.5, 0.25) : 0;
+  const bed1 = jitter(rng, 3.5, 3.25, 0.25);
+  const wetRow = [
+    { name: wet, w: bathW },
+    ...laundryW ? [{ name: "Laundry", w: laundryW }] : [],
+    ...ensuite ? [{ name: "Ensuite", w: ensuite }] : []
+  ];
+  const wetW = wetRow.reduce((sum, cell) => sum + cell.w, 0);
+  const width = snap(Math.max(left + hall + bed1, wetW + hall + (spec.bedrooms >= 3 ? 3.25 : hall)));
+  const rows = [
+    {
+      h: jitter(rng, 3.25, 3, 0.25),
+      cells: [
+        { name: spec.bedrooms >= 2 ? "Bedroom 2" : "Hall", w: left },
+        { name: "Hall", w: hall },
+        { name: "Bedroom 1", w: snap(width - left - hall) }
+      ]
+    },
+    {
+      h: spec.bedrooms >= 3 ? jitter(rng, 3.25, 3, 0.25) : jitter(rng, 2.5, 2.25, 0.25),
+      cells: [
+        ...wetRow,
+        { name: "Hall", w: hall },
+        { name: spec.bedrooms >= 3 ? "Bedroom 3" : "Hall", w: snap(Math.max(3.25, width - wetW - hall)) }
+      ]
+    },
+    { h: 1.25, cells: [{ name: "Hall", w: width }] },
+    { h: jitter(rng, 4.75, 4.25, 0.5), cells: livingKitchen(spec, rng, width) }
+  ];
+  return { rects: packFixed(rows), openPairs: openPairs(spec) };
+}
+function buildTwoColumn(spec, rng) {
+  const left = jitter(rng, 5.5, 4.75, 0.25);
+  const hall = 1.25;
+  const right = jitter(rng, 3.75, 3.25, 0.25);
+  const wet = wetName(spec);
+  const rows = [
+    {
+      h: jitter(rng, 4.5, 4, 0.25),
+      cells: [
+        { name: "Living", w: left },
+        { name: "Hall", w: hall },
+        { name: "Bedroom 1", w: right }
+      ]
+    },
+    {
+      h: jitter(rng, 3.25, 3, 0.25),
+      cells: [
+        { name: "Kitchen", w: left },
+        { name: "Hall", w: hall },
+        { name: spec.bathrooms >= 2 ? "Ensuite" : wet, w: right }
+      ]
+    }
+  ];
+  if (spec.bathrooms >= 2) {
+    rows.push({
+      h: jitter(rng, 2.25, 2, 0.25),
+      cells: [
+        { name: "Hall", w: left },
+        { name: "Hall", w: hall },
+        { name: wet, w: right }
+      ]
+    });
+  }
+  if (!spec.combinedLaundry) {
+    rows.push({
+      h: 1.75,
+      cells: [
+        { name: "Hall", w: left },
+        { name: "Hall", w: hall },
+        { name: "Laundry", w: right }
+      ]
+    });
+  }
+  if (spec.bedrooms >= 2) {
+    rows.push({
+      h: jitter(rng, 3.25, 3, 0.25),
+      cells: [
+        { name: spec.bedrooms >= 3 ? "Bedroom 3" : "Hall", w: left },
+        { name: "Hall", w: hall },
+        { name: "Bedroom 2", w: right }
+      ]
+    });
+  }
+  return { rects: packFixed(rows), openPairs: openPairs(spec) };
+}
+function buildWetSpine(spec, rng) {
+  const wet = wetName(spec);
+  const left = jitter(rng, 3.25, 3, 0.25);
+  const hall = 1.25;
+  const spine = jitter(rng, 2.25, 2, 0.25);
+  const right = jitter(rng, 3.5, 3.25, 0.25);
+  const width = snap(left + hall + spine + right);
+  const rows = [
+    {
+      h: jitter(rng, 3.5, 3, 0.25),
+      cells: [
+        { name: spec.bedrooms >= 2 ? "Bedroom 2" : "Hall", w: left },
+        { name: "Hall", w: hall },
+        { name: wet, w: spine },
+        { name: "Bedroom 1", w: right }
+      ]
+    },
+    {
+      h: jitter(rng, 2.5, 2.25, 0.25),
+      cells: [
+        { name: "Hall", w: left },
+        { name: "Hall", w: hall },
+        { name: spec.bathrooms >= 2 ? "Ensuite" : spec.combinedLaundry ? "Hall" : "Laundry", w: spine },
+        { name: "Hall", w: right }
+      ]
+    }
+  ];
+  if (spec.bathrooms >= 2 && !spec.combinedLaundry) {
+    rows.push({
+      h: 1.75,
+      cells: [
+        { name: "Hall", w: left },
+        { name: "Hall", w: hall },
+        { name: "Laundry", w: spine },
+        { name: "Hall", w: right }
+      ]
+    });
+  }
+  if (spec.bedrooms >= 3) {
+    rows.push({
+      h: jitter(rng, 3.25, 3, 0.25),
+      cells: [
+        { name: "Bedroom 3", w: left },
+        { name: "Hall", w: hall },
+        { name: "Hall", w: spine },
+        { name: "Hall", w: right }
+      ]
+    });
+  }
+  rows.push({ h: 1.25, cells: [{ name: "Hall", w: width }] });
+  rows.push({ h: jitter(rng, 4.75, 4.25, 0.5), cells: livingKitchen(spec, rng, width) });
+  return { rects: packFixed(rows), openPairs: openPairs(spec) };
+}
+function buildCompact(spec, rng) {
+  const wet = wetName(spec);
+  const bedW = jitter(rng, 3.5, 3.25, 0.25);
+  const wetW = jitter(rng, spec.combinedLaundry ? 2.5 : 2, 1.75, 0.25);
+  const laundryW = spec.combinedLaundry ? 0 : jitter(rng, 1.75, 1.5, 0.25);
+  const width = snap(bedW + wetW + laundryW + (spec.bedrooms >= 2 ? 3.25 : 0) + (spec.bathrooms >= 2 ? 1.75 : 0));
+  const south = [{ name: "Bedroom 1", w: bedW }, { name: wet, w: wetW }];
+  if (laundryW) south.push({ name: "Laundry", w: laundryW });
+  if (spec.bathrooms >= 2) south.push({ name: "Ensuite", w: 1.75 });
+  if (spec.bedrooms >= 2) south.push({ name: "Bedroom 2", w: 3.25 });
+  return {
+    rects: pack2([
+      { h: jitter(rng, 3.5, 3, 0.25), cells: south },
+      { h: 1.25, cells: [{ name: "Hall", w: width }] },
+      { h: jitter(rng, 4.5, 4, 0.25), cells: livingKitchen(spec, rng, width) }
+    ]),
+    openPairs: openPairs(spec)
+  };
+}
+function buildOffsetWing(spec, rng) {
+  const names = bedroomOrder(spec.bedrooms, rng);
+  const south = [];
+  for (const name of names) {
+    if (name === "Bedroom 1") continue;
+    south.push({ name, w: jitter(rng, 3.25, 3, 0.25) });
+  }
+  south.push({ name: "Hall", w: 1.25 });
+  south.push(...wetCells(spec, rng));
+  if (spec.bathrooms >= 2) south.push({ name: "Ensuite", w: jitter(rng, 1.75, 1.5, 0.25) });
+  south.push({ name: "Bedroom 1", w: jitter(rng, 3.75, 3.25, 0.25) });
+  const width = south.reduce((sum, cell) => sum + cell.w, 0);
+  return {
+    rects: pack2([
+      { h: jitter(rng, 3.5, 3, 0.25), cells: south },
+      { h: 1.25, cells: [{ name: "Hall", w: width }] },
+      { h: jitter(rng, 5, 4.25, 0.5), cells: livingKitchen(spec, rng, width) }
+    ]),
+    openPairs: openPairs(spec)
+  };
+}
+var PLAN_LIBRARY = [
+  { id: "row-hall", name: "Row and hall", matches: matchesAll, build: buildRowHall },
+  { id: "gallery", name: "South gallery", matches: matchesAll, build: buildGallery },
+  { id: "court", name: "Living court", matches: matchesAll, build: buildCourt },
+  { id: "split-beds", name: "Split bedrooms", matches: matchesAll, build: buildSplitBeds },
+  { id: "two-column", name: "Two column", matches: matchesAll, build: buildTwoColumn },
+  { id: "wet-spine", name: "Wet spine", matches: matchesAll, build: buildWetSpine },
+  {
+    id: "compact",
+    name: "Compact",
+    matches: (spec) => matchesAll(spec) && spec.bedrooms <= 2,
+    build: buildCompact
+  },
+  { id: "offset-wing", name: "Offset wing", matches: matchesAll, build: buildOffsetWing }
+];
+
+// js/generate.js
+var BEDROOM_MIN_AREA = 7.5;
+var BEDROOM_MIN_SIDE = 2.7;
+function snap2(v) {
+  return Math.round(v / SNAP) * SNAP;
+}
+function rect(name, x, z, w, h) {
+  return { name, x: snap2(x), z: snap2(z), w: snap2(w), h: snap2(h) };
+}
+function roomsToPlan(rects, openPairs2 = []) {
+  const open = new Set(openPairs2.map((p) => [p[0], p[1]].sort().join("|")));
   const horiz = [];
   const vert = [];
   for (const r of rects) {
@@ -45955,8 +46294,8 @@ function layoutRooms(spec) {
   const baths = Math.max(1, spec.bathrooms);
   const area2 = spec.targetArea;
   if (beds <= 0) {
-    const w = snap(Math.max(7.5, Math.sqrt(area2 * 1.4)));
-    const d = snap(Math.max(5.25, area2 / w + 0.5));
+    const w = snap2(Math.max(7.5, Math.sqrt(area2 * 1.4)));
+    const d = snap2(Math.max(5.25, area2 / w + 0.5));
     const bathW = 2;
     return [
       rect("Kitchen", 0, 0, w - bathW, 2.25),
@@ -46007,9 +46346,9 @@ function layoutRooms(spec) {
   const width = x;
   placed.push(rect("Hall", 0, southH, width, hallH));
   const used = placed.reduce((s, p) => s + p.w * p.h, 0);
-  const northH = snap(Math.max(4.5, (area2 - used) / width));
-  const kitW = spec.openKitchen ? snap(Math.max(3.5, width * 0.38)) : snap(Math.max(3.25, width * 0.32));
-  const liveW = snap(width - kitW);
+  const northH = snap2(Math.max(4.5, (area2 - used) / width));
+  const kitW = spec.openKitchen ? snap2(Math.max(3.5, width * 0.38)) : snap2(Math.max(3.25, width * 0.32));
+  const liveW = snap2(width - kitW);
   const zN = southH + hallH;
   placed.push(rect("Living", 0, zN, liveW, northH));
   placed.push(rect("Kitchen", liveW, zN, kitW, northH));
@@ -46044,6 +46383,270 @@ function familyPlan() {
     ["Hall", "Hall"]
   ]);
 }
+function normalizeBuildingOptions(input = {}) {
+  const bedrooms = Math.min(3, Math.max(1, Number(input.bedrooms) || 1));
+  const bathrooms = Number(input.bathrooms) >= 2 ? 2 : 1;
+  return {
+    bedrooms,
+    bathrooms,
+    shower: input.shower !== false && input.shower !== "bath",
+    combinedLaundry: !!input.combinedLaundry,
+    openKitchen: input.openKitchen !== false,
+    seed: input.seed == null || input.seed === "" ? 1 : input.seed
+  };
+}
+function hashSeed(seed) {
+  const text = String(seed);
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+function rngFromSeed(seed) {
+  let state = hashSeed(seed) || 1;
+  return function rng() {
+    state |= 0;
+    state = state + 1831565813 | 0;
+    let t = Math.imul(state ^ state >>> 15, 1 | state);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function rectBounds(rects) {
+  return {
+    minX: Math.min(...rects.map((r) => r.x)),
+    minZ: Math.min(...rects.map((r) => r.z)),
+    maxX: Math.max(...rects.map((r) => r.x + r.w)),
+    maxZ: Math.max(...rects.map((r) => r.z + r.h))
+  };
+}
+function shiftRects(rects) {
+  const box = rectBounds(rects);
+  return rects.map((r) => ({
+    ...r,
+    x: snap2(r.x - box.minX),
+    z: snap2(r.z - box.minZ),
+    w: snap2(r.w),
+    h: snap2(r.h)
+  }));
+}
+function mirrorRects(rects, axis) {
+  const box = rectBounds(rects);
+  return rects.map((r) => {
+    if (axis === "x") return { ...r, x: snap2(box.minX + box.maxX - (r.x + r.w)) };
+    return { ...r, z: snap2(box.minZ + box.maxZ - (r.z + r.h)) };
+  });
+}
+function rotateRects(rects, turns) {
+  let next = rects.map((r) => ({ ...r }));
+  for (let i = 0; i < turns; i++) {
+    next = next.map((r) => ({ name: r.name, x: r.z, z: -(r.x + r.w), w: r.h, h: r.w }));
+  }
+  return shiftRects(next);
+}
+function varyOpenings(plan, rng) {
+  for (const opening of plan.openings || []) {
+    const wall = (plan.walls || []).find((item2) => item2.id === opening.wallId);
+    if (!wall) continue;
+    const length = wallLen(wall);
+    if (length < opening.width + 0.3) continue;
+    const margin = (opening.width / 2 + 0.12) / length;
+    const lo = Math.max(0.18, margin);
+    const hi = Math.min(0.82, 1 - margin);
+    if (hi > lo) opening.t = lo + rng() * (hi - lo);
+  }
+}
+function ensureExteriorDoor(plan) {
+  const walls = plan.walls || [];
+  if (!walls.length) return;
+  const xs = walls.flatMap((w) => [w.a[0], w.b[0]]);
+  const zs = walls.flatMap((w) => [w.a[1], w.b[1]]);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minZ = Math.min(...zs);
+  const maxZ = Math.max(...zs);
+  const exterior = (wall) => {
+    const horizontal = almostEq(wall.a[1], wall.b[1]);
+    const vertical = almostEq(wall.a[0], wall.b[0]);
+    if (horizontal && (almostEq(wall.a[1], minZ) || almostEq(wall.a[1], maxZ))) return true;
+    if (vertical && (almostEq(wall.a[0], minX) || almostEq(wall.a[0], maxX))) return true;
+    return false;
+  };
+  const hasEntry = (plan.openings || []).some((opening) => {
+    if (opening.type !== "door") return false;
+    const wall = walls.find((item2) => item2.id === opening.wallId);
+    return wall && exterior(wall);
+  });
+  if (hasEntry) return;
+  let best = null;
+  let bestLen = 0;
+  for (const wall of walls) {
+    if (!exterior(wall)) continue;
+    const length = wallLen(wall);
+    if (length > bestLen) {
+      best = wall;
+      bestLen = length;
+    }
+  }
+  if (!best || bestLen < DOOR_W + 0.2) return;
+  plan.openings.push({
+    id: uid("d"),
+    type: "door",
+    wallId: best.id,
+    t: 0.5,
+    width: DOOR_W,
+    height: DOOR_H,
+    sill: 0
+  });
+}
+function generateBuilding(input = {}) {
+  const spec = normalizeBuildingOptions(input);
+  const rng = rngFromSeed(spec.seed);
+  const matches = PLAN_LIBRARY.filter((plan2) => plan2.matches(spec));
+  const picked = matches[Math.floor(rng() * matches.length)] || PLAN_LIBRARY[0];
+  const built = picked.build(spec, rng);
+  let rects = shiftRects(built.rects);
+  if (rng() < 0.5) rects = mirrorRects(rects, "x");
+  if (rng() < 0.5) rects = mirrorRects(rects, "z");
+  rects = rotateRects(rects, Math.floor(rng() * 4));
+  const plan = roomsToPlan(rects, built.openPairs || []);
+  varyOpenings(plan, rng);
+  ensureExteriorDoor(plan);
+  plan.rects = rects;
+  plan.seed = spec.seed;
+  plan.planId = picked.id;
+  plan.wetGrouped = true;
+  plan.title = spec.bedrooms === 1 ? "One-bed" : spec.bedrooms === 2 ? "Two-bed" : "Family";
+  return plan;
+}
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w - 1e-6 && a.x + a.w > b.x + 1e-6 && a.z < b.z + b.h - 1e-6 && a.z + a.h > b.z + 1e-6;
+}
+function shareEdge(a, b) {
+  const overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const overlapZ = Math.min(a.z + a.h, b.z + b.h) - Math.max(a.z, b.z);
+  const touchX = Math.abs(a.x + a.w - b.x) < 1e-6 || Math.abs(b.x + b.w - a.x) < 1e-6;
+  const touchZ = Math.abs(a.z + a.h - b.z) < 1e-6 || Math.abs(b.z + b.h - a.z) < 1e-6;
+  return touchX && overlapZ > 0.4 || touchZ && overlapX > 0.4;
+}
+function isWetName(name) {
+  return /^(Bath|Ensuite|Shower|Laundry|WC)$/.test(name);
+}
+function roomsOf5(plan) {
+  const norm = normalizePlan({
+    walls: plan.walls || [],
+    openings: plan.openings || [],
+    labels: plan.labels || []
+  });
+  return norm.rooms || assignLabels(computeRooms(plan.walls || []), plan.labels || []);
+}
+function wallPoint(wall, t) {
+  return [wall.a[0] + (wall.b[0] - wall.a[0]) * t, wall.a[1] + (wall.b[1] - wall.a[1]) * t];
+}
+function roomAt3(rooms, point) {
+  return rooms.find((room2) => pointInPoly(point, room2.points)) || null;
+}
+function validateGeneratedPlan(plan, spec = {}) {
+  const errors = [];
+  const rects = plan.rects || [];
+  for (let i = 0; i < rects.length; i++) {
+    for (let j = i + 1; j < rects.length; j++) {
+      if (rectsOverlap(rects[i], rects[j])) errors.push(`Rooms overlap: ${rects[i].name} and ${rects[j].name}.`);
+    }
+  }
+  const rooms = roomsOf5(plan);
+  if (!rects.length) {
+    for (let i = 0; i < rooms.length; i++) {
+      for (let j = i + 1; j < rooms.length; j++) {
+        if (pointInPoly(rooms[i].centroid, rooms[j].points) || pointInPoly(rooms[j].centroid, rooms[i].points)) {
+          errors.push(`Rooms overlap: ${rooms[i].name} and ${rooms[j].name}.`);
+        }
+      }
+    }
+  }
+  const beds = (plan.labels || []).filter((label) => /^Bedroom \d+$/.test(label.name));
+  const baths = (plan.labels || []).filter((label) => /^(Bath|Ensuite|Shower)$/.test(label.name));
+  if (spec.bedrooms != null && beds.length !== Number(spec.bedrooms)) {
+    errors.push(`Expected ${spec.bedrooms} bedrooms, found ${beds.length}.`);
+  }
+  if (spec.bathrooms != null && baths.length !== Number(spec.bathrooms)) {
+    errors.push(`Expected ${spec.bathrooms} bathrooms, found ${baths.length}.`);
+  }
+  for (const rect2 of rects) {
+    if (!rect2.name.startsWith("Bedroom")) continue;
+    const area2 = rect2.w * rect2.h;
+    const side = Math.min(rect2.w, rect2.h);
+    if (area2 + 1e-9 < BEDROOM_MIN_AREA || side + 1e-9 < BEDROOM_MIN_SIDE) {
+      errors.push(`${rect2.name} is below the minimum bedroom size.`);
+    }
+  }
+  if (!rects.length) {
+    for (const room2 of rooms) {
+      if (!String(room2.name).startsWith("Bedroom")) continue;
+      if (room2.area + 1e-9 < BEDROOM_MIN_AREA) errors.push(`${room2.name} is below the minimum bedroom size.`);
+    }
+  }
+  const walls = plan.walls || [];
+  const graph = /* @__PURE__ */ new Map();
+  const add3 = (a, b) => {
+    if (!graph.has(a)) graph.set(a, /* @__PURE__ */ new Set());
+    if (!graph.has(b)) graph.set(b, /* @__PURE__ */ new Set());
+    graph.get(a).add(b);
+    graph.get(b).add(a);
+  };
+  for (const room2 of rooms) graph.set(room2.id, graph.get(room2.id) || /* @__PURE__ */ new Set());
+  graph.set("outside", /* @__PURE__ */ new Set());
+  for (const opening of plan.openings || []) {
+    if (opening.type !== "door") continue;
+    const wall = walls.find((item2) => item2.id === opening.wallId);
+    if (!wall) continue;
+    const mid = wallPoint(wall, opening.t ?? 0.5);
+    const dx = wall.b[0] - wall.a[0];
+    const dz = wall.b[1] - wall.a[1];
+    const length = Math.hypot(dx, dz) || 1;
+    const nx = -dz / length;
+    const nz = dx / length;
+    const left = roomAt3(rooms, [mid[0] + nx * 0.2, mid[1] + nz * 0.2]);
+    const right = roomAt3(rooms, [mid[0] - nx * 0.2, mid[1] - nz * 0.2]);
+    const a = left ? left.id : "outside";
+    const b = right ? right.id : "outside";
+    if (a !== b) add3(a, b);
+  }
+  const seen = /* @__PURE__ */ new Set(["outside"]);
+  const queue = ["outside"];
+  while (queue.length) {
+    const id = queue.pop();
+    for (const next of graph.get(id) || []) {
+      if (seen.has(next)) continue;
+      seen.add(next);
+      queue.push(next);
+    }
+  }
+  for (const room2 of rooms) {
+    if (!seen.has(room2.id)) errors.push(`${room2.name} is not reachable through doors.`);
+  }
+  if (spec.wetGrouped !== false && (plan.wetGrouped !== false || spec.wetGrouped === true)) {
+    const wet = rects.filter((rect2) => isWetName(rect2.name));
+    if (wet.length >= 2) {
+      const linked = /* @__PURE__ */ new Set([0]);
+      const stack = [0];
+      while (stack.length) {
+        const i = stack.pop();
+        for (let j = 0; j < wet.length; j++) {
+          if (linked.has(j)) continue;
+          if (shareEdge(wet[i], wet[j])) {
+            linked.add(j);
+            stack.push(j);
+          }
+        }
+      }
+      if (linked.size !== wet.length) errors.push("Wet areas are not grouped.");
+    }
+  }
+  return { ok: errors.length === 0, errors };
+}
 
 // js/app.js
 init_geom();
@@ -46077,7 +46680,7 @@ var TRIM_NOTE = "Planning estimate only. Lintels, bracing, and trim must be conf
 function roundMm10(n) {
   return Math.round(n * 1e3) / 1e3;
 }
-function roomsOf5(plan) {
+function roomsOf6(plan) {
   if (plan?.rooms?.length) return plan.rooms;
   return assignLabels(computeRooms(plan?.walls || []), plan?.labels || []);
 }
@@ -46149,7 +46752,7 @@ function trimTakeoff(plan) {
     architrave += 2 * run;
   }
   let cornice = 0;
-  for (const room2 of roomsOf5(plan)) cornice += peri(room2.points);
+  for (const room2 of roomsOf6(plan)) cornice += peri(room2.points);
   return {
     skirting: roundMm10(skirting),
     architrave: roundMm10(architrave),
@@ -50875,31 +51478,31 @@ function cloneAssembly(plan) {
     } : plan.site
   };
 }
-function restoreAssembly(plan, snap2) {
-  if (!plan || !snap2) return plan;
-  plan.walls = snap2.walls.map((w) => ({ ...w, a: [...w.a], b: [...w.b] }));
-  plan.labels = snap2.labels.map((l) => ({ ...l, at: l.at ? [...l.at] : l.at }));
-  plan.pins = snap2.pins.map((p) => [...p]);
-  plan.furniture = snap2.furniture.map((f) => ({ ...f }));
-  plan.decks = snap2.decks.map((d) => ({ ...d }));
-  plan.floors = (snap2.floors || []).map((f) => ({ ...f }));
-  plan.steps = snap2.steps.map((s) => ({ ...s }));
-  plan.stumps = snap2.stumps.map((s) => ({ ...s }));
-  plan.fittings = snap2.fittings.map((f) => ({ ...f }));
-  plan.fixtures = snap2.fixtures.map((f) => ({ ...f }));
-  plan.equipment = snap2.equipment.map((e) => ({ ...e }));
-  plan.cables = snap2.cables.map((c) => ({ ...c, a: [...c.a], b: [...c.b] }));
-  plan.pipes = snap2.pipes.map((p) => ({ ...p, a: [...p.a], b: [...p.b] }));
-  plan.mep = cloneMep(snap2.mep);
-  plan.basement = snap2.basement ? cloneBasement(snap2.basement) : null;
-  if (snap2.roof) plan.roof = cloneRoof(snap2.roof);
-  if (snap2.site) {
+function restoreAssembly(plan, snap3) {
+  if (!plan || !snap3) return plan;
+  plan.walls = snap3.walls.map((w) => ({ ...w, a: [...w.a], b: [...w.b] }));
+  plan.labels = snap3.labels.map((l) => ({ ...l, at: l.at ? [...l.at] : l.at }));
+  plan.pins = snap3.pins.map((p) => [...p]);
+  plan.furniture = snap3.furniture.map((f) => ({ ...f }));
+  plan.decks = snap3.decks.map((d) => ({ ...d }));
+  plan.floors = (snap3.floors || []).map((f) => ({ ...f }));
+  plan.steps = snap3.steps.map((s) => ({ ...s }));
+  plan.stumps = snap3.stumps.map((s) => ({ ...s }));
+  plan.fittings = snap3.fittings.map((f) => ({ ...f }));
+  plan.fixtures = snap3.fixtures.map((f) => ({ ...f }));
+  plan.equipment = snap3.equipment.map((e) => ({ ...e }));
+  plan.cables = snap3.cables.map((c) => ({ ...c, a: [...c.a], b: [...c.b] }));
+  plan.pipes = snap3.pipes.map((p) => ({ ...p, a: [...p.a], b: [...p.b] }));
+  plan.mep = cloneMep(snap3.mep);
+  plan.basement = snap3.basement ? cloneBasement(snap3.basement) : null;
+  if (snap3.roof) plan.roof = cloneRoof(snap3.roof);
+  if (snap3.site) {
     plan.site = {
-      ...snap2.site,
-      terrain: snap2.site.terrain ? cloneTerrain(snap2.site.terrain) : snap2.site.terrain,
-      geo: snap2.site.geo ? { ...snap2.site.geo } : snap2.site.geo,
-      features: snap2.site.features ? snap2.site.features.map((feature) => ({ ...feature, pts: feature.pts.map((p) => [...p]) })) : snap2.site.features,
-      overlay: snap2.site.overlay ? { ...snap2.site.overlay } : snap2.site.overlay
+      ...snap3.site,
+      terrain: snap3.site.terrain ? cloneTerrain(snap3.site.terrain) : snap3.site.terrain,
+      geo: snap3.site.geo ? { ...snap3.site.geo } : snap3.site.geo,
+      features: snap3.site.features ? snap3.site.features.map((feature) => ({ ...feature, pts: feature.pts.map((p) => [...p]) })) : snap3.site.features,
+      overlay: snap3.site.overlay ? { ...snap3.site.overlay } : snap3.site.overlay
     };
   }
   return plan;
@@ -56328,6 +56931,9 @@ function defaultWizardDraft(site) {
     bathrooms: 2,
     targetArea: 160,
     openKitchen: true,
+    shower: true,
+    combinedLaundry: false,
+    seed: 1001,
     stories: 1,
     foundation: current.foundation || "stumps",
     clearance: current.clearance ?? 0.45,
@@ -56535,15 +57141,22 @@ function buildWizardPlan(draft) {
       bedrooms: Number(draft.bedrooms) || 0,
       bathrooms: Number(draft.bathrooms) || 1,
       targetArea: Number(draft.targetArea) || 85,
-      openKitchen: draft.openKitchen !== false
+      openKitchen: draft.openKitchen !== false,
+      shower: draft.shower !== false,
+      combinedLaundry: !!draft.combinedLaundry,
+      seed: draft.seed ?? 1001
     };
-    const generated = generateFromSpec(spec);
+    const generated = spec.bedrooms >= 1 && spec.bedrooms <= 3 && spec.bathrooms <= 2 ? generateBuilding(spec) : generateFromSpec(spec);
+    if (generated.seed != null) {
+      const check = validateGeneratedPlan(generated, spec);
+      if (!check.ok) throw new Error(check.errors[0] || "Generated plan is not valid.");
+    }
     plan = {
       walls: generated.walls,
       openings: generated.openings,
       labels: generated.labels,
       decks: [],
-      title: spec.bedrooms <= 0 ? "Studio" : spec.bedrooms === 2 ? "Two-bed" : spec.bedrooms >= 3 ? "Family" : "Home"
+      title: generated.title || (spec.bedrooms <= 0 ? "Studio" : spec.bedrooms === 2 ? "Two-bed" : spec.bedrooms >= 3 ? "Family" : "Home")
     };
     applySiteToPlan(plan, siteFromWizard({ ...site, site, grade: site.grade, fall: site.fall, clearance: site.clearance, foundation: site.foundation }));
   }
@@ -57790,8 +58403,8 @@ function popoverChrome(inner) {
 function inspectorHtml(kicker, body) {
   return `<div class="insp-bar" data-drag-handle><span class="insp-kicker">${escapeHtml(kicker)}</span><button type="button" class="pop-close" data-insp-close aria-label="Close">×</button><button type="button" class="insp-more" id="insp-more" aria-haspopup="menu" title="Object tools">Tools</button></div><div class="insp-grid">${body}</div>`;
 }
-function statusBarHtml({ snap: snap2, dim, tool, action = "", summary, hint }) {
-  return `<button type="button" class="snap-btn" data-act="snap">Snap ${escapeHtml(snap2)} m</button>
+function statusBarHtml({ snap: snap3, dim, tool, action = "", summary, hint }) {
+  return `<button type="button" class="snap-btn" data-act="snap">Snap ${escapeHtml(snap3)} m</button>
       <button type="button" class="snap-btn" data-act="dim">Dims ${escapeHtml(dim)}</button>
       <span>${escapeHtml(tool)}</span>
       ${action}
@@ -58358,6 +58971,10 @@ function wizardDesignStep(draft) {
     <div class="chips">${[45, 85, 120, 160].map((n) => wizardChip("area", String(n), `${n} m²`, Number(draft.targetArea) === n)).join("")}</div>
     <p class="wizard-label">Kitchen</p>
     <div class="chips">${wizardChip("kit", "open", "Open", draft.openKitchen !== false)}${wizardChip("kit", "separate", "Separate", draft.openKitchen === false)}</div>
+    <p class="wizard-label">Wet room</p>
+    <div class="chips">${wizardChip("wet", "shower", "Shower", draft.shower !== false)}${wizardChip("wet", "bath", "Bath", draft.shower === false)}</div>
+    <p class="wizard-label">Laundry</p>
+    <div class="chips">${wizardChip("laundry", "combined", "Combined", !!draft.combinedLaundry)}${wizardChip("laundry", "separate", "Separate", !draft.combinedLaundry)}</div>
     <p class="wizard-label">Stories</p>
     <div class="chips">${wizardChip("stories", "1", "1 storey", Number(draft.stories) !== 2)}${wizardChip("stories", "2", "2 storeys", Number(draft.stories) === 2)}</div>
     <p class="wizard-note">Generated homes are single storey. Two storeys starts from the Castello split-level.</p>
@@ -61472,6 +62089,8 @@ function mount(root) {
     el.querySelectorAll("[data-baths]").forEach((btn) => btn.addEventListener("click", () => setDraft("bathrooms", Number(btn.dataset.baths))));
     el.querySelectorAll("[data-area]").forEach((btn) => btn.addEventListener("click", () => setDraft("targetArea", Number(btn.dataset.area))));
     el.querySelectorAll("[data-kit]").forEach((btn) => btn.addEventListener("click", () => setDraft("openKitchen", btn.dataset.kit !== "separate")));
+    el.querySelectorAll("[data-wet]").forEach((btn) => btn.addEventListener("click", () => setDraft("shower", btn.dataset.wet !== "bath")));
+    el.querySelectorAll("[data-laundry]").forEach((btn) => btn.addEventListener("click", () => setDraft("combinedLaundry", btn.dataset.laundry === "combined")));
     el.querySelectorAll("[data-stories]").forEach((btn) => btn.addEventListener("click", () => setDraft("stories", Number(btn.dataset.stories))));
     el.querySelectorAll("[data-foundation]").forEach((btn) => btn.addEventListener("click", () => setDraft("foundation", btn.dataset.foundation)));
     el.querySelectorAll("[data-access]").forEach((btn) => btn.addEventListener("click", () => setDraft("access", btn.dataset.access)));
@@ -62557,21 +63176,33 @@ function mount(root) {
           <button type="button" class="chip active" data-kit="open">Open</button>
           <button type="button" class="chip" data-kit="separate">Separate</button>
         </div></div>
+        <div class="gen-row"><span class="gen-label">Wet room</span><div class="chips">
+          <button type="button" class="chip active" data-wet="shower">Shower</button>
+          <button type="button" class="chip" data-wet="bath">Bath</button>
+        </div></div>
+        <div class="gen-row"><span class="gen-label">Laundry</span><div class="chips">
+          <button type="button" class="chip" data-laundry="combined">Combined</button>
+          <button type="button" class="chip active" data-laundry="separate">Separate</button>
+        </div></div>
+        <label class="brief-label">Seed
+          <input name="seed" id="gen-seed" inputmode="numeric" autocomplete="off" value="${Math.floor(Math.random() * 9e5) + 1e5}" />
+        </label>
         <div class="mode-row">
           <label class="radio"><input type="radio" name="mode" value="replace" checked /> Replace current</label>
           <label class="radio"><input type="radio" name="mode" value="new" /> New from this</label>
         </div>
         <button type="submit" class="primary">Generate plan</button>
+        <button type="button" class="chip" id="gen-again">Generate again</button>
       </form>`,
-      360
+      400
     );
     const form = pop.querySelector("#gen-form");
     const setGroup = (key, value) => {
       form.querySelectorAll(`[data-${key}]`).forEach((b) => b.classList.toggle("active", b.dataset[key] === String(value)));
     };
-    form.querySelectorAll("[data-beds], [data-baths], [data-area], [data-kit]").forEach((b) => {
+    form.querySelectorAll("[data-beds], [data-baths], [data-area], [data-kit], [data-wet], [data-laundry]").forEach((b) => {
       b.addEventListener("click", () => {
-        const key = ["beds", "baths", "area", "kit"].find((k) => k in b.dataset);
+        const key = ["beds", "baths", "area", "kit", "wet", "laundry"].find((k) => k in b.dataset);
         setGroup(key, b.dataset[key]);
       });
     });
@@ -62591,11 +63222,23 @@ function mount(root) {
         bedrooms: Number(form.querySelector("[data-beds].active")?.dataset.beds ?? 3),
         bathrooms: Number(form.querySelector("[data-baths].active")?.dataset.baths ?? 2),
         targetArea: Number(form.querySelector("[data-area].active")?.dataset.area ?? 160),
-        openKitchen: form.querySelector("[data-kit].active")?.dataset.kit !== "separate"
+        openKitchen: form.querySelector("[data-kit].active")?.dataset.kit !== "separate",
+        shower: form.querySelector("[data-wet].active")?.dataset.wet !== "bath",
+        combinedLaundry: form.querySelector("[data-laundry].active")?.dataset.laundry === "combined",
+        seed: String(form.querySelector("#gen-seed")?.value || "").trim() || String(Date.now())
       };
       const brief = String(form.querySelector("#gen-brief")?.value || "").trim();
       if (brief) return { ...spec, ...parseBrief(brief) };
       return spec;
+    };
+    const planFromSpec = (spec) => {
+      if (spec.bedrooms >= 1 && spec.bedrooms <= 3 && spec.bathrooms <= 2) {
+        const plan = generateBuilding(spec);
+        const check = validateGeneratedPlan(plan, spec);
+        if (!check.ok) throw new Error(check.errors[0] || "Generated plan is not valid.");
+        return plan;
+      }
+      return generateFromSpec(spec);
     };
     const run = (plan) => {
       const mode = form.querySelector('input[name="mode"]:checked')?.value || "replace";
@@ -62606,6 +63249,7 @@ function mount(root) {
       }
       loadPlan({ ...withPreservedSite(plan, state.site), furniture: [] }, mode === "replace");
       placeDefaultFurniture(state, include);
+      if (plan.seed != null) state.note = `seed ${plan.seed}`;
       persist.persistNow();
       render();
       hidePop();
@@ -62627,7 +63271,13 @@ function mount(root) {
     );
     form.addEventListener("submit", (e) => {
       e.preventDefault();
-      run(generateFromSpec(specOf()));
+      run(planFromSpec(specOf()));
+    });
+    form.querySelector("#gen-again")?.addEventListener("click", () => {
+      const seed = String(Math.floor(Math.random() * 9e5) + 1e5);
+      const input = form.querySelector("#gen-seed");
+      if (input) input.value = seed;
+      run(planFromSpec({ ...specOf(), seed }));
     });
     const area2 = form.querySelector("#gen-brief");
     const stopKeys = (e) => e.stopPropagation();

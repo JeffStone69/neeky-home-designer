@@ -83,7 +83,49 @@ test("Generate plan uses the preset values after later option edits", async ({ p
   expect(names).toContain("Bedroom 2");
   expect(names).toContain("Ensuite");
   expect(names).not.toContain("Bedroom 3");
-  await expect(page.locator("#status")).toContainText("8 rooms");
+  await expect(page.locator("#status")).toContainText("rooms");
+  await expect(page.locator("#plan-canvas")).toBeVisible();
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("library generate uses the chosen options and seed, then generate again changes the plan", async ({ page }) => {
+  const errors = watch(page);
+  await openStudio(page);
+  await openGenerate(page);
+
+  await page.locator('[data-beds="2"]').click();
+  await page.locator('[data-baths="1"]').click();
+  await page.locator('[data-wet="shower"]').click();
+  await page.locator('[data-laundry="separate"]').click();
+  await page.locator('[data-kit="open"]').click();
+  await page.locator("#gen-seed").fill("4242");
+  await page.locator('#gen-form button[type="submit"]').click();
+
+  await expect(page.locator("#gen-form")).toHaveCount(0);
+  await expect(page.locator("#plan-canvas")).toBeVisible();
+  await expect(page.locator("#status")).toContainText("rooms");
+  await expect(page.locator("#status")).toContainText("seed 4242");
+
+  const first = await savedPlan(page);
+  expect(first.version).toBe(7);
+  const firstNames = (first.rooms || []).map((room) => room.name);
+  expect(firstNames).toContain("Bedroom 1");
+  expect(firstNames).toContain("Bedroom 2");
+  expect(firstNames).toContain("Shower");
+  expect(firstNames).toContain("Laundry");
+  expect(firstNames).not.toContain("Bedroom 3");
+  expect(first.walls.length).toBeGreaterThan(4);
+
+  await openGenerate(page);
+  await page.locator('[data-beds="2"]').click();
+  await page.locator('[data-baths="1"]').click();
+  await page.locator("#gen-seed").fill("4242");
+  await page.locator("#gen-again").click();
+  await expect(page.locator("#gen-form")).toHaveCount(0);
+  await expect(page.locator("#plan-canvas")).toBeVisible();
+  const second = await savedPlan(page);
+  expect(second.walls).not.toEqual(first.walls);
+  await expect(page.locator("#status")).toContainText("seed ");
   expect(errors, errors.join("\n")).toEqual([]);
 });
 

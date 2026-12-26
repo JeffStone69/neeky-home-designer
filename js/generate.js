@@ -1,5 +1,11 @@
 import { DOOR_H, DOOR_W, SNAP, WIN_H, WIN_SILL, WIN_W } from "./constants.js";
-import { uid } from "./geom.js";
+import { assignLabels, computeRooms, dist, normalizePlan, pointInPoly, uid, wallLen } from "./geom.js";
+import { PLAN_LIBRARY } from "./plan-library.js";
+
+export { PLAN_LIBRARY };
+
+export const BEDROOM_MIN_AREA = 7.5;
+export const BEDROOM_MIN_SIDE = 2.7;
 
 function snap(v) {
   return Math.round(v / SNAP) * SNAP;
@@ -313,4 +319,331 @@ export function twoBedPlan() {
     ["Living", "Kitchen"],
     ["Hall", "Hall"],
   ]);
+}
+
+export function optionCombinations() {
+  const out = [];
+  for (const bedrooms of [1, 2, 3]) {
+    for (const bathrooms of [1, 2]) {
+      for (const shower of [true, false]) {
+        for (const combinedLaundry of [true, false]) {
+          for (const openKitchen of [true, false]) {
+            out.push({ bedrooms, bathrooms, shower, combinedLaundry, openKitchen });
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+export function normalizeBuildingOptions(input = {}) {
+  const bedrooms = Math.min(3, Math.max(1, Number(input.bedrooms) || 1));
+  const bathrooms = Number(input.bathrooms) >= 2 ? 2 : 1;
+  return {
+    bedrooms,
+    bathrooms,
+    shower: input.shower !== false && input.shower !== "bath",
+    combinedLaundry: !!input.combinedLaundry,
+    openKitchen: input.openKitchen !== false,
+    seed: input.seed == null || input.seed === "" ? 1 : input.seed,
+  };
+}
+
+function hashSeed(seed) {
+  const text = String(seed);
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+export function rngFromSeed(seed) {
+  let state = hashSeed(seed) || 1;
+  return function rng() {
+    state |= 0;
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function rectBounds(rects) {
+  return {
+    minX: Math.min(...rects.map((r) => r.x)),
+    minZ: Math.min(...rects.map((r) => r.z)),
+    maxX: Math.max(...rects.map((r) => r.x + r.w)),
+    maxZ: Math.max(...rects.map((r) => r.z + r.h)),
+  };
+}
+
+function shiftRects(rects) {
+  const box = rectBounds(rects);
+  return rects.map((r) => ({
+    ...r,
+    x: snap(r.x - box.minX),
+    z: snap(r.z - box.minZ),
+    w: snap(r.w),
+    h: snap(r.h),
+  }));
+}
+
+function mirrorRects(rects, axis) {
+  const box = rectBounds(rects);
+  return rects.map((r) => {
+    if (axis === "x") return { ...r, x: snap(box.minX + box.maxX - (r.x + r.w)) };
+    return { ...r, z: snap(box.minZ + box.maxZ - (r.z + r.h)) };
+  });
+}
+
+function rotateRects(rects, turns) {
+  let next = rects.map((r) => ({ ...r }));
+  for (let i = 0; i < turns; i++) {
+    next = next.map((r) => ({ name: r.name, x: r.z, z: -(r.x + r.w), w: r.h, h: r.w }));
+  }
+  return shiftRects(next);
+}
+
+function varyOpenings(plan, rng) {
+  for (const opening of plan.openings || []) {
+    const wall = (plan.walls || []).find((item) => item.id === opening.wallId);
+    if (!wall) continue;
+    const length = wallLen(wall);
+    if (length < opening.width + 0.3) continue;
+    const margin = (opening.width / 2 + 0.12) / length;
+    const lo = Math.max(0.18, margin);
+    const hi = Math.min(0.82, 1 - margin);
+    if (hi > lo) opening.t = lo + rng() * (hi - lo);
+  }
+}
+
+function ensureExteriorDoor(plan) {
+  const walls = plan.walls || [];
+  if (!walls.length) return;
+  const xs = walls.flatMap((w) => [w.a[0], w.b[0]]);
+  const zs = walls.flatMap((w) => [w.a[1], w.b[1]]);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minZ = Math.min(...zs);
+  const maxZ = Math.max(...zs);
+  const exterior = (wall) => {
+    const horizontal = almostEq(wall.a[1], wall.b[1]);
+    const vertical = almostEq(wall.a[0], wall.b[0]);
+    if (horizontal && (almostEq(wall.a[1], minZ) || almostEq(wall.a[1], maxZ))) return true;
+    if (vertical && (almostEq(wall.a[0], minX) || almostEq(wall.a[0], maxX))) return true;
+    return false;
+  };
+  const hasEntry = (plan.openings || []).some((opening) => {
+    if (opening.type !== "door") return false;
+    const wall = walls.find((item) => item.id === opening.wallId);
+    return wall && exterior(wall);
+  });
+  if (hasEntry) return;
+  let best = null;
+  let bestLen = 0;
+  for (const wall of walls) {
+    if (!exterior(wall)) continue;
+    const length = wallLen(wall);
+    if (length > bestLen) {
+      best = wall;
+      bestLen = length;
+    }
+  }
+  if (!best || bestLen < DOOR_W + 0.2) return;
+  plan.openings.push({
+    id: uid("d"),
+    type: "door",
+    wallId: best.id,
+    t: 0.5,
+    width: DOOR_W,
+    height: DOOR_H,
+    sill: 0,
+  });
+}
+
+export function generateBuilding(input = {}) {
+  const spec = normalizeBuildingOptions(input);
+  const rng = rngFromSeed(spec.seed);
+  const matches = PLAN_LIBRARY.filter((plan) => plan.matches(spec));
+  const picked = matches[Math.floor(rng() * matches.length)] || PLAN_LIBRARY[0];
+  const built = picked.build(spec, rng);
+  let rects = shiftRects(built.rects);
+  if (rng() < 0.5) rects = mirrorRects(rects, "x");
+  if (rng() < 0.5) rects = mirrorRects(rects, "z");
+  rects = rotateRects(rects, Math.floor(rng() * 4));
+  const plan = roomsToPlan(rects, built.openPairs || []);
+  varyOpenings(plan, rng);
+  ensureExteriorDoor(plan);
+  plan.rects = rects;
+  plan.seed = spec.seed;
+  plan.planId = picked.id;
+  plan.wetGrouped = true;
+  plan.title = spec.bedrooms === 1 ? "One-bed" : spec.bedrooms === 2 ? "Two-bed" : "Family";
+  return plan;
+}
+
+function round3(n) {
+  return Math.round(n * 1000) / 1000;
+}
+
+function wallKey(wall) {
+  const a = `${round3(wall.a[0])},${round3(wall.a[1])}`;
+  const b = `${round3(wall.b[0])},${round3(wall.b[1])}`;
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
+export function planFingerprint(plan) {
+  const walls = (plan.walls || []).map(wallKey).sort();
+  const openings = (plan.openings || [])
+    .map((opening) => {
+      const wall = (plan.walls || []).find((item) => item.id === opening.wallId);
+      return `${opening.type}:${wall ? wallKey(wall) : "?"}:${round3(opening.t)}:${round3(opening.width)}`;
+    })
+    .sort();
+  const labels = (plan.labels || []).map((label) => `${label.name}@${round3(label.at[0])},${round3(label.at[1])}`).sort();
+  return JSON.stringify({ walls, openings, labels });
+}
+
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w - 1e-6 && a.x + a.w > b.x + 1e-6 && a.z < b.z + b.h - 1e-6 && a.z + a.h > b.z + 1e-6;
+}
+
+function shareEdge(a, b) {
+  const overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const overlapZ = Math.min(a.z + a.h, b.z + b.h) - Math.max(a.z, b.z);
+  const touchX = Math.abs(a.x + a.w - b.x) < 1e-6 || Math.abs(b.x + b.w - a.x) < 1e-6;
+  const touchZ = Math.abs(a.z + a.h - b.z) < 1e-6 || Math.abs(b.z + b.h - a.z) < 1e-6;
+  return (touchX && overlapZ > 0.4) || (touchZ && overlapX > 0.4);
+}
+
+function isWetName(name) {
+  return /^(Bath|Ensuite|Shower|Laundry|WC)$/.test(name);
+}
+
+function roomsOf(plan) {
+  const norm = normalizePlan({
+    walls: plan.walls || [],
+    openings: plan.openings || [],
+    labels: plan.labels || [],
+  });
+  return norm.rooms || assignLabels(computeRooms(plan.walls || []), plan.labels || []);
+}
+
+function wallPoint(wall, t) {
+  return [wall.a[0] + (wall.b[0] - wall.a[0]) * t, wall.a[1] + (wall.b[1] - wall.a[1]) * t];
+}
+
+function roomAt(rooms, point) {
+  return rooms.find((room) => pointInPoly(point, room.points)) || null;
+}
+
+export function validateGeneratedPlan(plan, spec = {}) {
+  const errors = [];
+  const rects = plan.rects || [];
+  for (let i = 0; i < rects.length; i++) {
+    for (let j = i + 1; j < rects.length; j++) {
+      if (rectsOverlap(rects[i], rects[j])) errors.push(`Rooms overlap: ${rects[i].name} and ${rects[j].name}.`);
+    }
+  }
+
+  const rooms = roomsOf(plan);
+  if (!rects.length) {
+    for (let i = 0; i < rooms.length; i++) {
+      for (let j = i + 1; j < rooms.length; j++) {
+        if (pointInPoly(rooms[i].centroid, rooms[j].points) || pointInPoly(rooms[j].centroid, rooms[i].points)) {
+          errors.push(`Rooms overlap: ${rooms[i].name} and ${rooms[j].name}.`);
+        }
+      }
+    }
+  }
+
+  const beds = (plan.labels || []).filter((label) => /^Bedroom \d+$/.test(label.name));
+  const baths = (plan.labels || []).filter((label) => /^(Bath|Ensuite|Shower)$/.test(label.name));
+  if (spec.bedrooms != null && beds.length !== Number(spec.bedrooms)) {
+    errors.push(`Expected ${spec.bedrooms} bedrooms, found ${beds.length}.`);
+  }
+  if (spec.bathrooms != null && baths.length !== Number(spec.bathrooms)) {
+    errors.push(`Expected ${spec.bathrooms} bathrooms, found ${baths.length}.`);
+  }
+
+  for (const rect of rects) {
+    if (!rect.name.startsWith("Bedroom")) continue;
+    const area = rect.w * rect.h;
+    const side = Math.min(rect.w, rect.h);
+    if (area + 1e-9 < BEDROOM_MIN_AREA || side + 1e-9 < BEDROOM_MIN_SIDE) {
+      errors.push(`${rect.name} is below the minimum bedroom size.`);
+    }
+  }
+  if (!rects.length) {
+    for (const room of rooms) {
+      if (!String(room.name).startsWith("Bedroom")) continue;
+      if (room.area + 1e-9 < BEDROOM_MIN_AREA) errors.push(`${room.name} is below the minimum bedroom size.`);
+    }
+  }
+
+  const walls = plan.walls || [];
+  const graph = new Map();
+  const add = (a, b) => {
+    if (!graph.has(a)) graph.set(a, new Set());
+    if (!graph.has(b)) graph.set(b, new Set());
+    graph.get(a).add(b);
+    graph.get(b).add(a);
+  };
+  for (const room of rooms) graph.set(room.id, graph.get(room.id) || new Set());
+  graph.set("outside", new Set());
+
+  for (const opening of plan.openings || []) {
+    if (opening.type !== "door") continue;
+    const wall = walls.find((item) => item.id === opening.wallId);
+    if (!wall) continue;
+    const mid = wallPoint(wall, opening.t ?? 0.5);
+    const dx = wall.b[0] - wall.a[0];
+    const dz = wall.b[1] - wall.a[1];
+    const length = Math.hypot(dx, dz) || 1;
+    const nx = -dz / length;
+    const nz = dx / length;
+    const left = roomAt(rooms, [mid[0] + nx * 0.2, mid[1] + nz * 0.2]);
+    const right = roomAt(rooms, [mid[0] - nx * 0.2, mid[1] - nz * 0.2]);
+    const a = left ? left.id : "outside";
+    const b = right ? right.id : "outside";
+    if (a !== b) add(a, b);
+  }
+
+  const seen = new Set(["outside"]);
+  const queue = ["outside"];
+  while (queue.length) {
+    const id = queue.pop();
+    for (const next of graph.get(id) || []) {
+      if (seen.has(next)) continue;
+      seen.add(next);
+      queue.push(next);
+    }
+  }
+  for (const room of rooms) {
+    if (!seen.has(room.id)) errors.push(`${room.name} is not reachable through doors.`);
+  }
+
+  if (spec.wetGrouped !== false && (plan.wetGrouped !== false || spec.wetGrouped === true)) {
+    const wet = rects.filter((rect) => isWetName(rect.name));
+    if (wet.length >= 2) {
+      const linked = new Set([0]);
+      const stack = [0];
+      while (stack.length) {
+        const i = stack.pop();
+        for (let j = 0; j < wet.length; j++) {
+          if (linked.has(j)) continue;
+          if (shareEdge(wet[i], wet[j])) {
+            linked.add(j);
+            stack.push(j);
+          }
+        }
+      }
+      if (linked.size !== wet.length) errors.push("Wet areas are not grouped.");
+    }
+  }
+
+  return { ok: errors.length === 0, errors };
 }

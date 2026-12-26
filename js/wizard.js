@@ -1,7 +1,7 @@
 // Setup wizard draft. Terrain is chosen first, then the questionnaire, then
 // a preview. Nothing replaces the workspace until commit.
 
-import { PRESETS, generateFromSpec } from "./generate.js";
+import { PRESETS, generateBuilding, generateFromSpec, validateGeneratedPlan } from "./generate.js";
 import { bounds, uid } from "./geom.js";
 import { cloneSite, defaultSite, normalizeSite, seatTerrainUnderPlan, stampStumpHeights, uphillSide } from "./site.js";
 import { cloneTerrain, hasTerrain, terrainPreset } from "./terrain.js";
@@ -39,6 +39,9 @@ export function defaultWizardDraft(site) {
     bathrooms: 2,
     targetArea: 160,
     openKitchen: true,
+    shower: true,
+    combinedLaundry: false,
+    seed: 1001,
     stories: 1,
     foundation: current.foundation || "stumps",
     clearance: current.clearance ?? 0.45,
@@ -256,14 +259,22 @@ export function buildWizardPlan(draft) {
       bathrooms: Number(draft.bathrooms) || 1,
       targetArea: Number(draft.targetArea) || 85,
       openKitchen: draft.openKitchen !== false,
+      shower: draft.shower !== false,
+      combinedLaundry: !!draft.combinedLaundry,
+      seed: draft.seed ?? 1001,
     };
-    const generated = generateFromSpec(spec);
+    const generated =
+      spec.bedrooms >= 1 && spec.bedrooms <= 3 && spec.bathrooms <= 2 ? generateBuilding(spec) : generateFromSpec(spec);
+    if (generated.seed != null) {
+      const check = validateGeneratedPlan(generated, spec);
+      if (!check.ok) throw new Error(check.errors[0] || "Generated plan is not valid.");
+    }
     plan = {
       walls: generated.walls,
       openings: generated.openings,
       labels: generated.labels,
       decks: [],
-      title: spec.bedrooms <= 0 ? "Studio" : spec.bedrooms === 2 ? "Two-bed" : spec.bedrooms >= 3 ? "Family" : "Home",
+      title: generated.title || (spec.bedrooms <= 0 ? "Studio" : spec.bedrooms === 2 ? "Two-bed" : spec.bedrooms >= 3 ? "Family" : "Home"),
     };
     applySiteToPlan(plan, siteFromWizard({ ...site, site, grade: site.grade, fall: site.fall, clearance: site.clearance, foundation: site.foundation }));
   }
