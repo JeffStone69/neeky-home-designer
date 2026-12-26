@@ -10,6 +10,33 @@ import {
 } from "../js/generate.js";
 
 const SEEDS = Array.from({ length: 20 }, (_, i) => 1000 + i * 17);
+const MATRIX_SEEDS = Array.from({ length: 50 }, (_, i) => 2000 + i * 13);
+
+function canonicalPlan(plan) {
+  return {
+    walls: plan.walls,
+    openings: plan.openings,
+    labels: plan.labels,
+    rects: plan.rects,
+    seed: plan.seed,
+    planId: plan.planId,
+    wetGrouped: plan.wetGrouped,
+    title: plan.title,
+  };
+}
+
+function rectBounds(rects) {
+  return {
+    minX: Math.min(...rects.map((rect) => rect.x)),
+    minZ: Math.min(...rects.map((rect) => rect.z)),
+    maxX: Math.max(...rects.map((rect) => rect.x + rect.w)),
+    maxZ: Math.max(...rects.map((rect) => rect.z + rect.h)),
+  };
+}
+
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w - 1e-6 && a.x + a.w > b.x + 1e-6 && a.z < b.z + b.h - 1e-6 && a.z + a.h > b.z + 1e-6;
+}
 
 test("the plan library has at least six original base plans", () => {
   assert.ok(PLAN_LIBRARY.length >= 6);
@@ -140,6 +167,32 @@ test("the same seed gives the same plan and different seeds give different plans
 
   const prints = new Set(SEEDS.map((seed) => planFingerprint(generateBuilding({ ...spec, seed }))));
   assert.ok(prints.size >= 10, `expected varied plans, got ${prints.size} unique fingerprints`);
+});
+
+test("the option matrix and 50 seeds stay valid, deterministic, and inside the room bounds", () => {
+  for (const spec of optionCombinations()) {
+    for (const seed of MATRIX_SEEDS) {
+      const first = generateBuilding({ ...spec, seed });
+      const second = generateBuilding({ ...spec, seed });
+      assert.deepEqual(canonicalPlan(first), canonicalPlan(second), `${JSON.stringify(spec)} seed ${seed} is not deterministic`);
+      const result = validateGeneratedPlan(first, { ...spec, wetGrouped: first.wetGrouped !== false });
+      assert.equal(result.ok, true, `${JSON.stringify(spec)} seed ${seed}: ${result.errors.join("; ")}`);
+      const rects = first.rects || [];
+      assert.ok(rects.length > 0, `${JSON.stringify(spec)} seed ${seed} has no rooms`);
+      for (let i = 0; i < rects.length; i++) {
+        for (let j = i + 1; j < rects.length; j++) {
+          assert.equal(rectsOverlap(rects[i], rects[j]), false, `${rects[i].name} overlaps ${rects[j].name}`);
+        }
+      }
+      const box = rectBounds(rects);
+      for (const wall of first.walls || []) {
+        for (const point of [wall.a, wall.b]) {
+          assert.ok(point[0] >= box.minX - 1e-6 && point[0] <= box.maxX + 1e-6, `wall x ${point[0]} is outside the rooms`);
+          assert.ok(point[1] >= box.minZ - 1e-6 && point[1] <= box.maxZ + 1e-6, `wall z ${point[1]} is outside the rooms`);
+        }
+      }
+    }
+  }
 });
 
 test("generateBuilding records the seed and a library plan id", () => {

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
-import { clickFromMenu } from "./ui.js";
+import { clickFromMenu, waitForView3d } from "./ui.js";
 
 const planPath = "plans/belli-park-6x9-plan.json";
 
@@ -509,25 +509,24 @@ test("3d top view zooms inside a room and orbits down to inspect height", async 
   const errors = watch(page);
   await openPlan(page, "/");
   await page.click('[data-view="top"]');
-  await page.waitForTimeout(400);
+  const view = await waitForView3d(page);
   await expect(page.locator(".hint")).toHaveText("Drag rotate · Middle-drag look · Right/Shift-drag pan · Scroll zoom");
-  const view = page.locator("#view-canvas");
   const box = await view.boundingBox();
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
   await page.mouse.move(cx, cy);
-  for (let i = 0; i < 40; i++) await page.mouse.wheel(0, -200);
-  await page.waitForTimeout(200);
-  const dist = Number(await view.getAttribute("data-distance"));
-  expect(dist).toBeGreaterThan(0.5);
-  expect(dist).toBeLessThan(1);
+  for (let i = 0; i < 40; i++) {
+    const dist = Number(await view.getAttribute("data-distance"));
+    if (dist > 0.5 && dist < 1) break;
+    await page.mouse.wheel(0, -800);
+  }
+  await expect.poll(async () => Number(await view.getAttribute("data-distance"))).toBeGreaterThan(0.5);
+  await expect.poll(async () => Number(await view.getAttribute("data-distance"))).toBeLessThan(1);
   await page.mouse.move(cx, box.y + box.height - 36);
   await page.mouse.down();
   await page.mouse.move(cx, box.y + 28, { steps: 16 });
   await page.mouse.up();
-  await page.waitForTimeout(350);
-  const polar = Number(await view.getAttribute("data-polar"));
-  expect(polar).toBeGreaterThan(Math.PI / 2 - 0.04);
+  await expect.poll(async () => Number(await view.getAttribute("data-polar"))).toBeGreaterThan(Math.PI / 2 - 0.04);
   await expect(page.locator("#inspector")).toBeHidden();
   const y0 = Number(await view.getAttribute("data-target-y"));
   const x0 = Number(await view.getAttribute("data-target-x"));

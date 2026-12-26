@@ -702,6 +702,7 @@ export function createView3D(canvas) {
     renderer.render(scene, camera);
     canvas.dataset.drawCalls = String(renderer.info.render.calls);
     canvas.dataset.triangles = String(renderer.info.render.triangles);
+    canvas.dataset.view3d = "ready";
   }
 
   function eventPointer(e) {

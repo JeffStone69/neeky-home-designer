@@ -196,6 +196,7 @@ export function mount(root) {
   let splash = null;
   let wizardDraft = null;
   let view3d = null;
+  let topViewWanted = false;
   let planExtrudeView = null;
   let planExtrudeGen = 0;
   let wizardPreview = null;
@@ -1870,6 +1871,7 @@ export function mount(root) {
   }
 
   function setView(v) {
+    topViewWanted = v === "top";
     if (v === "top") {
       state.view = "model";
       view3d?.topView(state);
@@ -3344,7 +3346,9 @@ export function mount(root) {
       });
       view3d.setPlaceMode(state.placeMode);
       view3d.rebuild(state);
-      view3d.fit(state);
+      if (state.view !== "plan") view3d.resize();
+      if (topViewWanted) view3d.topView(state);
+      else view3d.fit(state);
       return view3d;
     })
     .catch((err) => {
