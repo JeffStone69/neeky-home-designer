@@ -211,6 +211,10 @@ export function shellHtml() {
           <button type="button" class="tool" data-view="top" aria-pressed="false">Top</button>
           <button type="button" class="tool" id="plan-tilt-btn" aria-pressed="false" title="Extrude the plan into a 3D cutaway">3D Plan</button>
         </div>
+        <div class="group" id="bunker-levels" hidden>
+          <button type="button" class="tool" data-bunker-level="L0" aria-pressed="true">L0 Ground</button>
+          <button type="button" class="tool" data-bunker-level="L-1" aria-pressed="false">L-1 Bunker</button>
+        </div>
         <div class="group">
           <button type="button" class="tool" id="undo-btn" title="Undo" aria-label="Undo">${ICONS.undo}</button>
           <button type="button" class="tool" id="redo-btn" title="Redo" aria-label="Redo">${ICONS.redo}</button>
@@ -223,6 +227,23 @@ export function shellHtml() {
       <button type="button" class="plants-toggle" id="plants-toggle">Hide plants</button>
       <p class="dim-note">Drag onto the plan. Select anything to edit it. Right-click, or Tools, for more.</p>
     </aside>
+    <div id="bunker-tools" class="bunker-tools" hidden>
+      <button type="button" class="tool" data-tool="bunker-retaining">Retaining</button>
+      <button type="button" class="tool" data-tool="bunker-partition">Partition</button>
+      <button type="button" class="tool" data-tool="bunker-blast">Blast door</button>
+      <button type="button" class="tool" data-tool="bunker-hatch">Stair hatch</button>
+      <button type="button" class="tool" data-tool="bunker-escape">Escape shaft</button>
+      <button type="button" class="tool" data-tool="bunker-column">Column</button>
+      <button type="button" class="tool" data-tool="bunker-sump">Sump</button>
+      <button type="button" class="tool" data-tool="bunker-intake">Vent intake</button>
+      <button type="button" class="tool" data-tool="bunker-exhaust">Vent exhaust</button>
+    </div>
+    <div id="bunker-inspect" class="bunker-inspect" hidden>
+      <button type="button" class="tool" id="bunker-ghost-btn" aria-pressed="false">Ghost House</button>
+      <button type="button" class="tool" id="bunker-lift-btn" aria-pressed="false">Lift House</button>
+      <button type="button" class="tool" id="bunker-roof-btn" aria-pressed="false">Open Roof</button>
+      <label class="bunker-section">Section Cut <input id="bunker-section" type="range" min="-8" max="16" step="0.1" value="4" /></label>
+    </div>
     <div id="flooring-palette" class="flooring-palette" hidden>
       <p class="pop-title">Flooring</p>
       <div class="flooring-swatches" role="listbox" aria-label="Floor finishes">
@@ -282,6 +303,7 @@ export function shellHtml() {
       ${menuAction("roof-btn", "Roof")}
       ${menuAction("sun-btn", "Sun")}
       ${menuAction("basement-btn", "Basement")}
+      ${menuAction("bunker-btn", "BunkerBuilder")}
       <div class="file-sep" role="separator"></div>
       ${menuAction("electrical-btn", "Electrical")}
       ${menuAction("plumbing-btn", "Plumbing")}
@@ -1122,6 +1144,42 @@ export function basementResultHtml(plan) {
     <p>Yard ${formatNum(q.yardM2)} m² · bays ${q.bays} × 2.40 × 5.40 m</p>
     <p>Stair ${model.stair.count} risers · opening ${formatNum(q.stairM2)} m²</p>
     <p class="solar-note">Net areas. No wastage. The ramp meets the ground on the garage side. Below hides the plan overlay.</p>`;
+}
+
+export function bunkerResultHtml(qty) {
+  if (!qty) return `<p class="solar-note">Enable BunkerBuilder to see quantities.</p>`;
+  const warn = (qty.warnings || []).map((text) => `<p class="solar-note">${escapeHtml(text)}</p>`).join("");
+  return `<div id="bunker-result">
+    <p>Bulk cut ${formatNum(qty.bulkCutM3)} m³ · spoil ${formatNum(qty.netSpoilM3)} m³</p>
+    <p>Concrete ${formatNum(qty.totalConcreteM3)} m³ · mesh ${escapeHtml(qty.meshSpec || "")}</p>
+    <p>Retaining walls ${formatNum(qty.retainingWallConcreteM3)} m³ · ${formatNum(qty.lateralPressureKpa)} kPa</p>
+    <p>Tanking ${formatNum(qty.tankingM2)} m² · ag-pipe ${formatNum(qty.agPipeM)} m</p>
+    <p>Fresh air ${formatNum(qty.freshAirLs)} L/s · vents ${formatNum(qty.ventSeparationM)} m</p>
+    <p>Escape clear of house: ${qty.escapeClearOfHouse ? "yes" : "no"}</p>
+    ${qty.shoringRequired ? "<p>Shoring required</p>" : ""}
+    ${warn}
+    <p class="solar-note">${escapeHtml(qty.disclaimer || "")}</p>
+  </div>`;
+}
+
+export function bunkerFormHtml(bunker, resultHtml) {
+  const b = bunker || {};
+  const water = b.waterproofing || {};
+  const vent = b.ventilation || {};
+  const opt = (id, label, current) => `<option value="${id}"${current === id ? " selected" : ""}>${label}</option>`;
+  return `<form id="bunker-form" class="solar-form">
+    <label>Wall system<select name="wallSystem">${opt("rc-250", "RC 250", b.wallSystem)}${opt("rc-300", "RC 300", b.wallSystem)}${opt("rc-350", "RC 350", b.wallSystem)}${opt("block-200", "Block 200", b.wallSystem)}</select></label>
+    <label>Soil<select name="soilType">${opt("sand", "Sand", b.soilType)}${opt("clay", "Clay", b.soilType)}${opt("reactive-clay", "Reactive clay", b.soilType)}${opt("rock", "Rock", b.soilType)}</select></label>
+    <label>Surcharge<select name="surchargePreset">${opt("none", "None", b.surchargePreset)}${opt("house-load", "House load", b.surchargePreset)}${opt("vehicle", "Vehicle", b.surchargePreset)}</select></label>
+    <label>Foundation<select name="foundationType">${opt("raft", "Raft", b.foundationType)}${opt("strip-slab", "Strip slab", b.foundationType)}</select></label>
+    <label>Floor elevation m<input name="floorElevationM" type="number" step="0.1" value="${b.floorElevationM ?? -3}" /></label>
+    <label>Clear height m<input name="clearHeightM" type="number" step="0.1" value="${b.clearHeightM ?? 2.5}" /></label>
+    <label>Counterfort spacing m<input name="counterfortSpacingM" type="number" step="0.1" value="${b.counterfortSpacingM ?? 0}" /></label>
+    <label>Occupants<input name="occupants" type="number" step="1" value="${vent.occupants ?? 4}" /></label>
+    <label class="bunker-check"><input name="tanking" type="checkbox"${water.tanking !== false ? " checked" : ""} /> Tanking</label>
+    <label class="bunker-check"><input name="agPipe" type="checkbox"${water.agPipe !== false ? " checked" : ""} /> Ag-pipe</label>
+    ${resultHtml || ""}
+  </form>`;
 }
 
 export function basementFormHtml(basement, resultHtml) {

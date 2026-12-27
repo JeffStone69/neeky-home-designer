@@ -1,4 +1,5 @@
 import { basementModel, basementPoints, rectCorners, stairCorners } from "./basement.js";
+import { normalizeBunker } from "./bunker.js";
 import { COLORS, MAJOR, MINOR } from "./constants.js";
 import { auOverlays } from "./au-standards.js";
 import { CABLE, cableType } from "./electrical.js";
@@ -1030,6 +1031,65 @@ export function createPlan2D(canvas, getState, actions) {
     ctx.restore();
   }
 
+  function drawBunker(s, cam) {
+    const bunker = normalizeBunker(s.bunker);
+    if (!bunker) return;
+    ctx.save();
+    ctx.globalAlpha = 0.22;
+    ctx.setLineDash([6, 4]);
+    for (const wall of s.walls || []) {
+      const a = toScreen(wall.a, cam);
+      const b = toScreen(wall.b, cam);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = Math.max(2, 0.16 * cam.zoom);
+      ctx.stroke();
+    }
+    for (const stump of s.stumps || []) {
+      const p = toScreen([stump.x, stump.z], cam);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(3, (stump.size || 0.15) * cam.zoom * 0.5), 0, Math.PI * 2);
+      ctx.strokeStyle = COLORS.ink;
+      ctx.stroke();
+    }
+    ctx.restore();
+    for (const wall of bunker.walls) {
+      const a = toScreen(wall.a, cam);
+      const b = toScreen(wall.b, cam);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = wall.kind === "partition" ? "#6b6459" : "#2f5d50";
+      ctx.lineWidth = Math.max(3, (wall.thicknessM || bunker.wallThicknessM) * cam.zoom);
+      ctx.setLineDash([]);
+      ctx.stroke();
+    }
+    if (s.draft?.type === "bunker-wall") {
+      const a = toScreen([s.draft.x, s.draft.z], cam);
+      const b = toScreen([s.draft.x + s.draft.w, s.draft.z + s.draft.d], cam);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = COLORS.accent;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    for (const feature of bunker.features) {
+      const p = toScreen([feature.x, feature.z], cam);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = feature.type === "escape-shaft" ? "#8a4b2f" : "#2f5d50";
+      ctx.fill();
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = "500 11px IBM Plex Sans, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(feature.label || feature.type, p.x, p.y - 10);
+    }
+    canvas.dataset.bunkerLevel = "L-1";
+  }
+
   function draw() {
     const s = getState();
     if (!ctx || w < 2) return;
@@ -1150,7 +1210,8 @@ export function createPlan2D(canvas, getState, actions) {
       }
     }
 
-    if (sees("wall") && !s.framing) {
+    if (s.bunker && s.bunkerLevel === "L-1") drawBunker(s, cam);
+    else if (sees("wall") && !s.framing) {
       for (const wall of s.walls) {
         const a = toScreen(wall.a, cam);
         const b = toScreen(wall.b, cam);

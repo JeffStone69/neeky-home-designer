@@ -9,6 +9,7 @@ import { cloneWall } from "./paint.js";
 import { clonePower, defaultPower } from "./power.js";
 import { cloneRoof, defaultRoof } from "./roof.js";
 import { cloneBasement } from "./basement.js";
+import { cloneBunker } from "./bunker.js";
 import { cloneSite } from "./site.js";
 import { cloneSun, defaultSun } from "./sun.js";
 import { importPlanData, serializePlan } from "./schema.js";
@@ -43,6 +44,13 @@ export function createState() {
     terrainWand: [],
     terrainRamp: null,
     basement: null,
+    bunker: null,
+    bunkerLevel: "L0",
+    bunkerGhost: false,
+    bunkerLift: false,
+    bunkerOpenRoof: false,
+    bunkerSection: 4,
+    bunkerSectionOn: false,
     showBasement: true,
     title: "",
     dimMode: "centreline",
@@ -111,6 +119,7 @@ export function snapshot(state) {
     sun: cloneSun(state.sun),
     site: cloneSite(state.site),
     basement: cloneBasement(state.basement),
+    bunker: cloneBunker(state.bunker),
     title: state.title || "",
   };
 }
@@ -138,6 +147,7 @@ export function applySnapshot(state, s) {
   state.sun = cloneSun(s.sun);
   state.site = cloneSite(s.site);
   state.basement = cloneBasement(s.basement);
+  state.bunker = cloneBunker(s.bunker);
   state.title = s.title || "";
 }
 

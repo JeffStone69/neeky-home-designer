@@ -604,8 +604,56 @@
 .popover.sun-open,
 .popover.electrical-open,
 .popover.plumbing-open,
-.popover.basement-open {
+.popover.basement-open,
+.popover.bunker-open {
   max-height: min(860px, calc(100dvh - 72px));
+}
+
+.popover.bunker-open .pop-head {
+  justify-content: space-between;
+}
+
+.popover.bunker-open .pop-title {
+  flex: 1;
+  margin: 0;
+  font: 600 13px var(--font);
+  color: var(--ink);
+}
+
+#bunker-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+}
+
+#bunker-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font: 500 12px var(--font);
+  color: var(--ink);
+}
+
+#bunker-form label.bunker-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+#bunker-form select,
+#bunker-form input[type="number"] {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  font: 500 13px var(--font);
+}
+
+#bunker-form #bunker-result {
+  grid-column: 1 / -1;
 }
 
 .swatch {
@@ -931,6 +979,60 @@
 .furn-tank strong {
   font-weight: 600;
   font-size: 13px;
+}
+
+.bunker-tools,
+.bunker-inspect {
+  display: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 12px;
+  background: #f7f4ec;
+  color: #1f2421;
+  border-bottom: 1px solid var(--border);
+}
+
+.bunker-tools .tool,
+.bunker-inspect .tool {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid rgba(31, 36, 33, 0.18);
+  background: #f3efe6;
+  color: #1f2421;
+}
+
+.bunker-tools .tool:hover,
+.bunker-inspect .tool:hover {
+  background: #ebe6da;
+  color: #1f2421;
+}
+
+.bunker-tools .tool.active,
+.bunker-inspect .tool.active,
+.bunker-inspect .tool[aria-pressed="true"] {
+  background: #2d5a4c;
+  border-color: #2d5a4c;
+  color: #fff;
+}
+
+.app[data-bunker-level="L-1"] .bunker-tools,
+.app[data-bunker="on"] .bunker-inspect {
+  display: flex;
+}
+
+.bunker-tools[hidden],
+.bunker-inspect[hidden],
+#bunker-levels[hidden] {
+  display: none;
+}
+
+.bunker-section {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 12px var(--font);
+  color: var(--ink);
 }
 
 .flooring-palette {
@@ -4474,31 +4576,31 @@ function defaultBasement() {
 function normalizeBasement(raw) {
   const d = defaultBasement();
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return d;
-  const num = (v, fallback) => {
+  const num2 = (v, fallback) => {
     const n = Number(v);
     return Number.isFinite(n) ? n : fallback;
   };
-  const w = roundMm3(clamp2(num(raw.w, d.w), SIZE_MIN, SIZE_MAX));
-  const depth = roundMm3(clamp2(num(raw.d, d.d), SIZE_MIN, SIZE_MAX));
-  const height = roundMm3(clamp2(num(raw.height, d.height), HEIGHT_MIN, HEIGHT_MAX));
-  const rampWidth = roundMm3(clamp2(num(raw.rampWidth, d.rampWidth), RAMP_W_MIN, RAMP_W_MAX));
-  let bays = Math.round(num(raw.bays, d.bays));
+  const w = roundMm3(clamp2(num2(raw.w, d.w), SIZE_MIN, SIZE_MAX));
+  const depth = roundMm3(clamp2(num2(raw.d, d.d), SIZE_MIN, SIZE_MAX));
+  const height = roundMm3(clamp2(num2(raw.height, d.height), HEIGHT_MIN, HEIGHT_MAX));
+  const rampWidth = roundMm3(clamp2(num2(raw.rampWidth, d.rampWidth), RAMP_W_MIN, RAMP_W_MAX));
+  let bays = Math.round(num2(raw.bays, d.bays));
   if (!Number.isFinite(bays)) bays = d.bays;
   bays = clamp2(bays, 0, BAYS_MAX);
-  const stairWidth = roundMm3(clamp2(num(raw.stairWidth, d.stairWidth), STAIR_W_MIN, STAIR_W_MAX));
+  const stairWidth = roundMm3(clamp2(num2(raw.stairWidth, d.stairWidth), STAIR_W_MIN, STAIR_W_MAX));
   return {
     w,
     d: depth,
-    x: roundMm3(clamp2(num(raw.x, d.x), -OFFSET_LIMIT, OFFSET_LIMIT)),
-    z: roundMm3(clamp2(num(raw.z, d.z), -OFFSET_LIMIT, OFFSET_LIMIT)),
+    x: roundMm3(clamp2(num2(raw.x, d.x), -OFFSET_LIMIT, OFFSET_LIMIT)),
+    z: roundMm3(clamp2(num2(raw.z, d.z), -OFFSET_LIMIT, OFFSET_LIMIT)),
     height,
     extend: BASEMENT_EXTENDS.includes(raw.extend) ? raw.extend : d.extend,
     ramp: BASEMENT_RAMPS.includes(raw.ramp) ? raw.ramp : d.ramp,
     rampWidth,
     bays,
-    stairX: roundMm3(clamp2(num(raw.stairX, d.stairX), 0, w)),
-    stairZ: roundMm3(clamp2(num(raw.stairZ, d.stairZ), 0, depth)),
-    stairRot: roundRot(num(raw.stairRot, d.stairRot)),
+    stairX: roundMm3(clamp2(num2(raw.stairX, d.stairX), 0, w)),
+    stairZ: roundMm3(clamp2(num2(raw.stairZ, d.stairZ), 0, depth)),
+    stairRot: roundRot(num2(raw.stairRot, d.stairRot)),
     stairWidth
   };
 }
@@ -4899,6 +5001,413 @@ var init_basement = __esm({
       east: [1, 0],
       west: [-1, 0]
     };
+  }
+});
+
+// js/bunker.js
+function round32(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function clamp3(n, lo, hi) {
+  return Math.min(hi, Math.max(lo, n));
+}
+function num(value, fallback) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+function pair(value, fallback = [0, 0]) {
+  if (!Array.isArray(value) || value.length < 2) return [...fallback];
+  return [num(value[0], fallback[0]), num(value[1], fallback[1])];
+}
+function flag(value, fallback) {
+  return value == null ? fallback : Boolean(value);
+}
+function houseBox2(plan) {
+  return bounds(plan?.walls || []) || { minX: 0, minZ: 0, maxX: 6, maxZ: 4, w: 6, h: 4 };
+}
+function wallThicknessFor(system, explicit) {
+  if (Number.isFinite(Number(explicit)) && Number(explicit) > 0.08) return round32(clamp3(Number(explicit), 0.15, 0.5));
+  return WALL_THICK2[system] || 0.3;
+}
+function defaultBunker(plan) {
+  const box = houseBox2(plan);
+  const inset = 0.2;
+  const x0 = round32(box.minX + inset);
+  const z0 = round32(box.minZ + inset);
+  const x1 = round32(box.maxX - inset);
+  const z1 = round32(box.maxZ - inset);
+  const midX = round32(x0 + Math.max(1.6, (x1 - x0) * 0.28));
+  const walls = [
+    { id: "bw-s", a: [x0, z0], b: [x1, z0], kind: "retaining" },
+    { id: "bw-e", a: [x1, z0], b: [x1, z1], kind: "retaining" },
+    { id: "bw-n", a: [x1, z1], b: [x0, z1], kind: "retaining" },
+    { id: "bw-w", a: [x0, z1], b: [x0, z0], kind: "retaining" },
+    { id: "bw-p", a: [midX, z0], b: [midX, z1], kind: "partition" }
+  ];
+  const chamberX = round32((midX + x1) / 2);
+  const chamberZ = round32((z0 + z1) / 2);
+  const escapeX = round32(box.maxX + 3.2);
+  const escapeZ = round32((box.minZ + box.maxZ) / 2);
+  return normalizeBunker({
+    floorElevationM: -3,
+    clearHeightM: 2.5,
+    overDigMarginM: 0.8,
+    wallSystem: "rc-300",
+    counterfortSpacingM: 0,
+    soilType: "clay",
+    surchargePreset: "house-load",
+    foundationType: "raft",
+    baseSlabThicknessM: 0.25,
+    footingWidthM: 0.6,
+    footingDepthM: 0.4,
+    roofSlabThicknessM: 0.25,
+    overburdenM: 0.3,
+    waterproofing: { tanking: true, drainageCell: true, agPipe: true, waterstop: true, sumpPit: true, dualPumpBattery: true },
+    ventilation: { occupants: 4, filterBank: "hepa-carbon", handCrankBlower: true, blastValves: true },
+    walls,
+    openings: [
+      { id: "bo-blast", wallId: "bw-p", t: 0.5, type: "blast-door", width: 0.9 },
+      { id: "bo-air", wallId: "bw-w", t: 0.35, type: "airlock-door", width: 0.9 }
+    ],
+    features: [
+      { id: "bf-hatch", type: "stair-hatch", x: chamberX, z: chamberZ, label: "Stair hatch" },
+      { id: "bf-sump", type: "sump", x: round32(x1 - 0.6), z: round32(z0 + 0.6), label: "Sump" },
+      { id: "bf-escape", type: "escape-shaft", x: escapeX, z: escapeZ, label: "Escape shaft" },
+      { id: "bf-in", type: "vent-intake", x: round32(box.minX - 1.2), z: round32(box.minZ - 0.4), label: "Intake" },
+      { id: "bf-out", type: "vent-exhaust", x: round32(box.maxX + 1.2), z: round32(box.maxZ + 0.4), label: "Exhaust" },
+      { id: "bf-col", type: "column", x: chamberX, z: round32(z0 + 0.8), label: "Column" }
+    ]
+  });
+}
+function normalizeBunker(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const wallSystem = WALL_SYSTEMS.includes(raw.wallSystem) ? raw.wallSystem : "rc-300";
+  const water = raw.waterproofing && typeof raw.waterproofing === "object" ? raw.waterproofing : {};
+  const vent = raw.ventilation && typeof raw.ventilation === "object" ? raw.ventilation : {};
+  const walls = (Array.isArray(raw.walls) ? raw.walls : []).map((wall, i) => ({
+    id: wall?.id ? String(wall.id) : `bw-${i + 1}`,
+    a: pair(wall?.a),
+    b: pair(wall?.b, [1, 0]),
+    kind: BUNKER_WALL_KINDS.includes(wall?.kind) ? wall.kind : "retaining",
+    ...wall?.thicknessM != null ? { thicknessM: wallThicknessFor(wallSystem, wall.thicknessM) } : {}
+  }));
+  const openings = (Array.isArray(raw.openings) ? raw.openings : []).map((op, i) => ({
+    id: op?.id ? String(op.id) : `bo-${i + 1}`,
+    wallId: op?.wallId ? String(op.wallId) : walls[0]?.id || "",
+    t: clamp3(num(op?.t, 0.5), 0.05, 0.95),
+    type: BUNKER_OPENING_TYPES.includes(op?.type) ? op.type : "interior-door",
+    width: clamp3(num(op?.width, 0.9), 0.6, 1.4)
+  }));
+  const features = (Array.isArray(raw.features) ? raw.features : []).filter((feature) => BUNKER_FEATURE_TYPES.includes(feature?.type)).map((feature, i) => ({
+    id: feature.id ? String(feature.id) : `bf-${i + 1}`,
+    type: feature.type,
+    x: num(feature.x, 0),
+    z: num(feature.z, 0),
+    rot: num(feature.rot, 0),
+    label: feature.label ? String(feature.label).slice(0, 32) : ""
+  }));
+  return {
+    floorElevationM: round32(clamp3(num(raw.floorElevationM, -3), -6, -1.8)),
+    clearHeightM: round32(clamp3(num(raw.clearHeightM, 2.5), 2.1, 3.6)),
+    overDigMarginM: round32(clamp3(num(raw.overDigMarginM, 0.8), 0.4, 1.5)),
+    wallSystem,
+    wallThicknessM: wallThicknessFor(wallSystem, raw.wallThicknessM),
+    counterfortSpacingM: raw.counterfortSpacingM ? round32(clamp3(num(raw.counterfortSpacingM, 0), 0, 6)) : 0,
+    soilType: SOIL_TYPES.includes(raw.soilType) ? raw.soilType : "clay",
+    surchargePreset: SURCHARGE_PRESETS.includes(raw.surchargePreset) ? raw.surchargePreset : "house-load",
+    foundationType: FOUNDATION_TYPES.includes(raw.foundationType) ? raw.foundationType : "raft",
+    baseSlabThicknessM: round32(clamp3(num(raw.baseSlabThicknessM, 0.25), 0.15, 0.6)),
+    footingWidthM: round32(clamp3(num(raw.footingWidthM, 0.6), 0.3, 1.2)),
+    footingDepthM: round32(clamp3(num(raw.footingDepthM, 0.4), 0.2, 1)),
+    roofSlabThicknessM: round32(clamp3(num(raw.roofSlabThicknessM, 0.25), 0.15, 0.6)),
+    overburdenM: round32(clamp3(num(raw.overburdenM, 0.3), 0, 1.5)),
+    waterproofing: {
+      tanking: flag(water.tanking, true),
+      drainageCell: flag(water.drainageCell, true),
+      agPipe: flag(water.agPipe, true),
+      waterstop: flag(water.waterstop, true),
+      sumpPit: flag(water.sumpPit, true),
+      dualPumpBattery: flag(water.dualPumpBattery, true)
+    },
+    ventilation: {
+      occupants: Math.round(clamp3(num(vent.occupants, 4), 1, 20)),
+      filterBank: FILTER_BANKS.includes(vent.filterBank) ? vent.filterBank : "hepa-carbon",
+      handCrankBlower: flag(vent.handCrankBlower, true),
+      blastValves: flag(vent.blastValves, true)
+    },
+    walls,
+    openings,
+    features
+  };
+}
+function cloneBunker(raw) {
+  const bunker = normalizeBunker(raw);
+  if (!bunker) return null;
+  return {
+    ...bunker,
+    waterproofing: { ...bunker.waterproofing },
+    ventilation: { ...bunker.ventilation },
+    walls: bunker.walls.map((wall) => ({ ...wall, a: [...wall.a], b: [...wall.b] })),
+    openings: bunker.openings.map((op) => ({ ...op })),
+    features: bunker.features.map((feature) => ({ ...feature }))
+  };
+}
+function bunkerFootprint(bunker) {
+  const walls = (bunker?.walls || []).filter((wall) => wall.kind === "retaining");
+  const pts = [];
+  for (const wall of walls.length ? walls : bunker?.walls || []) {
+    pts.push(wall.a, wall.b);
+  }
+  if (!pts.length) return null;
+  let minX = Infinity;
+  let minZ = Infinity;
+  let maxX = -Infinity;
+  let maxZ = -Infinity;
+  for (const p of pts) {
+    minX = Math.min(minX, p[0]);
+    minZ = Math.min(minZ, p[1]);
+    maxX = Math.max(maxX, p[0]);
+    maxZ = Math.max(maxZ, p[1]);
+  }
+  return { minX, minZ, maxX, maxZ, w: maxX - minX, d: maxZ - minZ };
+}
+function bunkerCuts(plan) {
+  const box = bunkerFootprint(plan?.bunker);
+  if (!box) return [];
+  const m = plan.bunker.overDigMarginM || 0.8;
+  return [[
+    [box.minX - m, box.minZ - m],
+    [box.maxX + m, box.minZ - m],
+    [box.maxX + m, box.maxZ + m],
+    [box.minX - m, box.maxZ + m]
+  ]];
+}
+function wallLen2(wall) {
+  return dist(wall.a, wall.b);
+}
+function sampleGround(plan, sampler, x, z) {
+  if (typeof sampler === "function") {
+    const y = Number(sampler(x, z));
+    if (Number.isFinite(y)) return y;
+  }
+  return groundHeight(x, z, plan);
+}
+function meshFor(span) {
+  return MESH.find((row) => span <= row.maxSpan) || MESH[MESH.length - 1];
+}
+function escapeClear(plan, feature, margin = 2) {
+  const box = houseBox2(plan);
+  if (!feature) return false;
+  return feature.x < box.minX - margin || feature.x > box.maxX + margin || feature.z < box.minZ - margin || feature.z > box.maxZ + margin;
+}
+function alignedCount(plan, bunker) {
+  let aligned = 0;
+  const targets = [
+    ...(plan?.walls || []).flatMap((wall) => [wall.a, wall.b]),
+    ...(plan?.stumps || []).map((stump) => [stump.x, stump.z])
+  ];
+  const sources = [
+    ...bunker.walls.filter((wall) => wall.kind === "retaining").flatMap((wall) => [wall.a, wall.b]),
+    ...bunker.features.filter((feature) => feature.type === "column").map((feature) => [feature.x, feature.z])
+  ];
+  for (const src of sources) {
+    if (targets.some((dst) => dist(src, dst) <= 0.35)) aligned += 1;
+  }
+  return aligned;
+}
+function bunkerTakeoff(plan, terrainSampler) {
+  const bunker = normalizeBunker(plan?.bunker);
+  if (!bunker) return null;
+  const box = bunkerFootprint(bunker);
+  const warnings = [];
+  if (!box || box.w < 1 || box.d < 1) {
+    return { disclaimer: BUNKER_DISCLAIMER, warnings: ["Bunker footprint is too small."], bulkCutM3: 0 };
+  }
+  const margin = bunker.overDigMarginM;
+  const cutW = box.w + margin * 2;
+  const cutD = box.d + margin * 2;
+  const floorY = bunker.floorElevationM;
+  const centreGround = sampleGround(plan, terrainSampler, (box.minX + box.maxX) / 2, (box.minZ + box.maxZ) / 2);
+  const cutDepth = Math.max(0.2, centreGround - floorY + bunker.baseSlabThicknessM);
+  const bulkCutM3 = round32(cutW * cutD * cutDepth);
+  const drainageGravelM3 = bunker.waterproofing.drainageCell ? round32(box.w * box.d * 0.15) : 0;
+  const structuralBackfillM3 = round32(margin * 2 * (box.w + box.d) * cutDepth * 0.5);
+  const netSpoilM3 = round32(Math.max(0, bulkCutM3 - structuralBackfillM3));
+  const shoringRequired = cutDepth > 1.5 || bunker.soilType === "reactive-clay";
+  if (shoringRequired) warnings.push("Cut depth or reactive clay needs shoring or a battered excavation.");
+  const peri2 = 2 * (box.w + box.d);
+  const footingConcreteM3 = bunker.foundationType === "raft" ? 0 : round32(peri2 * bunker.footingWidthM * bunker.footingDepthM);
+  const baseSlabConcreteM3 = round32(box.w * box.d * bunker.baseSlabThicknessM);
+  const roofSlabConcreteM3 = round32(box.w * box.d * bunker.roofSlabThicknessM);
+  const mesh = meshFor(Math.min(box.w, box.d));
+  const meshAreaM2 = round32(box.w * box.d * 2);
+  const wallRows = [];
+  let retainingWallConcreteM3 = 0;
+  let partitionConcreteM3 = 0;
+  let formworkM2 = 0;
+  let counterfortCount = 0;
+  let maxBuried = 0;
+  let walkout = 0;
+  for (const wall of bunker.walls) {
+    const len = wallLen2(wall);
+    if (len < 0.2) continue;
+    const mx = (wall.a[0] + wall.b[0]) / 2;
+    const mz = (wall.a[1] + wall.b[1]) / 2;
+    const ground = sampleGround(plan, terrainSampler, mx, mz);
+    const buriedHeightM = round32(Math.max(0, ground - floorY));
+    const isWalkout = buriedHeightM < 0.6;
+    const thick = wall.thicknessM || bunker.wallThicknessM;
+    const height = bunker.clearHeightM + bunker.roofSlabThicknessM;
+    const volume = round32(len * thick * height);
+    if (wall.kind === "partition") partitionConcreteM3 += volume;
+    else retainingWallConcreteM3 += volume;
+    formworkM2 += round32(len * height * 2);
+    maxBuried = Math.max(maxBuried, buriedHeightM);
+    if (isWalkout) walkout += 1;
+    if (wall.kind === "retaining" && bunker.counterfortSpacingM > 0.5) {
+      counterfortCount += Math.max(0, Math.floor(len / bunker.counterfortSpacingM));
+    }
+    wallRows.push({ id: wall.id, kind: wall.kind, lengthM: round32(len), buriedHeightM, isWalkout });
+  }
+  retainingWallConcreteM3 = round32(retainingWallConcreteM3);
+  partitionConcreteM3 = round32(partitionConcreteM3);
+  formworkM2 = round32(formworkM2);
+  const lateralPressureKpa = round32(
+    SOIL_KA[bunker.soilType] * SOIL_UNIT[bunker.soilType] * Math.max(maxBuried, 0.5) + SURCHARGE_KPA[bunker.surchargePreset]
+  );
+  if (maxBuried > 2.4) warnings.push("Buried retaining height is over 2.4 m.");
+  if ((bunker.soilType === "clay" || bunker.soilType === "reactive-clay" || bunker.surchargePreset !== "none") && bunker.wallSystem === "block-200") {
+    warnings.push("Clay or surcharge suggests reinforced concrete thicker than 200 mm block.");
+  }
+  if (maxBuried > 2.4 && !(bunker.counterfortSpacingM > 0)) warnings.push("Counterforts are advised for this buried height.");
+  const totalConcreteM3 = round32(footingConcreteM3 + baseSlabConcreteM3 + roofSlabConcreteM3 + retainingWallConcreteM3 + partitionConcreteM3);
+  const rebarMetres = round32(meshAreaM2 * 4 + peri2 * 8);
+  const rebarKg = round32(meshAreaM2 * mesh.kgM2 + rebarMetres * 0.89);
+  const loadTransferAlignedCount = alignedCount(plan, bunker);
+  if (loadTransferAlignedCount < 2) warnings.push("Few bunker walls or columns sit under house walls or stumps.");
+  const tankingM2 = bunker.waterproofing.tanking ? round32(peri2 * Math.max(maxBuried, bunker.clearHeightM) + box.w * box.d) : 0;
+  const drainageCellM2 = bunker.waterproofing.drainageCell ? round32(peri2 * Math.max(maxBuried, bunker.clearHeightM)) : 0;
+  const waterstopM = bunker.waterproofing.waterstop ? round32(peri2) : 0;
+  const agPipeM = bunker.waterproofing.agPipe ? round32(peri2 + margin * 4) : 0;
+  const geofabricM2 = bunker.waterproofing.agPipe ? round32(agPipeM * 0.6) : 0;
+  const sumpCount = bunker.features.filter((feature) => feature.type === "sump").length || (bunker.waterproofing.sumpPit ? 1 : 0);
+  const pumpCount = bunker.waterproofing.dualPumpBattery ? 2 : sumpCount ? 1 : 0;
+  if (!bunker.waterproofing.tanking || !bunker.waterproofing.agPipe) warnings.push("Tanking and ag-pipe are the usual drainage pair.");
+  const hatch = bunker.features.find((feature) => feature.type === "stair-hatch");
+  const escape2 = bunker.features.find((feature) => feature.type === "escape-shaft");
+  const intake = bunker.features.find((feature) => feature.type === "vent-intake");
+  const exhaust = bunker.features.find((feature) => feature.type === "vent-exhaust");
+  const stairCutoutM2 = hatch ? 1.8 : 0;
+  const blastDoorCount = bunker.openings.filter((op) => op.type === "blast-door").length;
+  const airlockDoorCount = bunker.openings.filter((op) => op.type === "airlock-door").length;
+  const escapeShaftM = escape2 ? round32(Math.max(0.5, sampleGround(plan, terrainSampler, escape2.x, escape2.z) - floorY)) : 0;
+  const escapeClearOfHouse = escapeClear(plan, escape2);
+  if (escape2 && !escapeClearOfHouse) warnings.push("Escape shaft sits inside the house collapse zone.");
+  const bunkerVolumeM3 = round32(box.w * box.d * bunker.clearHeightM);
+  const freshAirLs = round32(bunker.ventilation.occupants * 10);
+  const freshAirM3h = round32(freshAirLs * 3.6);
+  const ductRunM = round32(
+    (intake ? dist([intake.x, intake.z], [(box.minX + box.maxX) / 2, (box.minZ + box.maxZ) / 2]) : 0) + (exhaust ? dist([exhaust.x, exhaust.z], [(box.minX + box.maxX) / 2, (box.minZ + box.maxZ) / 2]) : 0)
+  );
+  const ventSeparationM = intake && exhaust ? round32(dist([intake.x, intake.z], [exhaust.x, exhaust.z])) : 0;
+  const ventSeparationOk = ventSeparationM >= 3;
+  if (intake && exhaust && !ventSeparationOk) warnings.push("Vent intake and exhaust should be at least 3 m apart.");
+  return {
+    disclaimer: BUNKER_DISCLAIMER,
+    warnings,
+    bulkCutM3,
+    drainageGravelM3,
+    structuralBackfillM3,
+    netSpoilM3,
+    shoringRequired,
+    footingConcreteM3,
+    baseSlabConcreteM3,
+    roofSlabConcreteM3,
+    totalConcreteM3,
+    vapourBarrierM2: round32(box.w * box.d),
+    meshSpec: mesh.spec,
+    meshAreaM2,
+    rebarMetres,
+    rebarKg,
+    loadTransferAlignedCount,
+    walls: wallRows,
+    retainingWallConcreteM3,
+    partitionConcreteM3,
+    formworkM2,
+    counterfortCount,
+    lateralPressureKpa,
+    walkoutWallCount: walkout,
+    tankingM2,
+    drainageCellM2,
+    waterstopM,
+    agPipeM,
+    geofabricM2,
+    sumpCount,
+    pumpCount,
+    stairCutoutM2,
+    blastDoorCount,
+    airlockDoorCount,
+    escapeShaftM,
+    escapeClearOfHouse,
+    bunkerVolumeM3,
+    freshAirLs,
+    freshAirM3h,
+    ductRunM,
+    blastValveCount: bunker.ventilation.blastValves ? 2 : 0,
+    filterBank: bunker.ventilation.filterBank,
+    handCrankBlowerCount: bunker.ventilation.handCrankBlower ? 1 : 0,
+    ventSeparationM,
+    ventSeparationOk,
+    footprint: box
+  };
+}
+function addBunkerWall(bunker, a, b, kind) {
+  const next = cloneBunker(bunker);
+  if (!next || dist(a, b) < 0.4) return next;
+  next.walls.push({ id: uid("bw"), a: [...a], b: [...b], kind: kind === "partition" ? "partition" : "retaining" });
+  return next;
+}
+function addBunkerFeature(bunker, type, x, z) {
+  const next = cloneBunker(bunker);
+  if (!next || !BUNKER_FEATURE_TYPES.includes(type)) return next;
+  next.features.push({ id: uid("bf"), type, x, z, rot: 0, label: "" });
+  return next;
+}
+function addBunkerOpening(bunker, wallId, t, type) {
+  const next = cloneBunker(bunker);
+  if (!next || !next.walls.some((wall) => wall.id === wallId)) return next;
+  next.openings.push({
+    id: uid("bo"),
+    wallId,
+    t: clamp3(t, 0.05, 0.95),
+    type: BUNKER_OPENING_TYPES.includes(type) ? type : "blast-door",
+    width: 0.9
+  });
+  return next;
+}
+var WALL_SYSTEMS, SOIL_TYPES, SURCHARGE_PRESETS, FOUNDATION_TYPES, FILTER_BANKS, BUNKER_WALL_KINDS, BUNKER_OPENING_TYPES, BUNKER_FEATURE_TYPES, BUNKER_DISCLAIMER, WALL_THICK2, SOIL_UNIT, SOIL_KA, SURCHARGE_KPA, MESH;
+var init_bunker = __esm({
+  "js/bunker.js"() {
+    init_geom();
+    init_site();
+    WALL_SYSTEMS = ["rc-250", "rc-300", "rc-350", "block-200"];
+    SOIL_TYPES = ["sand", "clay", "reactive-clay", "rock"];
+    SURCHARGE_PRESETS = ["none", "house-load", "vehicle"];
+    FOUNDATION_TYPES = ["raft", "strip-slab"];
+    FILTER_BANKS = ["hepa-carbon", "nbc", "none"];
+    BUNKER_WALL_KINDS = ["retaining", "partition"];
+    BUNKER_OPENING_TYPES = ["blast-door", "airlock-door", "interior-door"];
+    BUNKER_FEATURE_TYPES = ["stair-hatch", "escape-shaft", "column", "sump", "vent-intake", "vent-exhaust"];
+    BUNKER_DISCLAIMER = "Planning estimate only — structural and geotechnical engineering sign-off required before excavation or construction.";
+    WALL_THICK2 = { "rc-250": 0.25, "rc-300": 0.3, "rc-350": 0.35, "block-200": 0.2 };
+    SOIL_UNIT = { sand: 18, clay: 19, "reactive-clay": 20, rock: 24 };
+    SOIL_KA = { sand: 0.33, clay: 0.45, "reactive-clay": 0.55, rock: 0.2 };
+    SURCHARGE_KPA = { none: 0, "house-load": 10, vehicle: 20 };
+    MESH = [
+      { spec: "SL82", kgM2: 4.5, maxSpan: 4 },
+      { spec: "SL92", kgM2: 6.2, maxSpan: 6 },
+      { spec: "SL102", kgM2: 8.1, maxSpan: 99 }
+    ];
   }
 });
 
@@ -6049,14 +6558,14 @@ function hallwaySpine(plan) {
   pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   return pts;
 }
-function houseBox2(plan) {
+function houseBox3(plan) {
   return bounds(plan?.walls || []) || { minX: 0, minZ: 0, maxX: 6, maxZ: 6 };
 }
 function insideCorner(plan, prefer) {
   const rooms = roomsOf2(plan);
   const named = rooms.find((room2) => prefer.test(room2.name));
   if (named) return insetPoint(named, named.centroid[0], named.centroid[1], 0.4);
-  const box = houseBox2(plan);
+  const box = houseBox3(plan);
   return [box.minX + 0.45, box.minZ + 0.45];
 }
 function headends(plan) {
@@ -6076,8 +6585,8 @@ function headends(plan) {
     manifold: byKind("manifold") ? [byKind("manifold").x, byKind("manifold").z] : insideCorner(plan, /laundry|kitchen/i),
     hws: hwu ? [hwu.x, hwu.z] : insideCorner(plan, /laundry/i),
     fcu: byKind("fcu") ? [byKind("fcu").x, byKind("fcu").z] : fcuFurn ? [fcuFurn.x, fcuFurn.z] : hallPt,
-    condenser: condFurn ? [condFurn.x, condFurn.z] : [houseBox2(plan).maxX + 0.6, hallPt[1]],
-    prv: byKind("prv") ? [byKind("prv").x, byKind("prv").z] : [houseBox2(plan).minX - 0.4, util[1]]
+    condenser: condFurn ? [condFurn.x, condFurn.z] : [houseBox3(plan).maxX + 0.6, hallPt[1]],
+    prv: byKind("prv") ? [byKind("prv").x, byKind("prv").z] : [houseBox3(plan).minX - 0.4, util[1]]
   };
 }
 function addUniqueFitting(list, kind, x, z) {
@@ -6178,7 +6687,7 @@ function ensureHeadendPatch(plan) {
   const ap = hall[Math.floor(hall.length / 2)] || ends.fcu;
   addUniqueNode(nodes, "wifiap", ap[0], ap[1] + 0.25);
   addUniqueNode(nodes, "return", ap[0], ap[1] - 0.2);
-  const box = houseBox2(plan);
+  const box = houseBox3(plan);
   addUniqueNode(nodes, "camera", box.minX - 0.15, box.minZ - 0.15);
   addUniqueNode(nodes, "camera", box.maxX + 0.15, box.maxZ + 0.15);
   addUniqueNode(nodes, "vent", ends.manifold[0], ends.manifold[1] + 0.3);
@@ -6230,7 +6739,7 @@ function routePlan(plan) {
     if (item2.kind === "hwu") continue;
     pipes.push(...pathSegments(routeAlongWalls(plan, ends.manifold, item2.p), { type: "cold", circuit: "branch", size: 15 }));
     pipes.push(...pathSegments(routeAlongWalls(plan, ends.hws, item2.p), { type: "hot", circuit: "branch", size: 15 }));
-    const wasteMain = [ends.manifold[0], houseBox2(plan).minZ - 0.6];
+    const wasteMain = [ends.manifold[0], houseBox3(plan).minZ - 0.6];
     pipes.push(...pathSegments(routeAlongWalls(plan, item2.p, wasteMain), { type: "waste", circuit: item2.kind === "wc" ? "main" : "branch", size: item2.kind === "wc" ? 100 : 50 }));
   }
   if (spine.length >= 2) {
@@ -6241,7 +6750,7 @@ function routePlan(plan) {
     const kind = item2.kind === "return" ? "return" : item2.kind === "exhaust" ? "exhaust" : "supply";
     const size = kind === "return" ? 0.25 : kind === "exhaust" ? 0.15 : 0.18;
     const from = kind === "exhaust" ? item2.p : ends.fcu;
-    const to = kind === "exhaust" ? [houseBox2(plan).maxX + 0.4, item2.p[1]] : item2.p;
+    const to = kind === "exhaust" ? [houseBox3(plan).maxX + 0.4, item2.p[1]] : item2.p;
     ducts.push(...pathSegments(kind === "exhaust" ? [from, to] : routeAlongWalls(plan, from, to), { kind, size }));
   }
   return {
@@ -6638,7 +7147,7 @@ function finite2(v, fallback) {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
-function clamp3(n, lo, hi) {
+function clamp4(n, lo, hi) {
   return Math.min(hi, Math.max(lo, n));
 }
 function roundMm4(n) {
@@ -6660,11 +7169,11 @@ function normalizeRoof(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return d;
   return {
     shape: raw.shape === "gable" ? "gable" : "skillion",
-    pitch: clamp3(finite2(raw.pitch, d.pitch), 0, 60),
-    eave: clamp3(finite2(raw.eave, d.eave), 0, 2),
-    gable: clamp3(finite2(raw.gable, d.gable), 0, 2),
+    pitch: clamp4(finite2(raw.pitch, d.pitch), 0, 60),
+    eave: clamp4(finite2(raw.eave, d.eave), 0, 2),
+    gable: clamp4(finite2(raw.gable, d.gable), 0, 2),
     high: ROOF_HIGHS.includes(raw.high) ? raw.high : d.high,
-    rainfall: clamp3(finite2(raw.rainfall, d.rainfall), 0, 1e4),
+    rainfall: clamp4(finite2(raw.rainfall, d.rainfall), 0, 1e4),
     fillWalls: raw.fillWalls === false ? false : true
   };
 }
@@ -7243,7 +7752,7 @@ function finite3(v, fallback) {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
-function clamp4(n, lo, hi) {
+function clamp5(n, lo, hi) {
   return Math.min(hi, Math.max(lo, n));
 }
 function roundMm6(n) {
@@ -7258,7 +7767,7 @@ function normalizeInsulation(raw) {
   const type = typeof raw.type === "string" ? raw.type.trim() : "";
   return {
     type: type ? type.slice(0, 32) : d.type,
-    rValue: clamp4(finite3(raw.rValue, d.rValue), 0, 10)
+    rValue: clamp5(finite3(raw.rValue, d.rValue), 0, 10)
   };
 }
 function cloneInsulation(raw) {
@@ -8793,7 +9302,7 @@ function finite4(v, fallback) {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
-function clamp5(n, lo, hi) {
+function clamp6(n, lo, hi) {
   return Math.min(hi, Math.max(lo, n));
 }
 function roundMm9(n) {
@@ -8812,7 +9321,7 @@ function wallFacePaint(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const colour = normalizeColour(raw.colour);
   if (!colour) return null;
-  const coats = Math.round(clamp5(finite4(raw.coats, DEFAULT_COATS), 0, 5));
+  const coats = Math.round(clamp6(finite4(raw.coats, DEFAULT_COATS), 0, 5));
   if (!(coats > 0)) return null;
   return { colour, coats };
 }
@@ -9380,7 +9889,7 @@ function generateUUID() {
   const uuid = _lut[d0 & 255] + _lut[d0 >> 8 & 255] + _lut[d0 >> 16 & 255] + _lut[d0 >> 24 & 255] + "-" + _lut[d1 & 255] + _lut[d1 >> 8 & 255] + "-" + _lut[d1 >> 16 & 15 | 64] + _lut[d1 >> 24 & 255] + "-" + _lut[d2 & 63 | 128] + _lut[d2 >> 8 & 255] + "-" + _lut[d2 >> 16 & 255] + _lut[d2 >> 24 & 255] + _lut[d3 & 255] + _lut[d3 >> 8 & 255] + _lut[d3 >> 16 & 255] + _lut[d3 >> 24 & 255];
   return uuid.toLowerCase();
 }
-function clamp6(value, min, max) {
+function clamp7(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 function euclideanModulo(n, m) {
@@ -9701,7 +10210,7 @@ function _generateTables() {
 }
 function toHalfFloat(val) {
   if (Math.abs(val) > 65504) console.warn("THREE.DataUtils.toHalfFloat(): Value out of range.");
-  val = clamp6(val, -65504, 65504);
+  val = clamp7(val, -65504, 65504);
   _tables.floatView[0] = val;
   const f = _tables.uint32View[0];
   const e = f >> 23 & 511;
@@ -17039,8 +17548,8 @@ function intersects(p1, q1, p2, q2) {
 function onSegment(p, q, r) {
   return q.x <= Math.max(p.x, r.x) && q.x >= Math.min(p.x, r.x) && q.y <= Math.max(p.y, r.y) && q.y >= Math.min(p.y, r.y);
 }
-function sign(num) {
-  return num > 0 ? 1 : num < 0 ? -1 : 0;
+function sign(num2) {
+  return num2 > 0 ? 1 : num2 < 0 ? -1 : 0;
 }
 function intersectsPolygon(a, b) {
   let p = a;
@@ -17664,7 +18173,7 @@ var init_three_module = __esm({
       DEG2RAD,
       RAD2DEG,
       generateUUID,
-      clamp: clamp6,
+      clamp: clamp7,
       euclideanModulo,
       mapLinear,
       inverseLerp,
@@ -17888,7 +18397,7 @@ var init_three_module = __esm({
         const denominator = Math.sqrt(this.lengthSq() * v.lengthSq());
         if (denominator === 0) return Math.PI / 2;
         const theta = this.dot(v) / denominator;
-        return Math.acos(clamp6(theta, -1, 1));
+        return Math.acos(clamp7(theta, -1, 1));
       }
       distanceTo(v) {
         return Math.sqrt(this.distanceToSquared(v));
@@ -19423,7 +19932,7 @@ var init_three_module = __esm({
         return this.normalize();
       }
       angleTo(q) {
-        return 2 * Math.acos(Math.abs(clamp6(this.dot(q), -1, 1)));
+        return 2 * Math.acos(Math.abs(clamp7(this.dot(q), -1, 1)));
       }
       rotateTowards(q, step) {
         const angle2 = this.angleTo(q);
@@ -19892,7 +20401,7 @@ var init_three_module = __esm({
         const denominator = Math.sqrt(this.lengthSq() * v.lengthSq());
         if (denominator === 0) return Math.PI / 2;
         const theta = this.dot(v) / denominator;
-        return Math.acos(clamp6(theta, -1, 1));
+        return Math.acos(clamp7(theta, -1, 1));
       }
       distanceTo(v) {
         return Math.sqrt(this.distanceToSquared(v));
@@ -21485,7 +21994,7 @@ var init_three_module = __esm({
         const m31 = te[2], m32 = te[6], m33 = te[10];
         switch (order) {
           case "XYZ":
-            this._y = Math.asin(clamp6(m13, -1, 1));
+            this._y = Math.asin(clamp7(m13, -1, 1));
             if (Math.abs(m13) < 0.9999999) {
               this._x = Math.atan2(-m23, m33);
               this._z = Math.atan2(-m12, m11);
@@ -21495,7 +22004,7 @@ var init_three_module = __esm({
             }
             break;
           case "YXZ":
-            this._x = Math.asin(-clamp6(m23, -1, 1));
+            this._x = Math.asin(-clamp7(m23, -1, 1));
             if (Math.abs(m23) < 0.9999999) {
               this._y = Math.atan2(m13, m33);
               this._z = Math.atan2(m21, m22);
@@ -21505,7 +22014,7 @@ var init_three_module = __esm({
             }
             break;
           case "ZXY":
-            this._x = Math.asin(clamp6(m32, -1, 1));
+            this._x = Math.asin(clamp7(m32, -1, 1));
             if (Math.abs(m32) < 0.9999999) {
               this._y = Math.atan2(-m31, m33);
               this._z = Math.atan2(-m12, m22);
@@ -21515,7 +22024,7 @@ var init_three_module = __esm({
             }
             break;
           case "ZYX":
-            this._y = Math.asin(-clamp6(m31, -1, 1));
+            this._y = Math.asin(-clamp7(m31, -1, 1));
             if (Math.abs(m31) < 0.9999999) {
               this._x = Math.atan2(m32, m33);
               this._z = Math.atan2(m21, m11);
@@ -21525,7 +22034,7 @@ var init_three_module = __esm({
             }
             break;
           case "YZX":
-            this._z = Math.asin(clamp6(m21, -1, 1));
+            this._z = Math.asin(clamp7(m21, -1, 1));
             if (Math.abs(m21) < 0.9999999) {
               this._x = Math.atan2(-m23, m22);
               this._y = Math.atan2(-m31, m11);
@@ -21535,7 +22044,7 @@ var init_three_module = __esm({
             }
             break;
           case "XZY":
-            this._z = Math.asin(-clamp6(m12, -1, 1));
+            this._z = Math.asin(-clamp7(m12, -1, 1));
             if (Math.abs(m12) < 0.9999999) {
               this._x = Math.atan2(m32, m22);
               this._y = Math.atan2(m13, m11);
@@ -22571,8 +23080,8 @@ var init_three_module = __esm({
       }
       setHSL(h, s, l, colorSpace = ColorManagement.workingColorSpace) {
         h = euclideanModulo(h, 1);
-        s = clamp6(s, 0, 1);
-        l = clamp6(l, 0, 1);
+        s = clamp7(s, 0, 1);
+        l = clamp7(l, 0, 1);
         if (s === 0) {
           this.r = this.g = this.b = l;
         } else {
@@ -22694,7 +23203,7 @@ var init_three_module = __esm({
       }
       getHex(colorSpace = SRGBColorSpace) {
         ColorManagement.fromWorkingColorSpace(_color.copy(this), colorSpace);
-        return Math.round(clamp6(_color.r * 255, 0, 255)) * 65536 + Math.round(clamp6(_color.g * 255, 0, 255)) * 256 + Math.round(clamp6(_color.b * 255, 0, 255));
+        return Math.round(clamp7(_color.r * 255, 0, 255)) * 65536 + Math.round(clamp7(_color.g * 255, 0, 255)) * 256 + Math.round(clamp7(_color.b * 255, 0, 255));
       }
       getHexString(colorSpace = SRGBColorSpace) {
         return ("000000" + this.getHex(colorSpace).toString(16)).slice(-6);
@@ -31088,13 +31597,13 @@ void main() {
           vec.crossVectors(tangents[i - 1], tangents[i]);
           if (vec.length() > Number.EPSILON) {
             vec.normalize();
-            const theta = Math.acos(clamp6(tangents[i - 1].dot(tangents[i]), -1, 1));
+            const theta = Math.acos(clamp7(tangents[i - 1].dot(tangents[i]), -1, 1));
             normals[i].applyMatrix4(mat.makeRotationAxis(vec, theta));
           }
           binormals[i].crossVectors(tangents[i], normals[i]);
         }
         if (closed === true) {
-          let theta = Math.acos(clamp6(normals[0].dot(normals[segments]), -1, 1));
+          let theta = Math.acos(clamp7(normals[0].dot(normals[segments]), -1, 1));
           theta /= segments;
           if (tangents[0].dot(vec.crossVectors(normals[0], normals[segments])) > 0) {
             theta = -theta;
@@ -31903,7 +32412,7 @@ void main() {
           phiLength
         };
         segments = Math.floor(segments);
-        phiLength = clamp6(phiLength, 0, Math.PI * 2);
+        phiLength = clamp7(phiLength, 0, Math.PI * 2);
         const indices = [];
         const vertices = [];
         const uvs = [];
@@ -33997,7 +34506,7 @@ void main() {
         this.ior = 1.5;
         Object.defineProperty(this, "reflectivity", {
           get: function() {
-            return clamp6(2.5 * (this.ior - 1) / (this.ior + 1), 0, 1);
+            return clamp7(2.5 * (this.ior - 1) / (this.ior + 1), 0, 1);
           },
           set: function(reflectivity) {
             this.ior = (1 + 0.4 * reflectivity) / (1 - 0.4 * reflectivity);
@@ -39355,7 +39864,7 @@ void main() {
           this.phi = 0;
         } else {
           this.theta = Math.atan2(x, z);
-          this.phi = Math.acos(clamp6(y / this.radius, -1, 1));
+          this.phi = Math.acos(clamp7(y / this.radius, -1, 1));
         }
         return this;
       }
@@ -39574,7 +40083,7 @@ void main() {
         const startEnd_startP = _startEnd.dot(_startP);
         let t = startEnd_startP / startEnd2;
         if (clampToLine) {
-          t = clamp6(t, 0, 1);
+          t = clamp7(t, 0, 1);
         }
         return t;
       }
@@ -41208,6 +41717,13 @@ function buildHouse(plan, selectedRoomId = null) {
       hole.closePath();
       shape.holes.push(hole);
     }
+    const hatch = bunkerHatch(room2);
+    if (hatch) {
+      const hole = new Path();
+      hatch.forEach((p, i) => i === 0 ? hole.moveTo(p[0], -p[1]) : hole.lineTo(p[0], -p[1]));
+      hole.closePath();
+      shape.holes.push(hole);
+    }
     const geo = new ShapeGeometry(shape);
     geo.rotateX(-Math.PI / 2);
     const mesh = new Mesh(geo, selected ? floorSel : COVER_MAT[roomCover(room2)] || floorMat);
@@ -41772,6 +42288,19 @@ function buildHouse(plan, selectedRoomId = null) {
     }
     return area2;
   }
+  function bunkerHatch(room2) {
+    const bunker = normalizeBunker(plan.bunker);
+    const hatch = bunker?.features.find((feature) => feature.type === "stair-hatch");
+    if (!hatch || !pointInPoly([hatch.x, hatch.z], room2.points)) return null;
+    const hw = 0.55;
+    const hd = 0.9;
+    return [
+      [hatch.x - hw, hatch.z - hd],
+      [hatch.x + hw, hatch.z - hd],
+      [hatch.x + hw, hatch.z + hd],
+      [hatch.x - hw, hatch.z + hd]
+    ];
+  }
   function stairShaft(room2) {
     const model = basementModel(plan);
     if (!model) return null;
@@ -41905,9 +42434,107 @@ function buildHouse(plan, selectedRoomId = null) {
     }
     house.add(flight);
   }
+  function addBunker() {
+    const bunker = normalizeBunker(plan.bunker);
+    const box = bunkerFootprint(bunker);
+    if (!bunker || !box) return;
+    const floorY = bunker.floorElevationM;
+    const thick = bunker.wallThicknessM;
+    const wallH = bunker.clearHeightM;
+    const slab = new Mesh(
+      new BoxGeometry(box.w + thick, bunker.baseSlabThicknessM, box.d + thick),
+      basementFloorMat
+    );
+    slab.name = "bunker-slab";
+    slab.position.set((box.minX + box.maxX) / 2, floorY - bunker.baseSlabThicknessM / 2, (box.minZ + box.maxZ) / 2);
+    slab.receiveShadow = true;
+    house.add(slab);
+    const roof = new Mesh(
+      new BoxGeometry(box.w + thick, bunker.roofSlabThicknessM, box.d + thick),
+      basementFloorMat
+    );
+    roof.name = "bunker-roof";
+    roof.position.set((box.minX + box.maxX) / 2, floorY + wallH + bunker.roofSlabThicknessM / 2, (box.minZ + box.maxZ) / 2);
+    house.add(roof);
+    for (const wall of bunker.walls) {
+      const dx = wall.b[0] - wall.a[0];
+      const dz = wall.b[1] - wall.a[1];
+      const len = Math.hypot(dx, dz);
+      if (len < 0.2) continue;
+      const mesh = new Mesh(new BoxGeometry(len, wallH, wall.thicknessM || thick), wall.kind === "partition" ? plasterMat : wallMat);
+      mesh.name = "bunker-wall";
+      mesh.position.set((wall.a[0] + wall.b[0]) / 2, floorY + wallH / 2, (wall.a[1] + wall.b[1]) / 2);
+      mesh.rotation.y = -Math.atan2(dz, dx);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.userData.bunkerWallId = wall.id;
+      house.add(mesh);
+      if (wall.kind === "retaining" && bunker.counterfortSpacingM > 0.5) {
+        const count = Math.floor(len / bunker.counterfortSpacingM);
+        for (let i = 1; i <= count; i++) {
+          const t = i / (count + 1);
+          const buttress = new Mesh(new BoxGeometry(0.35, wallH, 0.7), wallMat);
+          buttress.name = "bunker";
+          buttress.position.set(wall.a[0] + dx * t, floorY + wallH / 2, wall.a[1] + dz * t);
+          buttress.rotation.y = -Math.atan2(dz, dx);
+          house.add(buttress);
+        }
+      }
+    }
+    if (bunker.foundationType === "strip-slab") {
+      const footing = new Mesh(
+        new BoxGeometry(box.w + bunker.footingWidthM, bunker.footingDepthM, box.d + bunker.footingWidthM),
+        basementFloorMat
+      );
+      footing.name = "bunker";
+      footing.position.set((box.minX + box.maxX) / 2, floorY - bunker.baseSlabThicknessM - bunker.footingDepthM / 2, (box.minZ + box.maxZ) / 2);
+      house.add(footing);
+    }
+    for (const feature of bunker.features) {
+      if (feature.type === "column") {
+        const col = new Mesh(new BoxGeometry(0.3, wallH, 0.3), wallMat);
+        col.name = "bunker";
+        col.position.set(feature.x, floorY + wallH / 2, feature.z);
+        house.add(col);
+      } else if (feature.type === "sump") {
+        const pit = new Mesh(new BoxGeometry(0.7, 0.45, 0.7), basementFloorMat);
+        pit.name = "bunker";
+        pit.position.set(feature.x, floorY - 0.2, feature.z);
+        house.add(pit);
+      } else if (feature.type === "escape-shaft" || feature.type === "vent-intake" || feature.type === "vent-exhaust") {
+        const top = Math.max(0.4, bunker.overburdenM + 0.4);
+        const h = Math.max(0.6, top - floorY);
+        const shaft = new Mesh(new CylinderGeometry(feature.type === "escape-shaft" ? 0.45 : 0.16, feature.type === "escape-shaft" ? 0.45 : 0.16, h, 12), wallMat);
+        shaft.name = "bunker";
+        shaft.position.set(feature.x, floorY + h / 2, feature.z);
+        house.add(shaft);
+      } else if (feature.type === "stair-hatch") {
+        const hatch = new Mesh(new BoxGeometry(1.1, 0.08, 1.8), stepMat);
+        hatch.name = "bunker";
+        hatch.position.set(feature.x, 0.04, feature.z);
+        house.add(hatch);
+      }
+    }
+    for (const op of bunker.openings) {
+      const wall = bunker.walls.find((item2) => item2.id === op.wallId);
+      if (!wall) continue;
+      const door = new Mesh(new BoxGeometry(op.width, 2, 0.08), doorMat);
+      door.name = "bunker";
+      door.position.set(wall.a[0] + (wall.b[0] - wall.a[0]) * op.t, floorY + 1, wall.a[1] + (wall.b[1] - wall.a[1]) * op.t);
+      door.rotation.y = -Math.atan2(wall.b[1] - wall.a[1], wall.b[0] - wall.a[0]);
+      house.add(door);
+    }
+    if (bunker.waterproofing.tanking) {
+      const tank = new Mesh(new BoxGeometry(box.w + thick + 0.08, wallH, box.d + thick + 0.08), wetMat);
+      tank.name = "bunker-tank";
+      tank.position.set((box.minX + box.maxX) / 2, floorY + wallH / 2, (box.minZ + box.maxZ) / 2);
+      house.add(tank);
+    }
+  }
   const stumps = plan.stumps || [];
   const drop = stumpDrop(plan);
   addBasement();
+  addBunker();
   if (stumps.length) addStumps(stumps);
   for (const deck of plan.decks || []) addDeck2(deck, drop);
   for (const floor of plan.floors || []) addFloorSlab(floor);
@@ -41954,6 +42581,7 @@ var init_house3d = __esm({
     init_geom();
     init_barriers();
     init_finish();
+    init_bunker();
     init_insulation();
     init_paint();
     init_plumbing();
@@ -41987,7 +42615,7 @@ function finite5(v, fallback) {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
-function clamp7(n, lo, hi) {
+function clamp8(n, lo, hi) {
   return Math.min(hi, Math.max(lo, n));
 }
 function wrap360(deg) {
@@ -42027,9 +42655,9 @@ function normalizeSun(raw) {
   return {
     date: sunDateOk(raw.date) ? String(raw.date).trim() : d.date,
     time: canonicalTime(raw.time) || d.time,
-    lat: clamp7(finite5(raw.lat, d.lat), -90, 90),
-    lon: clamp7(finite5(raw.lon, d.lon), -180, 180),
-    tz: clamp7(finite5(raw.tz, d.tz), -12, 14)
+    lat: clamp8(finite5(raw.lat, d.lat), -90, 90),
+    lon: clamp8(finite5(raw.lon, d.lon), -180, 180),
+    tz: clamp8(finite5(raw.tz, d.tz), -12, 14)
   };
 }
 function cloneSun(raw) {
@@ -42220,7 +42848,7 @@ function extrudeOrbitLimits() {
 function extrudeHint() {
   return "Drag rotate · Right/Shift-drag pan · Scroll zoom · Reset for 2D";
 }
-function round32(n) {
+function round33(n) {
   return Math.round(Number(n) * 1e3) / 1e3;
 }
 function planBounds(plan) {
@@ -42239,20 +42867,20 @@ function roomLabelAnchors(plan) {
 }
 function planSyncKey(plan) {
   if (!plan) return "";
-  const walls = (plan.walls || []).map((w) => `${round32(w.a?.[0])},${round32(w.a?.[1])}>${round32(w.b?.[0])},${round32(w.b?.[1])}`).join(";");
-  const openings = (plan.openings || []).map((o) => `${o.wallId || o.wallIndex || ""}:${round32(o.t)}:${o.type || ""}:${round32(o.width)}`).join(";");
-  const rooms = roomLabelAnchors(plan).map((r) => `${r.name}@${round32(r.x)},${round32(r.z)}`).join(";");
-  const decks = (plan.decks || []).map((d) => `${round32(d.x)},${round32(d.z)},${round32(d.w)},${round32(d.d)}`).join(";");
-  const stumps = (plan.stumps || []).map((s) => `${round32(s.x)},${round32(s.z)},${round32(s.height)}`).join(";");
+  const walls = (plan.walls || []).map((w) => `${round33(w.a?.[0])},${round33(w.a?.[1])}>${round33(w.b?.[0])},${round33(w.b?.[1])}`).join(";");
+  const openings = (plan.openings || []).map((o) => `${o.wallId || o.wallIndex || ""}:${round33(o.t)}:${o.type || ""}:${round33(o.width)}`).join(";");
+  const rooms = roomLabelAnchors(plan).map((r) => `${r.name}@${round33(r.x)},${round33(r.z)}`).join(";");
+  const decks = (plan.decks || []).map((d) => `${round33(d.x)},${round33(d.z)},${round33(d.w)},${round33(d.d)}`).join(";");
+  const stumps = (plan.stumps || []).map((s) => `${round33(s.x)},${round33(s.z)},${round33(s.height)}`).join(";");
   const terrain = plan.site?.terrain;
   let terrainKey = "";
   if (hasTerrain(plan.site) && terrain) {
     let sum = 0;
     for (const h of terrain.heights) sum += Number(h) || 0;
-    terrainKey = `${terrain.cols}x${terrain.rows}:${round32(terrain.x)},${round32(terrain.z)}:${round32(sum)}`;
+    terrainKey = `${terrain.cols}x${terrain.rows}:${round33(terrain.x)},${round33(terrain.z)}:${round33(sum)}`;
   }
-  const water = hasWater(plan.site) ? String(round32(plan.site.water)) : "";
-  const site = plan.site ? `${round32(plan.site.grade)}:${plan.site.fall || ""}:${plan.site.foundation || ""}` : "";
+  const water = hasWater(plan.site) ? String(round33(plan.site.water)) : "";
+  const site = plan.site ? `${round33(plan.site.grade)}:${plan.site.fall || ""}:${plan.site.foundation || ""}` : "";
   const overlay = plan.site?.overlay ? `${plan.site.overlay.w}x${plan.site.overlay.d}:${plan.site.overlay.opacity}:${(plan.site.overlay.image || "").length}` : "";
   const features = String((plan.site?.features || []).length);
   const layers = `${plan.showSiteOverlay !== false}:${plan.showSiteBoundaries !== false}:${plan.showSiteRoads !== false}`;
@@ -43832,7 +44460,7 @@ function pointerDragged(dx, dy, limit = CLICK_PX) {
   return Math.hypot(dx, dy) > limit;
 }
 function flatGroundWanted(plan) {
-  return !hasRelief(plan) && basementCuts(plan).length === 0;
+  return !hasRelief(plan) && basementCuts(plan).length === 0 && bunkerCuts(plan).length === 0;
 }
 function orbitLimits() {
   return {
@@ -44106,7 +44734,7 @@ function createView3D(canvas) {
       slopeGround = null;
     }
     dropCut();
-    const cuts = basementCuts(plan);
+    const cuts = [...basementCuts(plan), ...bunkerCuts(plan)];
     if (!hasRelief(plan)) {
       if (!cuts.length) {
         ground.visible = true;
@@ -44396,6 +45024,7 @@ function createView3D(canvas) {
     const built = buildHouse(plan, selectedRoomId);
     while (built.children.length) house.add(built.children[0]);
     house.position.y = floorYOf(plan);
+    applyBunkerView(plan);
     let stumpCount = 0;
     let stumpMin = Infinity;
     house.traverse((obj) => {
@@ -44443,6 +45072,9 @@ function createView3D(canvas) {
         camX = cx + aside;
         camZ = pit.rect.minZ - along3;
       }
+    } else if (plan.bunker && plan.bunkerLevel === "L-1") {
+      lookY = (plan.bunker.floorElevationM || -3) + 1.2;
+      camY = Math.max(camY, 8);
     } else if (hasRelief(plan)) {
       camY = span * 0.48;
       lookY = 0.2;
@@ -44468,6 +45100,73 @@ function createView3D(canvas) {
     controls.target.set(lookX, lookY, lookZ);
     controls.update();
     dirty = true;
+  }
+  function applyBunkerView(plan) {
+    const bunker = plan?.bunker;
+    const lift = Boolean(bunker && plan.bunkerLift);
+    const ghost = Boolean(bunker && plan.bunkerGhost);
+    const openRoof = Boolean(bunker && plan.bunkerOpenRoof);
+    house.traverse((obj) => {
+      if (!obj.isMesh) return;
+      const bunkerMesh = String(obj.name || "").startsWith("bunker");
+      if (openRoof && (obj.name === "bunker-roof" || obj.name === "bunker-tank")) obj.visible = false;
+      if (lift && !bunkerMesh) obj.position.y += 4;
+      if (ghost && !bunkerMesh && obj.material) {
+        const mats2 = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const next = mats2.map((mat) => {
+          const copy = mat.clone();
+          copy.transparent = true;
+          copy.opacity = Math.min(copy.opacity ?? 1, 0.22);
+          copy.depthWrite = false;
+          return copy;
+        });
+        obj.material = Array.isArray(obj.material) ? next : next[0];
+      }
+    });
+    if (lift && bunker) {
+      const box = bunkerFootprint(bunker);
+      if (box) {
+        const roofY = bunker.floorElevationM + bunker.clearHeightM + bunker.roofSlabThicknessM;
+        const corners = [
+          [box.minX, box.minZ],
+          [box.maxX, box.minZ],
+          [box.maxX, box.maxZ],
+          [box.minX, box.maxZ]
+        ];
+        for (const [x, z] of corners) {
+          const guide = new Line(
+            new BufferGeometry().setFromPoints([new Vector3(x, roofY, z), new Vector3(x, roofY + 4, z)]),
+            new LineBasicMaterial({ color: 3104080, transparent: true, opacity: 0.45 })
+          );
+          guide.name = "bunker-guide";
+          house.add(guide);
+        }
+      }
+    }
+    const section = Number(plan?.bunkerSection);
+    if (bunker && Number.isFinite(section) && plan.bunkerSectionOn) {
+      renderer.localClippingEnabled = true;
+      const plane = new Plane(new Vector3(1, 0, 0), -section);
+      house.traverse((obj) => {
+        if (!obj.isMesh || !obj.material) return;
+        const mats2 = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const next = mats2.map((mat) => {
+          const copy = mat.clone();
+          copy.clippingPlanes = [plane];
+          return copy;
+        });
+        obj.material = Array.isArray(obj.material) ? next : next[0];
+      });
+      if (cutGround?.material) cutGround.material.clippingPlanes = [plane];
+      if (slopeGround?.material) slopeGround.material.clippingPlanes = [plane];
+    } else {
+      renderer.localClippingEnabled = false;
+    }
+    canvas.dataset.bunker = bunker ? "1" : "0";
+    canvas.dataset.bunkerLift = lift ? "1" : "0";
+    canvas.dataset.bunkerGhost = ghost ? "1" : "0";
+    canvas.dataset.bunkerOpenRoof = openRoof ? "1" : "0";
+    canvas.dataset.bunkerSection = plan?.bunkerSectionOn ? "1" : "0";
   }
   function topView(plan) {
     const b = planBox(plan);
@@ -44762,6 +45461,7 @@ var init_view3d = __esm({
     init_three_module();
     init_OrbitControls();
     init_basement();
+    init_bunker();
     init_constants();
     init_elements();
     init_geom();
@@ -44789,6 +45489,7 @@ var init_view3d = __esm({
 
 // js/app.js
 init_basement();
+init_bunker();
 init_constants();
 init_au_standards();
 init_electrical();
@@ -46145,8 +46846,8 @@ function roomsToPlan(rects, openPairs2 = [], nextId = uid) {
   const meta = [];
   for (const s of segs) {
     if (s.names.length === 2) {
-      const pair = [...s.names].sort().join("|");
-      if (open.has(pair) && s.names.every((n) => n === "Hall")) continue;
+      const pair2 = [...s.names].sort().join("|");
+      if (open.has(pair2) && s.names.every((n) => n === "Hall")) continue;
     }
     if (s.L < 0.2) continue;
     const wall = { id: nextId("w"), a: [...s.a], b: [...s.b] };
@@ -46163,8 +46864,8 @@ function roomsToPlan(rects, openPairs2 = [], nextId = uid) {
     const wall = m.wall;
     if (names.length === 2) {
       const [a, b] = names;
-      const pair = [a, b].sort().join("|");
-      if (open.has(pair) && !names.every((n) => n === "Hall")) {
+      const pair2 = [a, b].sort().join("|");
+      if (open.has(pair2) && !names.every((n) => n === "Hall")) {
         openings.push({
           id: nextId("d"),
           type: "door",
@@ -50194,6 +50895,7 @@ init_mep();
 init_plumbing();
 init_roof();
 init_basement();
+init_bunker();
 init_site();
 init_terrain();
 init_sun();
@@ -50680,6 +51382,9 @@ function validatePlan(data) {
       }
     }
   }
+  if (data.bunker != null && (typeof data.bunker !== "object" || Array.isArray(data.bunker))) {
+    errors.push("Bunker must be an object.");
+  }
   if (data.basement != null && (typeof data.basement !== "object" || Array.isArray(data.basement))) {
     errors.push("Basement must be an object.");
   } else if (data.basement) {
@@ -50858,6 +51563,7 @@ function serializePlan(state) {
     sun: cloneSun(state.sun),
     ...state.site ? { site: savedSite(state.site) } : {},
     ...state.basement ? { basement: cloneBasement(state.basement) } : {},
+    ...state.bunker ? { bunker: cloneBunker(state.bunker) } : {},
     electrical: {
       fittings: (state.fittings || []).map((f) => {
         const row = {
@@ -51039,6 +51745,7 @@ function deserializePlan(data) {
     sun: cloneSun(data.sun),
     site: data.site ? loadedSite(data.site) : null,
     basement: data.basement ? cloneBasement(data.basement) : null,
+    bunker: data.bunker ? cloneBunker(data.bunker) : null,
     fittings,
     cables,
     fixtures,
@@ -51090,6 +51797,7 @@ function exportSheet(state, kind, scale) {
 
 // js/plan2d.js
 init_basement();
+init_bunker();
 init_constants();
 init_au_standards();
 init_electrical();
@@ -52474,6 +53182,64 @@ function createPlan2D(canvas, getState, actions) {
     }
     ctx.restore();
   }
+  function drawBunker(s, cam) {
+    const bunker = normalizeBunker(s.bunker);
+    if (!bunker) return;
+    ctx.save();
+    ctx.globalAlpha = 0.22;
+    ctx.setLineDash([6, 4]);
+    for (const wall of s.walls || []) {
+      const a = toScreen(wall.a, cam);
+      const b = toScreen(wall.b, cam);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = Math.max(2, 0.16 * cam.zoom);
+      ctx.stroke();
+    }
+    for (const stump of s.stumps || []) {
+      const p = toScreen([stump.x, stump.z], cam);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(3, (stump.size || 0.15) * cam.zoom * 0.5), 0, Math.PI * 2);
+      ctx.strokeStyle = COLORS.ink;
+      ctx.stroke();
+    }
+    ctx.restore();
+    for (const wall of bunker.walls) {
+      const a = toScreen(wall.a, cam);
+      const b = toScreen(wall.b, cam);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = wall.kind === "partition" ? "#6b6459" : "#2f5d50";
+      ctx.lineWidth = Math.max(3, (wall.thicknessM || bunker.wallThicknessM) * cam.zoom);
+      ctx.setLineDash([]);
+      ctx.stroke();
+    }
+    if (s.draft?.type === "bunker-wall") {
+      const a = toScreen([s.draft.x, s.draft.z], cam);
+      const b = toScreen([s.draft.x + s.draft.w, s.draft.z + s.draft.d], cam);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = COLORS.accent;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    for (const feature of bunker.features) {
+      const p = toScreen([feature.x, feature.z], cam);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = feature.type === "escape-shaft" ? "#8a4b2f" : "#2f5d50";
+      ctx.fill();
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = "500 11px IBM Plex Sans, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(feature.label || feature.type, p.x, p.y - 10);
+    }
+    canvas.dataset.bunkerLevel = "L-1";
+  }
   function draw() {
     const s = getState();
     if (!ctx || w < 2) return;
@@ -52588,7 +53354,8 @@ function createPlan2D(canvas, getState, actions) {
         drawFurniture2d(ctx, s.ghost, cam, toScreen, { ghost: true, invalid: s.ghost.valid === false });
       }
     }
-    if (sees("wall") && !s.framing) {
+    if (s.bunker && s.bunkerLevel === "L-1") drawBunker(s, cam);
+    else if (sees("wall") && !s.framing) {
       for (const wall of s.walls) {
         const a = toScreen(wall.a, cam);
         const b = toScreen(wall.b, cam);
@@ -58294,6 +59061,10 @@ function shellHtml() {
           <button type="button" class="tool" data-view="top" aria-pressed="false">Top</button>
           <button type="button" class="tool" id="plan-tilt-btn" aria-pressed="false" title="Extrude the plan into a 3D cutaway">3D Plan</button>
         </div>
+        <div class="group" id="bunker-levels" hidden>
+          <button type="button" class="tool" data-bunker-level="L0" aria-pressed="true">L0 Ground</button>
+          <button type="button" class="tool" data-bunker-level="L-1" aria-pressed="false">L-1 Bunker</button>
+        </div>
         <div class="group">
           <button type="button" class="tool" id="undo-btn" title="Undo" aria-label="Undo">${ICONS.undo}</button>
           <button type="button" class="tool" id="redo-btn" title="Redo" aria-label="Redo">${ICONS.redo}</button>
@@ -58306,6 +59077,23 @@ function shellHtml() {
       <button type="button" class="plants-toggle" id="plants-toggle">Hide plants</button>
       <p class="dim-note">Drag onto the plan. Select anything to edit it. Right-click, or Tools, for more.</p>
     </aside>
+    <div id="bunker-tools" class="bunker-tools" hidden>
+      <button type="button" class="tool" data-tool="bunker-retaining">Retaining</button>
+      <button type="button" class="tool" data-tool="bunker-partition">Partition</button>
+      <button type="button" class="tool" data-tool="bunker-blast">Blast door</button>
+      <button type="button" class="tool" data-tool="bunker-hatch">Stair hatch</button>
+      <button type="button" class="tool" data-tool="bunker-escape">Escape shaft</button>
+      <button type="button" class="tool" data-tool="bunker-column">Column</button>
+      <button type="button" class="tool" data-tool="bunker-sump">Sump</button>
+      <button type="button" class="tool" data-tool="bunker-intake">Vent intake</button>
+      <button type="button" class="tool" data-tool="bunker-exhaust">Vent exhaust</button>
+    </div>
+    <div id="bunker-inspect" class="bunker-inspect" hidden>
+      <button type="button" class="tool" id="bunker-ghost-btn" aria-pressed="false">Ghost House</button>
+      <button type="button" class="tool" id="bunker-lift-btn" aria-pressed="false">Lift House</button>
+      <button type="button" class="tool" id="bunker-roof-btn" aria-pressed="false">Open Roof</button>
+      <label class="bunker-section">Section Cut <input id="bunker-section" type="range" min="-8" max="16" step="0.1" value="4" /></label>
+    </div>
     <div id="flooring-palette" class="flooring-palette" hidden>
       <p class="pop-title">Flooring</p>
       <div class="flooring-swatches" role="listbox" aria-label="Floor finishes">
@@ -58365,6 +59153,7 @@ function shellHtml() {
       ${menuAction("roof-btn", "Roof")}
       ${menuAction("sun-btn", "Sun")}
       ${menuAction("basement-btn", "Basement")}
+      ${menuAction("bunker-btn", "BunkerBuilder")}
       <div class="file-sep" role="separator"></div>
       ${menuAction("electrical-btn", "Electrical")}
       ${menuAction("plumbing-btn", "Plumbing")}
@@ -59076,6 +59865,40 @@ function basementResultHtml(plan) {
     <p>Stair ${model.stair.count} risers · opening ${formatNum(q.stairM2)} m²</p>
     <p class="solar-note">Net areas. No wastage. The ramp meets the ground on the garage side. Below hides the plan overlay.</p>`;
 }
+function bunkerResultHtml(qty) {
+  if (!qty) return `<p class="solar-note">Enable BunkerBuilder to see quantities.</p>`;
+  const warn = (qty.warnings || []).map((text) => `<p class="solar-note">${escapeHtml(text)}</p>`).join("");
+  return `<div id="bunker-result">
+    <p>Bulk cut ${formatNum(qty.bulkCutM3)} m³ · spoil ${formatNum(qty.netSpoilM3)} m³</p>
+    <p>Concrete ${formatNum(qty.totalConcreteM3)} m³ · mesh ${escapeHtml(qty.meshSpec || "")}</p>
+    <p>Retaining walls ${formatNum(qty.retainingWallConcreteM3)} m³ · ${formatNum(qty.lateralPressureKpa)} kPa</p>
+    <p>Tanking ${formatNum(qty.tankingM2)} m² · ag-pipe ${formatNum(qty.agPipeM)} m</p>
+    <p>Fresh air ${formatNum(qty.freshAirLs)} L/s · vents ${formatNum(qty.ventSeparationM)} m</p>
+    <p>Escape clear of house: ${qty.escapeClearOfHouse ? "yes" : "no"}</p>
+    ${qty.shoringRequired ? "<p>Shoring required</p>" : ""}
+    ${warn}
+    <p class="solar-note">${escapeHtml(qty.disclaimer || "")}</p>
+  </div>`;
+}
+function bunkerFormHtml(bunker, resultHtml) {
+  const b = bunker || {};
+  const water = b.waterproofing || {};
+  const vent = b.ventilation || {};
+  const opt = (id, label, current) => `<option value="${id}"${current === id ? " selected" : ""}>${label}</option>`;
+  return `<form id="bunker-form" class="solar-form">
+    <label>Wall system<select name="wallSystem">${opt("rc-250", "RC 250", b.wallSystem)}${opt("rc-300", "RC 300", b.wallSystem)}${opt("rc-350", "RC 350", b.wallSystem)}${opt("block-200", "Block 200", b.wallSystem)}</select></label>
+    <label>Soil<select name="soilType">${opt("sand", "Sand", b.soilType)}${opt("clay", "Clay", b.soilType)}${opt("reactive-clay", "Reactive clay", b.soilType)}${opt("rock", "Rock", b.soilType)}</select></label>
+    <label>Surcharge<select name="surchargePreset">${opt("none", "None", b.surchargePreset)}${opt("house-load", "House load", b.surchargePreset)}${opt("vehicle", "Vehicle", b.surchargePreset)}</select></label>
+    <label>Foundation<select name="foundationType">${opt("raft", "Raft", b.foundationType)}${opt("strip-slab", "Strip slab", b.foundationType)}</select></label>
+    <label>Floor elevation m<input name="floorElevationM" type="number" step="0.1" value="${b.floorElevationM ?? -3}" /></label>
+    <label>Clear height m<input name="clearHeightM" type="number" step="0.1" value="${b.clearHeightM ?? 2.5}" /></label>
+    <label>Counterfort spacing m<input name="counterfortSpacingM" type="number" step="0.1" value="${b.counterfortSpacingM ?? 0}" /></label>
+    <label>Occupants<input name="occupants" type="number" step="1" value="${vent.occupants ?? 4}" /></label>
+    <label class="bunker-check"><input name="tanking" type="checkbox"${water.tanking !== false ? " checked" : ""} /> Tanking</label>
+    <label class="bunker-check"><input name="agPipe" type="checkbox"${water.agPipe !== false ? " checked" : ""} /> Ag-pipe</label>
+    ${resultHtml || ""}
+  </form>`;
+}
 function basementFormHtml(basement, resultHtml) {
   const b = basement || {
     w: 7.2,
@@ -59440,7 +60263,7 @@ var MAX_LAT = 85.05112878;
 function roundMm15(n) {
   return Math.round(n * 1e3) / 1e3;
 }
-function clamp8(n, lo, hi) {
+function clamp9(n, lo, hi) {
   return Math.min(hi, Math.max(lo, n));
 }
 function isFiniteCoord(lat, lon) {
@@ -59481,23 +60304,23 @@ function parseGoogleMapsUrl(text) {
   const href = decodeUrl(raw);
   const bang = href.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
   if (bang) {
-    const pair = parsePair(bang[1], bang[2]);
-    if (pair) return pair;
+    const pair2 = parsePair(bang[1], bang[2]);
+    if (pair2) return pair2;
   }
   const at = href.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
   if (at) {
-    const pair = parsePair(at[1], at[2]);
-    if (pair) return pair;
+    const pair2 = parsePair(at[1], at[2]);
+    if (pair2) return pair2;
   }
   const q = href.match(/[?&](?:q|query|ll)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/i);
   if (q) {
-    const pair = parsePair(q[1], q[2]);
-    if (pair) return pair;
+    const pair2 = parsePair(q[1], q[2]);
+    if (pair2) return pair2;
   }
   const search = href.match(/\/maps\/search\/(-?\d+(?:\.\d+)?),\s*\+?(-?\d+(?:\.\d+)?)/i);
   if (search) {
-    const pair = parsePair(search[1], search[2]);
-    if (pair) return pair;
+    const pair2 = parsePair(search[1], search[2]);
+    if (pair2) return pair2;
   }
   return null;
 }
@@ -59510,8 +60333,8 @@ function parseLocationInput(text) {
   const maps2 = parseGoogleMapsUrl(raw);
   if (maps2?.error) return { kind: "error", message: maps2.error };
   if (maps2) return { kind: "coords", lat: maps2.lat, lon: maps2.lon, source: "maps-url" };
-  const pair = parseLatLngText(raw);
-  if (pair) return { kind: "coords", lat: pair.lat, lon: pair.lon, source: "coords" };
+  const pair2 = parseLatLngText(raw);
+  if (pair2) return { kind: "coords", lat: pair2.lat, lon: pair2.lon, source: "coords" };
   return { kind: "address", query: raw };
 }
 function metresPerDegree(lat) {
@@ -59534,7 +60357,7 @@ function localToLonLat(x, z, origin) {
 function lonLatToTile(lon, lat, z) {
   const n = 2 ** z;
   const x = (lon + 180) / 360 * n;
-  const clamped = clamp8(lat, -MAX_LAT, MAX_LAT);
+  const clamped = clamp9(lat, -MAX_LAT, MAX_LAT);
   const s = Math.sin(clamped * Math.PI / 180);
   const y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n;
   return [x, y];
@@ -60380,7 +61203,7 @@ function lotRingLocal(feature, origin) {
 
 // js/map-ui.js
 var TILE = 256;
-function clamp9(n, lo, hi) {
+function clamp10(n, lo, hi) {
   return Math.min(hi, Math.max(lo, n));
 }
 function loadImage(url) {
@@ -60580,7 +61403,7 @@ function createMapImport(root, options = {}) {
         const b = lonLatToLocal(lonlat.east, lonlat.north, origin);
         session.imagery = { image: img, x: a[0], z: a[1], w: b[0] - a[0], d: b[1] - a[1] };
       } else {
-        const z = clamp9(Math.round(Math.log2(session.cam.zoom * 2.2)), 3, 18);
+        const z = clamp10(Math.round(Math.log2(session.cam.zoom * 2.2)), 3, 18);
         const nw = lonLatToTile(lonlat.west, lonlat.north, z);
         const se = lonLatToTile(lonlat.east, lonlat.south, z);
         const x0 = Math.floor(Math.min(nw[0], se[0]));
@@ -60773,8 +61596,8 @@ function createMapImport(root, options = {}) {
         if (drag.mode.includes("w")) w = drag.box.w - dx;
         if (drag.mode.includes("n")) d = drag.box.d + dz;
         if (drag.mode.includes("s")) d = drag.box.d - dz;
-        width.value = String(Math.round(clamp9(w, 8, 160)));
-        depth.value = String(Math.round(clamp9(d, 8, 160)));
+        width.value = String(Math.round(clamp10(w, 8, 160)));
+        depth.value = String(Math.round(clamp10(d, 8, 160)));
       }
       draw();
     });
@@ -60808,8 +61631,8 @@ function createMapImport(root, options = {}) {
           const w = Math.max(...xs) - Math.min(...xs);
           const d = Math.max(...zs) - Math.min(...zs);
           const { width, depth } = els();
-          width.value = String(Math.round(clamp9(w + 8, 8, 160)));
-          depth.value = String(Math.round(clamp9(d + 8, 8, 160)));
+          width.value = String(Math.round(clamp10(w + 8, 8, 160)));
+          depth.value = String(Math.round(clamp10(d + 8, 8, 160)));
           session.boxShift = { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 };
         }
         draw();
@@ -60822,7 +61645,7 @@ function createMapImport(root, options = {}) {
       (e) => {
         if (!session?.origin) return;
         e.preventDefault();
-        session.cam.zoom = clamp9(session.cam.zoom * (e.deltaY < 0 ? 1.12 : 0.9), 0.6, 18);
+        session.cam.zoom = clamp10(session.cam.zoom * (e.deltaY < 0 ? 1.12 : 0.9), 0.6, 18);
         draw();
         loadImagery();
       },
@@ -60887,6 +61710,7 @@ init_paint();
 init_power();
 init_roof();
 init_basement();
+init_bunker();
 init_site();
 init_sun();
 function createState() {
@@ -60919,6 +61743,13 @@ function createState() {
     terrainWand: [],
     terrainRamp: null,
     basement: null,
+    bunker: null,
+    bunkerLevel: "L0",
+    bunkerGhost: false,
+    bunkerLift: false,
+    bunkerOpenRoof: false,
+    bunkerSection: 4,
+    bunkerSectionOn: false,
     showBasement: true,
     title: "",
     dimMode: "centreline",
@@ -60986,6 +61817,7 @@ function snapshot(state) {
     sun: cloneSun(state.sun),
     site: cloneSite(state.site),
     basement: cloneBasement(state.basement),
+    bunker: cloneBunker(state.bunker),
     title: state.title || ""
   };
 }
@@ -61012,6 +61844,7 @@ function applySnapshot(state, s) {
   state.sun = cloneSun(s.sun);
   state.site = cloneSite(s.site);
   state.basement = cloneBasement(s.basement);
+  state.bunker = cloneBunker(s.bunker);
   state.title = s.title || "";
 }
 function checkpoint(state) {
@@ -61770,6 +62603,8 @@ function mount(root) {
     state.sun = cloneSun(plan.sun);
     state.site = plan.site ? cloneSite(plan.site) : null;
     state.basement = plan.basement ? cloneBasement(plan.basement) : null;
+    state.bunker = plan.bunker ? cloneBunker(plan.bunker) : null;
+    if (!state.bunker) state.bunkerLevel = "L0";
     state.fittings = (plan.fittings || []).map((f) => ({ ...f }));
     state.cables = (plan.cables || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b], type: cableType(c) }));
     state.fixtures = (plan.fixtures || []).map((f) => ({ ...f }));
@@ -62161,6 +62996,7 @@ function mount(root) {
     pointerDown(world, screen) {
       hideMenu();
       const g = state.alt ? SNAP_FINE : state.snap;
+      if (state.bunker && state.bunkerLevel === "L-1" && handleBunkerDown(world, g)) return;
       if (state.placeMode) {
         beginPlaceDrag(world);
         return;
@@ -62458,6 +63294,13 @@ function mount(root) {
         updateStatus();
         return;
       }
+      if (dragging?.type === "bunker-wall" && state.draft) {
+        const p = snapBunker(world, g);
+        state.draft.w = p[0] - state.draft.x;
+        state.draft.d = p[1] - state.draft.z;
+        plan2d.draw();
+        return;
+      }
       if ((dragging?.type === "deck" || dragging?.type === "floor" || dragging?.type === "ground") && state.draft) {
         const p = snapPt(world, g);
         state.draft.w = p[0] - state.draft.x;
@@ -62623,6 +63466,17 @@ function mount(root) {
         if (draft && Math.abs(draft.w) >= 0.4 && Math.abs(draft.d) >= 0.4) {
           checkpoint(state);
           commands.placeDeck(draft);
+          commit();
+        } else render();
+        return;
+      }
+      if (dragging?.type === "bunker-wall") {
+        const draft = state.draft;
+        state.draft = null;
+        dragging = null;
+        if (draft && Math.hypot(draft.w, draft.d) >= 0.4) {
+          checkpoint(state);
+          state.bunker = addBunkerWall(state.bunker, [draft.x, draft.z], [draft.x + draft.w, draft.z + draft.d], draft.kind);
           commit();
         } else render();
         return;
@@ -62837,6 +63691,8 @@ function mount(root) {
       appEl.dataset.terrain = state.terrainMode ? "on" : "off";
       appEl.dataset.placeMode = state.placeMode ? "on" : "off";
       appEl.dataset.planExtrude = state.planExtrude ? "on" : "off";
+      appEl.dataset.bunker = state.bunker ? "on" : "off";
+      appEl.dataset.bunkerLevel = state.bunkerLevel || "L0";
     }
     view3d?.setTerrainMode(state.terrainMode);
     view3d?.setPlaceMode(state.placeMode);
@@ -62846,6 +63702,23 @@ function mount(root) {
     root.querySelectorAll("[data-tool]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tool === state.tool);
     });
+    const bunkerLevels = $("#bunker-levels");
+    if (bunkerLevels) bunkerLevels.hidden = !state.bunker;
+    const bunkerTools = $("#bunker-tools");
+    if (bunkerTools) bunkerTools.hidden = !(state.bunker && state.bunkerLevel === "L-1");
+    const bunkerInspect = $("#bunker-inspect");
+    if (bunkerInspect) bunkerInspect.hidden = !state.bunker;
+    root.querySelectorAll("[data-bunker-level]").forEach((btn) => {
+      const on = btn.dataset.bunkerLevel === state.bunkerLevel;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    $("#bunker-ghost-btn")?.setAttribute("aria-pressed", state.bunkerGhost ? "true" : "false");
+    $("#bunker-lift-btn")?.setAttribute("aria-pressed", state.bunkerLift ? "true" : "false");
+    $("#bunker-roof-btn")?.setAttribute("aria-pressed", state.bunkerOpenRoof ? "true" : "false");
+    $("#bunker-ghost-btn")?.classList.toggle("active", !!state.bunkerGhost);
+    $("#bunker-lift-btn")?.classList.toggle("active", !!state.bunkerLift);
+    $("#bunker-roof-btn")?.classList.toggle("active", !!state.bunkerOpenRoof);
     const flooringPalette = $("#flooring-palette");
     if (flooringPalette) {
       flooringPalette.hidden = state.tool !== "flooring";
@@ -63078,7 +63951,7 @@ function mount(root) {
   function hidePop() {
     pop.hidden = true;
     pop.innerHTML = "";
-    pop.classList.remove("solar-open", "materials-open", "roof-open", "sun-open", "electrical-open", "plumbing-open", "basement-open", "mep-open");
+    pop.classList.remove("solar-open", "materials-open", "roof-open", "sun-open", "electrical-open", "plumbing-open", "basement-open", "mep-open", "bunker-open");
     syncTools();
   }
   function showPop(anchor, html, width = 320) {
@@ -63480,6 +64353,148 @@ function mount(root) {
       next = placeStair(next, state);
     }
     return cloneBasement(next);
+  }
+  function snapBunker(world, g) {
+    const p = snapPt(world, g);
+    let best = p;
+    let bestD = 0.35;
+    for (const wall of state.walls || []) {
+      for (const end of [wall.a, wall.b]) {
+        const d = Math.hypot(end[0] - p[0], end[1] - p[1]);
+        if (d < bestD) {
+          bestD = d;
+          best = [end[0], end[1]];
+        }
+      }
+    }
+    for (const stump of state.stumps || []) {
+      const d = Math.hypot(stump.x - p[0], stump.z - p[1]);
+      if (d < bestD) {
+        bestD = d;
+        best = [stump.x, stump.z];
+      }
+    }
+    return best;
+  }
+  function nearestBunkerWall(world) {
+    let best = null;
+    let bestD = 0.45;
+    for (const wall of state.bunker?.walls || []) {
+      const dx = wall.b[0] - wall.a[0];
+      const dz = wall.b[1] - wall.a[1];
+      const len2 = dx * dx + dz * dz;
+      if (len2 < 1e-6) continue;
+      const t = Math.max(0, Math.min(1, ((world[0] - wall.a[0]) * dx + (world[1] - wall.a[1]) * dz) / len2));
+      const d = Math.hypot(world[0] - (wall.a[0] + dx * t), world[1] - (wall.a[1] + dz * t));
+      if (d < bestD) {
+        bestD = d;
+        best = { wall, t };
+      }
+    }
+    return best;
+  }
+  function handleBunkerDown(world, g) {
+    const tool = state.tool;
+    if (tool === "bunker-retaining" || tool === "bunker-partition") {
+      const p = snapBunker(world, g);
+      state.draft = { type: "bunker-wall", kind: tool === "bunker-partition" ? "partition" : "retaining", x: p[0], z: p[1], w: 0, d: 0 };
+      dragging = { type: "bunker-wall" };
+      render();
+      return true;
+    }
+    if (tool === "bunker-blast") {
+      const hit = nearestBunkerWall(world);
+      if (hit) {
+        checkpoint(state);
+        state.bunker = addBunkerOpening(state.bunker, hit.wall.id, hit.t, "blast-door");
+        commit();
+      }
+      return true;
+    }
+    const feature = {
+      "bunker-hatch": "stair-hatch",
+      "bunker-escape": "escape-shaft",
+      "bunker-column": "column",
+      "bunker-sump": "sump",
+      "bunker-intake": "vent-intake",
+      "bunker-exhaust": "vent-exhaust"
+    }[tool];
+    if (feature) {
+      const p = snapBunker(world, g);
+      checkpoint(state);
+      state.bunker = addBunkerFeature(state.bunker, feature, p[0], p[1]);
+      commit();
+      return true;
+    }
+    if (tool === "delete") {
+      const hit = nearestBunkerWall(world);
+      const featureHit = (state.bunker.features || []).find((item2) => Math.hypot(item2.x - world[0], item2.z - world[1]) < 0.4);
+      if (featureHit || hit) {
+        checkpoint(state);
+        if (featureHit) state.bunker = { ...cloneBunker(state.bunker), features: state.bunker.features.filter((item2) => item2.id !== featureHit.id) };
+        else state.bunker = { ...cloneBunker(state.bunker), walls: state.bunker.walls.filter((wall) => wall.id !== hit.wall.id) };
+        commit();
+      }
+      return true;
+    }
+    return false;
+  }
+  function enableBunker() {
+    if (!state.bunker) {
+      checkpoint(state);
+      state.bunker = defaultBunker(state);
+      commit();
+    }
+    state.bunkerLevel = "L-1";
+    render();
+  }
+  function dockBunkerPop() {
+    const pane = $(".plan-pane") || root;
+    const rootR = root.getBoundingClientRect();
+    const paneR = pane.getBoundingClientRect();
+    const maxW = Math.min(440, Math.max(280, paneR.width - 24));
+    pop.style.width = `${maxW}px`;
+    pop.style.left = `${Math.max(8, paneR.right - rootR.left - maxW - 12)}px`;
+    pop.style.top = `${Math.max(8, paneR.top - rootR.top + 12)}px`;
+  }
+  function bunkerPopover(anchor) {
+    const qty = () => bunkerTakeoff(state);
+    showPop(anchor, bunkerFormHtml(state.bunker, bunkerResultHtml(qty())), 440);
+    pop.classList.add("bunker-open");
+    const head = pop.querySelector(".pop-head");
+    if (head && !head.querySelector(".pop-title")) {
+      const title = document.createElement("strong");
+      title.className = "pop-title";
+      title.textContent = "BunkerBuilder · Structure & Quantities";
+      head.insertBefore(title, head.querySelector(".pop-close"));
+    }
+    dockBunkerPop();
+    requestAnimationFrame(() => {
+      if (!pop.hidden && pop.classList.contains("bunker-open") && !pop.dataset.userPos) dockBunkerPop();
+    });
+    const form = pop.querySelector("#bunker-form");
+    if (!form) return;
+    const apply = () => {
+      if (!state.bunker) return;
+      checkpoint(state);
+      state.bunker = cloneBunker({
+        ...state.bunker,
+        wallSystem: form.elements.wallSystem.value,
+        soilType: form.elements.soilType.value,
+        surchargePreset: form.elements.surchargePreset.value,
+        foundationType: form.elements.foundationType.value,
+        floorElevationM: Number(form.elements.floorElevationM.value),
+        clearHeightM: Number(form.elements.clearHeightM.value),
+        counterfortSpacingM: Number(form.elements.counterfortSpacingM.value),
+        waterproofing: { ...state.bunker.waterproofing, tanking: form.elements.tanking.checked, agPipe: form.elements.agPipe.checked },
+        ventilation: { ...state.bunker.ventilation, occupants: Number(form.elements.occupants.value) }
+      });
+      commit();
+      const result = pop.querySelector("#bunker-result");
+      if (result) result.outerHTML = bunkerResultHtml(bunkerTakeoff(state));
+    };
+    form.addEventListener("submit", (e) => e.preventDefault());
+    form.addEventListener("change", apply);
   }
   function basementPopover(anchor) {
     const refreshResult = () => {
@@ -64461,6 +65476,12 @@ function mount(root) {
     return null;
   });
   root.addEventListener("input", (e) => {
+    if (e.target.id === "bunker-section") {
+      state.bunkerSection = Number(e.target.value);
+      state.bunkerSectionOn = true;
+      render();
+      return;
+    }
     if (e.target.id === "terrain-radius") {
       state.terrainBrush = { ...state.terrainBrush, radius: Number(e.target.value) };
       const label = $("#terrain-radius-val");
@@ -64596,6 +65617,30 @@ function mount(root) {
     if (e.target.closest("#solar-btn")) solarPopover(visibleAnchor(e.target.closest("#solar-btn"), "#design-btn"));
     if (e.target.closest("#materials-btn")) materialsPopover(visibleAnchor(e.target.closest("#materials-btn"), "#design-btn"));
     if (e.target.closest("#basement-btn")) basementPopover(visibleAnchor(e.target.closest("#basement-btn"), "#design-btn"));
+    if (e.target.closest("#bunker-btn")) {
+      closeMenus();
+      enableBunker();
+      bunkerPopover(visibleAnchor(e.target.closest("#bunker-btn"), "#design-btn"));
+    }
+    const levelBtn = e.target.closest("[data-bunker-level]");
+    if (levelBtn && state.bunker) {
+      state.bunkerLevel = levelBtn.dataset.bunkerLevel;
+      if (state.bunkerLevel === "L-1") state.tool = "select";
+      render();
+      if (state.bunkerLevel === "L-1") view3d?.fit(state);
+    }
+    if (e.target.closest("#bunker-ghost-btn")) {
+      state.bunkerGhost = !state.bunkerGhost;
+      render();
+    }
+    if (e.target.closest("#bunker-lift-btn")) {
+      state.bunkerLift = !state.bunkerLift;
+      render();
+    }
+    if (e.target.closest("#bunker-roof-btn")) {
+      state.bunkerOpenRoof = !state.bunkerOpenRoof;
+      render();
+    }
     if (e.target.closest("#roof-btn")) roofPopover(visibleAnchor(e.target.closest("#roof-btn"), "#design-btn"));
     if (e.target.closest("#sun-btn")) sunPopover(visibleAnchor(e.target.closest("#sun-btn"), "#design-btn"));
     if (e.target.closest("#electrical-btn")) electricalPopover(visibleAnchor(e.target.closest("#electrical-btn"), "#design-btn"));
