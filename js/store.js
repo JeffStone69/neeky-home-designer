@@ -48,6 +48,7 @@ export function createState() {
     bunkerLevel: "L0",
     bunkerGhost: false,
     bunkerLift: false,
+    bunkerOpenRoof: false,
     bunkerSection: 4,
     bunkerSectionOn: false,
     showBasement: true,

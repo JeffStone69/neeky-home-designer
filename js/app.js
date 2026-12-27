@@ -1718,6 +1718,10 @@ export function mount(root) {
     });
     $("#bunker-ghost-btn")?.setAttribute("aria-pressed", state.bunkerGhost ? "true" : "false");
     $("#bunker-lift-btn")?.setAttribute("aria-pressed", state.bunkerLift ? "true" : "false");
+    $("#bunker-roof-btn")?.setAttribute("aria-pressed", state.bunkerOpenRoof ? "true" : "false");
+    $("#bunker-ghost-btn")?.classList.toggle("active", !!state.bunkerGhost);
+    $("#bunker-lift-btn")?.classList.toggle("active", !!state.bunkerLift);
+    $("#bunker-roof-btn")?.classList.toggle("active", !!state.bunkerOpenRoof);
     const flooringPalette = $("#flooring-palette");
     if (flooringPalette) {
       flooringPalette.hidden = state.tool !== "flooring";
@@ -1960,7 +1964,7 @@ export function mount(root) {
   function hidePop() {
     pop.hidden = true;
     pop.innerHTML = "";
-    pop.classList.remove("solar-open", "materials-open", "roof-open", "sun-open", "electrical-open", "plumbing-open", "basement-open", "mep-open");
+    pop.classList.remove("solar-open", "materials-open", "roof-open", "sun-open", "electrical-open", "plumbing-open", "basement-open", "mep-open", "bunker-open");
     syncTools();
   }
 
@@ -2479,9 +2483,31 @@ export function mount(root) {
     render();
   }
 
+  function dockBunkerPop() {
+    const pane = $(".plan-pane") || root;
+    const rootR = root.getBoundingClientRect();
+    const paneR = pane.getBoundingClientRect();
+    const maxW = Math.min(440, Math.max(280, paneR.width - 24));
+    pop.style.width = `${maxW}px`;
+    pop.style.left = `${Math.max(8, paneR.right - rootR.left - maxW - 12)}px`;
+    pop.style.top = `${Math.max(8, paneR.top - rootR.top + 12)}px`;
+  }
+
   function bunkerPopover(anchor) {
     const qty = () => bunkerTakeoff(state);
-    showPop(anchor, bunkerFormHtml(state.bunker, bunkerResultHtml(qty())), 420);
+    showPop(anchor, bunkerFormHtml(state.bunker, bunkerResultHtml(qty())), 440);
+    pop.classList.add("bunker-open");
+    const head = pop.querySelector(".pop-head");
+    if (head && !head.querySelector(".pop-title")) {
+      const title = document.createElement("strong");
+      title.className = "pop-title";
+      title.textContent = "BunkerBuilder · Structure & Quantities";
+      head.insertBefore(title, head.querySelector(".pop-close"));
+    }
+    dockBunkerPop();
+    requestAnimationFrame(() => {
+      if (!pop.hidden && pop.classList.contains("bunker-open") && !pop.dataset.userPos) dockBunkerPop();
+    });
     const form = pop.querySelector("#bunker-form");
     if (!form) return;
     const apply = () => {
@@ -3689,6 +3715,10 @@ export function mount(root) {
     }
     if (e.target.closest("#bunker-lift-btn")) {
       state.bunkerLift = !state.bunkerLift;
+      render();
+    }
+    if (e.target.closest("#bunker-roof-btn")) {
+      state.bunkerOpenRoof = !state.bunkerOpenRoof;
       render();
     }
     if (e.target.closest("#roof-btn")) roofPopover(visibleAnchor(e.target.closest("#roof-btn"), "#design-btn"));

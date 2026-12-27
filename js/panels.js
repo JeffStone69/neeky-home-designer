@@ -241,6 +241,7 @@ export function shellHtml() {
     <div id="bunker-inspect" class="bunker-inspect" hidden>
       <button type="button" class="tool" id="bunker-ghost-btn" aria-pressed="false">Ghost House</button>
       <button type="button" class="tool" id="bunker-lift-btn" aria-pressed="false">Lift House</button>
+      <button type="button" class="tool" id="bunker-roof-btn" aria-pressed="false">Open Roof</button>
       <label class="bunker-section">Section Cut <input id="bunker-section" type="range" min="-8" max="16" step="0.1" value="4" /></label>
     </div>
     <div id="flooring-palette" class="flooring-palette" hidden>
@@ -1175,8 +1176,8 @@ export function bunkerFormHtml(bunker, resultHtml) {
     <label>Clear height m<input name="clearHeightM" type="number" step="0.1" value="${b.clearHeightM ?? 2.5}" /></label>
     <label>Counterfort spacing m<input name="counterfortSpacingM" type="number" step="0.1" value="${b.counterfortSpacingM ?? 0}" /></label>
     <label>Occupants<input name="occupants" type="number" step="1" value="${vent.occupants ?? 4}" /></label>
-    <label><input name="tanking" type="checkbox"${water.tanking !== false ? " checked" : ""} /> Tanking</label>
-    <label><input name="agPipe" type="checkbox"${water.agPipe !== false ? " checked" : ""} /> Ag-pipe</label>
+    <label class="bunker-check"><input name="tanking" type="checkbox"${water.tanking !== false ? " checked" : ""} /> Tanking</label>
+    <label class="bunker-check"><input name="agPipe" type="checkbox"${water.agPipe !== false ? " checked" : ""} /> Ag-pipe</label>
     ${resultHtml || ""}
   </form>`;
 }

@@ -23,6 +23,7 @@ test("BunkerBuilder enables L-1, quantities, a feature, and 3D inspection", asyn
   await openPlan(page);
   await clickFromMenu(page, "#design-btn", "#bunker-btn");
   await expect(page.locator("#bunker-form")).toBeVisible();
+  await expect(page.locator(".popover.bunker-open .pop-title")).toHaveText("BunkerBuilder · Structure & Quantities");
   await expect(page.locator("#bunker-result")).toContainText("Bulk cut");
   await expect(page.locator("#bunker-result")).toContainText("Planning estimate only");
   await expect(page.getByRole("button", { name: "L-1 Bunker" })).toBeVisible();
@@ -53,6 +54,8 @@ test("BunkerBuilder enables L-1, quantities, a feature, and 3D inspection", asyn
   await expect(page.locator("#view-canvas")).toHaveAttribute("data-bunker-ghost", "1");
   await page.click("#bunker-lift-btn", { force: true });
   await expect(page.locator("#view-canvas")).toHaveAttribute("data-bunker-lift", "1");
+  await page.click("#bunker-roof-btn", { force: true });
+  await expect(page.locator("#view-canvas")).toHaveAttribute("data-bunker-open-roof", "1");
   await page.locator("#bunker-section").fill("3");
   await expect(page.locator("#view-canvas")).toHaveAttribute("data-bunker-section", "1");
   await expect(page.locator("#view-canvas")).toHaveAttribute("data-bunker", "1");

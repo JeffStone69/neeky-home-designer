@@ -1011,7 +1011,7 @@ export function buildHouse(plan, selectedRoomId = null) {
       new THREE.BoxGeometry(box.w + thick, bunker.roofSlabThicknessM, box.d + thick),
       basementFloorMat,
     );
-    roof.name = "bunker";
+    roof.name = "bunker-roof";
     roof.position.set((box.minX + box.maxX) / 2, floorY + wallH + bunker.roofSlabThicknessM / 2, (box.minZ + box.maxZ) / 2);
     house.add(roof);
     for (const wall of bunker.walls) {
@@ -1084,7 +1084,7 @@ export function buildHouse(plan, selectedRoomId = null) {
     }
     if (bunker.waterproofing.tanking) {
       const tank = new THREE.Mesh(new THREE.BoxGeometry(box.w + thick + 0.08, wallH, box.d + thick + 0.08), wetMat);
-      tank.name = "bunker";
+      tank.name = "bunker-tank";
       tank.position.set((box.minX + box.maxX) / 2, floorY + wallH / 2, (box.minZ + box.maxZ) / 2);
       house.add(tank);
     }

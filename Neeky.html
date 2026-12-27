@@ -604,8 +604,56 @@
 .popover.sun-open,
 .popover.electrical-open,
 .popover.plumbing-open,
-.popover.basement-open {
+.popover.basement-open,
+.popover.bunker-open {
   max-height: min(860px, calc(100dvh - 72px));
+}
+
+.popover.bunker-open .pop-head {
+  justify-content: space-between;
+}
+
+.popover.bunker-open .pop-title {
+  flex: 1;
+  margin: 0;
+  font: 600 13px var(--font);
+  color: var(--ink);
+}
+
+#bunker-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+}
+
+#bunker-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font: 500 12px var(--font);
+  color: var(--ink);
+}
+
+#bunker-form label.bunker-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+#bunker-form select,
+#bunker-form input[type="number"] {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  font: 500 13px var(--font);
+}
+
+#bunker-form #bunker-result {
+  grid-column: 1 / -1;
 }
 
 .swatch {
@@ -941,7 +989,31 @@
   align-items: center;
   padding: 6px 12px;
   background: #f7f4ec;
+  color: #1f2421;
   border-bottom: 1px solid var(--border);
+}
+
+.bunker-tools .tool,
+.bunker-inspect .tool {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid rgba(31, 36, 33, 0.18);
+  background: #f3efe6;
+  color: #1f2421;
+}
+
+.bunker-tools .tool:hover,
+.bunker-inspect .tool:hover {
+  background: #ebe6da;
+  color: #1f2421;
+}
+
+.bunker-tools .tool.active,
+.bunker-inspect .tool.active,
+.bunker-inspect .tool[aria-pressed="true"] {
+  background: #2d5a4c;
+  border-color: #2d5a4c;
+  color: #fff;
 }
 
 .app[data-bunker-level="L-1"] .bunker-tools,
@@ -42381,7 +42453,7 @@ function buildHouse(plan, selectedRoomId = null) {
       new BoxGeometry(box.w + thick, bunker.roofSlabThicknessM, box.d + thick),
       basementFloorMat
     );
-    roof.name = "bunker";
+    roof.name = "bunker-roof";
     roof.position.set((box.minX + box.maxX) / 2, floorY + wallH + bunker.roofSlabThicknessM / 2, (box.minZ + box.maxZ) / 2);
     house.add(roof);
     for (const wall of bunker.walls) {
@@ -42454,7 +42526,7 @@ function buildHouse(plan, selectedRoomId = null) {
     }
     if (bunker.waterproofing.tanking) {
       const tank = new Mesh(new BoxGeometry(box.w + thick + 0.08, wallH, box.d + thick + 0.08), wetMat);
-      tank.name = "bunker";
+      tank.name = "bunker-tank";
       tank.position.set((box.minX + box.maxX) / 2, floorY + wallH / 2, (box.minZ + box.maxZ) / 2);
       house.add(tank);
     }
@@ -45033,9 +45105,11 @@ function createView3D(canvas) {
     const bunker = plan?.bunker;
     const lift = Boolean(bunker && plan.bunkerLift);
     const ghost = Boolean(bunker && plan.bunkerGhost);
+    const openRoof = Boolean(bunker && plan.bunkerOpenRoof);
     house.traverse((obj) => {
       if (!obj.isMesh) return;
       const bunkerMesh = String(obj.name || "").startsWith("bunker");
+      if (openRoof && (obj.name === "bunker-roof" || obj.name === "bunker-tank")) obj.visible = false;
       if (lift && !bunkerMesh) obj.position.y += 4;
       if (ghost && !bunkerMesh && obj.material) {
         const mats2 = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -45050,16 +45124,23 @@ function createView3D(canvas) {
       }
     });
     if (lift && bunker) {
-      const box = bunkerCuts(plan)[0];
+      const box = bunkerFootprint(bunker);
       if (box) {
-        const cx = (box[0][0] + box[2][0]) / 2;
-        const cz = (box[0][1] + box[2][1]) / 2;
-        const guide = new Line(
-          new BufferGeometry().setFromPoints([new Vector3(cx, bunker.floorElevationM, cz), new Vector3(cx, 4, cz)]),
-          new LineBasicMaterial({ color: 3104080 })
-        );
-        guide.name = "bunker-guide";
-        house.add(guide);
+        const roofY = bunker.floorElevationM + bunker.clearHeightM + bunker.roofSlabThicknessM;
+        const corners = [
+          [box.minX, box.minZ],
+          [box.maxX, box.minZ],
+          [box.maxX, box.maxZ],
+          [box.minX, box.maxZ]
+        ];
+        for (const [x, z] of corners) {
+          const guide = new Line(
+            new BufferGeometry().setFromPoints([new Vector3(x, roofY, z), new Vector3(x, roofY + 4, z)]),
+            new LineBasicMaterial({ color: 3104080, transparent: true, opacity: 0.45 })
+          );
+          guide.name = "bunker-guide";
+          house.add(guide);
+        }
       }
     }
     const section = Number(plan?.bunkerSection);
@@ -45084,6 +45165,7 @@ function createView3D(canvas) {
     canvas.dataset.bunker = bunker ? "1" : "0";
     canvas.dataset.bunkerLift = lift ? "1" : "0";
     canvas.dataset.bunkerGhost = ghost ? "1" : "0";
+    canvas.dataset.bunkerOpenRoof = openRoof ? "1" : "0";
     canvas.dataset.bunkerSection = plan?.bunkerSectionOn ? "1" : "0";
   }
   function topView(plan) {
@@ -59009,6 +59091,7 @@ function shellHtml() {
     <div id="bunker-inspect" class="bunker-inspect" hidden>
       <button type="button" class="tool" id="bunker-ghost-btn" aria-pressed="false">Ghost House</button>
       <button type="button" class="tool" id="bunker-lift-btn" aria-pressed="false">Lift House</button>
+      <button type="button" class="tool" id="bunker-roof-btn" aria-pressed="false">Open Roof</button>
       <label class="bunker-section">Section Cut <input id="bunker-section" type="range" min="-8" max="16" step="0.1" value="4" /></label>
     </div>
     <div id="flooring-palette" class="flooring-palette" hidden>
@@ -59811,8 +59894,8 @@ function bunkerFormHtml(bunker, resultHtml) {
     <label>Clear height m<input name="clearHeightM" type="number" step="0.1" value="${b.clearHeightM ?? 2.5}" /></label>
     <label>Counterfort spacing m<input name="counterfortSpacingM" type="number" step="0.1" value="${b.counterfortSpacingM ?? 0}" /></label>
     <label>Occupants<input name="occupants" type="number" step="1" value="${vent.occupants ?? 4}" /></label>
-    <label><input name="tanking" type="checkbox"${water.tanking !== false ? " checked" : ""} /> Tanking</label>
-    <label><input name="agPipe" type="checkbox"${water.agPipe !== false ? " checked" : ""} /> Ag-pipe</label>
+    <label class="bunker-check"><input name="tanking" type="checkbox"${water.tanking !== false ? " checked" : ""} /> Tanking</label>
+    <label class="bunker-check"><input name="agPipe" type="checkbox"${water.agPipe !== false ? " checked" : ""} /> Ag-pipe</label>
     ${resultHtml || ""}
   </form>`;
 }
@@ -61664,6 +61747,7 @@ function createState() {
     bunkerLevel: "L0",
     bunkerGhost: false,
     bunkerLift: false,
+    bunkerOpenRoof: false,
     bunkerSection: 4,
     bunkerSectionOn: false,
     showBasement: true,
@@ -63631,6 +63715,10 @@ function mount(root) {
     });
     $("#bunker-ghost-btn")?.setAttribute("aria-pressed", state.bunkerGhost ? "true" : "false");
     $("#bunker-lift-btn")?.setAttribute("aria-pressed", state.bunkerLift ? "true" : "false");
+    $("#bunker-roof-btn")?.setAttribute("aria-pressed", state.bunkerOpenRoof ? "true" : "false");
+    $("#bunker-ghost-btn")?.classList.toggle("active", !!state.bunkerGhost);
+    $("#bunker-lift-btn")?.classList.toggle("active", !!state.bunkerLift);
+    $("#bunker-roof-btn")?.classList.toggle("active", !!state.bunkerOpenRoof);
     const flooringPalette = $("#flooring-palette");
     if (flooringPalette) {
       flooringPalette.hidden = state.tool !== "flooring";
@@ -63863,7 +63951,7 @@ function mount(root) {
   function hidePop() {
     pop.hidden = true;
     pop.innerHTML = "";
-    pop.classList.remove("solar-open", "materials-open", "roof-open", "sun-open", "electrical-open", "plumbing-open", "basement-open", "mep-open");
+    pop.classList.remove("solar-open", "materials-open", "roof-open", "sun-open", "electrical-open", "plumbing-open", "basement-open", "mep-open", "bunker-open");
     syncTools();
   }
   function showPop(anchor, html, width = 320) {
@@ -64360,9 +64448,30 @@ function mount(root) {
     state.bunkerLevel = "L-1";
     render();
   }
+  function dockBunkerPop() {
+    const pane = $(".plan-pane") || root;
+    const rootR = root.getBoundingClientRect();
+    const paneR = pane.getBoundingClientRect();
+    const maxW = Math.min(440, Math.max(280, paneR.width - 24));
+    pop.style.width = `${maxW}px`;
+    pop.style.left = `${Math.max(8, paneR.right - rootR.left - maxW - 12)}px`;
+    pop.style.top = `${Math.max(8, paneR.top - rootR.top + 12)}px`;
+  }
   function bunkerPopover(anchor) {
     const qty = () => bunkerTakeoff(state);
-    showPop(anchor, bunkerFormHtml(state.bunker, bunkerResultHtml(qty())), 420);
+    showPop(anchor, bunkerFormHtml(state.bunker, bunkerResultHtml(qty())), 440);
+    pop.classList.add("bunker-open");
+    const head = pop.querySelector(".pop-head");
+    if (head && !head.querySelector(".pop-title")) {
+      const title = document.createElement("strong");
+      title.className = "pop-title";
+      title.textContent = "BunkerBuilder · Structure & Quantities";
+      head.insertBefore(title, head.querySelector(".pop-close"));
+    }
+    dockBunkerPop();
+    requestAnimationFrame(() => {
+      if (!pop.hidden && pop.classList.contains("bunker-open") && !pop.dataset.userPos) dockBunkerPop();
+    });
     const form = pop.querySelector("#bunker-form");
     if (!form) return;
     const apply = () => {
@@ -65526,6 +65635,10 @@ function mount(root) {
     }
     if (e.target.closest("#bunker-lift-btn")) {
       state.bunkerLift = !state.bunkerLift;
+      render();
+    }
+    if (e.target.closest("#bunker-roof-btn")) {
+      state.bunkerOpenRoof = !state.bunkerOpenRoof;
       render();
     }
     if (e.target.closest("#roof-btn")) roofPopover(visibleAnchor(e.target.closest("#roof-btn"), "#design-btn"));

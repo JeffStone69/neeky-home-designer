@@ -1,7 +1,7 @@
 import * as THREE from "./vendor/three.module.js";
 import { OrbitControls } from "./vendor/OrbitControls.js";
 import { basementCuts, basementModel, basementPoints } from "./basement.js";
-import { bunkerCuts } from "./bunker.js";
+import { bunkerCuts, bunkerFootprint } from "./bunker.js";
 import { COLORS, MAJOR, MINOR, WALL_HEIGHT } from "./constants.js";
 import { elementPoints } from "./elements.js";
 import { pointInPoly, sceneBounds } from "./geom.js";
@@ -684,9 +684,11 @@ export function createView3D(canvas) {
     const bunker = plan?.bunker;
     const lift = Boolean(bunker && plan.bunkerLift);
     const ghost = Boolean(bunker && plan.bunkerGhost);
+    const openRoof = Boolean(bunker && plan.bunkerOpenRoof);
     house.traverse((obj) => {
       if (!obj.isMesh) return;
       const bunkerMesh = String(obj.name || "").startsWith("bunker");
+      if (openRoof && (obj.name === "bunker-roof" || obj.name === "bunker-tank")) obj.visible = false;
       if (lift && !bunkerMesh) obj.position.y += 4;
       if (ghost && !bunkerMesh && obj.material) {
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -701,16 +703,23 @@ export function createView3D(canvas) {
       }
     });
     if (lift && bunker) {
-      const box = bunkerCuts(plan)[0];
+      const box = bunkerFootprint(bunker);
       if (box) {
-        const cx = (box[0][0] + box[2][0]) / 2;
-        const cz = (box[0][1] + box[2][1]) / 2;
-        const guide = new THREE.Line(
-          new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(cx, bunker.floorElevationM, cz), new THREE.Vector3(cx, 4, cz)]),
-          new THREE.LineBasicMaterial({ color: 0x2f5d50 }),
-        );
-        guide.name = "bunker-guide";
-        house.add(guide);
+        const roofY = bunker.floorElevationM + bunker.clearHeightM + bunker.roofSlabThicknessM;
+        const corners = [
+          [box.minX, box.minZ],
+          [box.maxX, box.minZ],
+          [box.maxX, box.maxZ],
+          [box.minX, box.maxZ],
+        ];
+        for (const [x, z] of corners) {
+          const guide = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, roofY, z), new THREE.Vector3(x, roofY + 4, z)]),
+            new THREE.LineBasicMaterial({ color: 0x2f5d50, transparent: true, opacity: 0.45 }),
+          );
+          guide.name = "bunker-guide";
+          house.add(guide);
+        }
       }
     }
     const section = Number(plan?.bunkerSection);
@@ -735,6 +744,7 @@ export function createView3D(canvas) {
     canvas.dataset.bunker = bunker ? "1" : "0";
     canvas.dataset.bunkerLift = lift ? "1" : "0";
     canvas.dataset.bunkerGhost = ghost ? "1" : "0";
+    canvas.dataset.bunkerOpenRoof = openRoof ? "1" : "0";
     canvas.dataset.bunkerSection = plan?.bunkerSectionOn ? "1" : "0";
   }
 

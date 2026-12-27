@@ -559,8 +559,56 @@
 .popover.sun-open,
 .popover.electrical-open,
 .popover.plumbing-open,
-.popover.basement-open {
+.popover.basement-open,
+.popover.bunker-open {
   max-height: min(860px, calc(100dvh - 72px));
+}
+
+.popover.bunker-open .pop-head {
+  justify-content: space-between;
+}
+
+.popover.bunker-open .pop-title {
+  flex: 1;
+  margin: 0;
+  font: 600 13px var(--font);
+  color: var(--ink);
+}
+
+#bunker-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+}
+
+#bunker-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font: 500 12px var(--font);
+  color: var(--ink);
+}
+
+#bunker-form label.bunker-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+#bunker-form select,
+#bunker-form input[type="number"] {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  font: 500 13px var(--font);
+}
+
+#bunker-form #bunker-result {
+  grid-column: 1 / -1;
 }
 
 .swatch {
@@ -896,7 +944,31 @@
   align-items: center;
   padding: 6px 12px;
   background: #f7f4ec;
+  color: #1f2421;
   border-bottom: 1px solid var(--border);
+}
+
+.bunker-tools .tool,
+.bunker-inspect .tool {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid rgba(31, 36, 33, 0.18);
+  background: #f3efe6;
+  color: #1f2421;
+}
+
+.bunker-tools .tool:hover,
+.bunker-inspect .tool:hover {
+  background: #ebe6da;
+  color: #1f2421;
+}
+
+.bunker-tools .tool.active,
+.bunker-inspect .tool.active,
+.bunker-inspect .tool[aria-pressed="true"] {
+  background: #2d5a4c;
+  border-color: #2d5a4c;
+  color: #fff;
 }
 
 .app[data-bunker-level="L-1"] .bunker-tools,
