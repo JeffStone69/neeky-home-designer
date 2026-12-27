@@ -11,6 +11,7 @@ import { DUCT, NODE, cableOverlayColor, cloneMep, normalizeLens, pipeOverlayColo
 import { pointInPoly } from "./geom.js";
 import { wrapRuns, wetRooms } from "./barriers.js";
 import { roomCover } from "./finish.js";
+import { bunkerFootprint, normalizeBunker } from "./bunker.js";
 import { INSULATION_THICK, fillCavityFaces, roofCavityQuads } from "./insulation.js";
 import { faceSigns, wallFacePaint } from "./paint.js";
 import { FIXTURE_KINDS, PIPE, pipeType } from "./plumbing.js";
@@ -244,6 +245,13 @@ export function buildHouse(plan, selectedRoomId = null) {
     if (shaft) {
       const hole = new THREE.Path();
       shaft.forEach((p, i) => (i === 0 ? hole.moveTo(p[0], -p[1]) : hole.lineTo(p[0], -p[1])));
+      hole.closePath();
+      shape.holes.push(hole);
+    }
+    const hatch = bunkerHatch(room);
+    if (hatch) {
+      const hole = new THREE.Path();
+      hatch.forEach((p, i) => (i === 0 ? hole.moveTo(p[0], -p[1]) : hole.lineTo(p[0], -p[1])));
       hole.closePath();
       shape.holes.push(hole);
     }
@@ -831,6 +839,20 @@ export function buildHouse(plan, selectedRoomId = null) {
     return area;
   }
 
+  function bunkerHatch(room) {
+    const bunker = normalizeBunker(plan.bunker);
+    const hatch = bunker?.features.find((feature) => feature.type === "stair-hatch");
+    if (!hatch || !pointInPoly([hatch.x, hatch.z], room.points)) return null;
+    const hw = 0.55;
+    const hd = 0.9;
+    return [
+      [hatch.x - hw, hatch.z - hd],
+      [hatch.x + hw, hatch.z - hd],
+      [hatch.x + hw, hatch.z + hd],
+      [hatch.x - hw, hatch.z + hd],
+    ];
+  }
+
   function stairShaft(room) {
     const model = basementModel(plan);
     if (!model) return null;
@@ -970,9 +992,108 @@ export function buildHouse(plan, selectedRoomId = null) {
     house.add(flight);
   }
 
+  function addBunker() {
+    const bunker = normalizeBunker(plan.bunker);
+    const box = bunkerFootprint(bunker);
+    if (!bunker || !box) return;
+    const floorY = bunker.floorElevationM;
+    const thick = bunker.wallThicknessM;
+    const wallH = bunker.clearHeightM;
+    const slab = new THREE.Mesh(
+      new THREE.BoxGeometry(box.w + thick, bunker.baseSlabThicknessM, box.d + thick),
+      basementFloorMat,
+    );
+    slab.name = "bunker-slab";
+    slab.position.set((box.minX + box.maxX) / 2, floorY - bunker.baseSlabThicknessM / 2, (box.minZ + box.maxZ) / 2);
+    slab.receiveShadow = true;
+    house.add(slab);
+    const roof = new THREE.Mesh(
+      new THREE.BoxGeometry(box.w + thick, bunker.roofSlabThicknessM, box.d + thick),
+      basementFloorMat,
+    );
+    roof.name = "bunker";
+    roof.position.set((box.minX + box.maxX) / 2, floorY + wallH + bunker.roofSlabThicknessM / 2, (box.minZ + box.maxZ) / 2);
+    house.add(roof);
+    for (const wall of bunker.walls) {
+      const dx = wall.b[0] - wall.a[0];
+      const dz = wall.b[1] - wall.a[1];
+      const len = Math.hypot(dx, dz);
+      if (len < 0.2) continue;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, wallH, wall.thicknessM || thick), wall.kind === "partition" ? plasterMat : wallMat);
+      mesh.name = "bunker-wall";
+      mesh.position.set((wall.a[0] + wall.b[0]) / 2, floorY + wallH / 2, (wall.a[1] + wall.b[1]) / 2);
+      mesh.rotation.y = -Math.atan2(dz, dx);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.userData.bunkerWallId = wall.id;
+      house.add(mesh);
+      if (wall.kind === "retaining" && bunker.counterfortSpacingM > 0.5) {
+        const count = Math.floor(len / bunker.counterfortSpacingM);
+        for (let i = 1; i <= count; i++) {
+          const t = i / (count + 1);
+          const buttress = new THREE.Mesh(new THREE.BoxGeometry(0.35, wallH, 0.7), wallMat);
+          buttress.name = "bunker";
+          buttress.position.set(wall.a[0] + dx * t, floorY + wallH / 2, wall.a[1] + dz * t);
+          buttress.rotation.y = -Math.atan2(dz, dx);
+          house.add(buttress);
+        }
+      }
+    }
+    if (bunker.foundationType === "strip-slab") {
+      const footing = new THREE.Mesh(
+        new THREE.BoxGeometry(box.w + bunker.footingWidthM, bunker.footingDepthM, box.d + bunker.footingWidthM),
+        basementFloorMat,
+      );
+      footing.name = "bunker";
+      footing.position.set((box.minX + box.maxX) / 2, floorY - bunker.baseSlabThicknessM - bunker.footingDepthM / 2, (box.minZ + box.maxZ) / 2);
+      house.add(footing);
+    }
+    for (const feature of bunker.features) {
+      if (feature.type === "column") {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.3, wallH, 0.3), wallMat);
+        col.name = "bunker";
+        col.position.set(feature.x, floorY + wallH / 2, feature.z);
+        house.add(col);
+      } else if (feature.type === "sump") {
+        const pit = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.45, 0.7), basementFloorMat);
+        pit.name = "bunker";
+        pit.position.set(feature.x, floorY - 0.2, feature.z);
+        house.add(pit);
+      } else if (feature.type === "escape-shaft" || feature.type === "vent-intake" || feature.type === "vent-exhaust") {
+        const top = Math.max(0.4, bunker.overburdenM + 0.4);
+        const h = Math.max(0.6, top - floorY);
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(feature.type === "escape-shaft" ? 0.45 : 0.16, feature.type === "escape-shaft" ? 0.45 : 0.16, h, 12), wallMat);
+        shaft.name = "bunker";
+        shaft.position.set(feature.x, floorY + h / 2, feature.z);
+        house.add(shaft);
+      } else if (feature.type === "stair-hatch") {
+        const hatch = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 1.8), stepMat);
+        hatch.name = "bunker";
+        hatch.position.set(feature.x, 0.04, feature.z);
+        house.add(hatch);
+      }
+    }
+    for (const op of bunker.openings) {
+      const wall = bunker.walls.find((item) => item.id === op.wallId);
+      if (!wall) continue;
+      const door = new THREE.Mesh(new THREE.BoxGeometry(op.width, 2.0, 0.08), doorMat);
+      door.name = "bunker";
+      door.position.set(wall.a[0] + (wall.b[0] - wall.a[0]) * op.t, floorY + 1.0, wall.a[1] + (wall.b[1] - wall.a[1]) * op.t);
+      door.rotation.y = -Math.atan2(wall.b[1] - wall.a[1], wall.b[0] - wall.a[0]);
+      house.add(door);
+    }
+    if (bunker.waterproofing.tanking) {
+      const tank = new THREE.Mesh(new THREE.BoxGeometry(box.w + thick + 0.08, wallH, box.d + thick + 0.08), wetMat);
+      tank.name = "bunker";
+      tank.position.set((box.minX + box.maxX) / 2, floorY + wallH / 2, (box.minZ + box.maxZ) / 2);
+      house.add(tank);
+    }
+  }
+
   const stumps = plan.stumps || [];
   const drop = stumpDrop(plan);
   addBasement();
+  addBunker();
   if (stumps.length) addStumps(stumps);
   for (const deck of plan.decks || []) addDeck(deck, drop);
   for (const floor of plan.floors || []) addFloorSlab(floor);

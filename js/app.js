@@ -1,4 +1,12 @@
 import { basementForPlan, cloneBasement, fitBasement, placeStair } from "./basement.js";
+import {
+  addBunkerFeature,
+  addBunkerOpening,
+  addBunkerWall,
+  bunkerTakeoff,
+  cloneBunker,
+  defaultBunker,
+} from "./bunker.js";
 import { SNAP, SNAP_FINE, STORAGE_BACKUP_KEY, STORAGE_KEY } from "./constants.js";
 import { fittingMountH } from "./au-standards.js";
 import { FITTING, cableType } from "./electrical.js";
@@ -74,6 +82,8 @@ import {
   roomMepHtml,
   basementFormHtml,
   basementResultHtml,
+  bunkerFormHtml,
+  bunkerResultHtml,
   materialsFormHtml,
   materialsResultHtml,
   roofFormHtml,
@@ -572,6 +582,8 @@ export function mount(root) {
     state.sun = cloneSun(plan.sun);
     state.site = plan.site ? cloneSite(plan.site) : null;
     state.basement = plan.basement ? cloneBasement(plan.basement) : null;
+    state.bunker = plan.bunker ? cloneBunker(plan.bunker) : null;
+    if (!state.bunker) state.bunkerLevel = "L0";
     state.fittings = (plan.fittings || []).map((f) => ({ ...f }));
     state.cables = (plan.cables || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b], type: cableType(c) }));
     state.fixtures = (plan.fixtures || []).map((f) => ({ ...f }));
@@ -979,6 +991,7 @@ export function mount(root) {
     pointerDown(world, screen) {
       hideMenu();
       const g = state.alt ? SNAP_FINE : state.snap;
+      if (state.bunker && state.bunkerLevel === "L-1" && handleBunkerDown(world, g)) return;
       if (state.placeMode) {
         beginPlaceDrag(world);
         return;
@@ -1276,6 +1289,13 @@ export function mount(root) {
         updateStatus();
         return;
       }
+      if (dragging?.type === "bunker-wall" && state.draft) {
+        const p = snapBunker(world, g);
+        state.draft.w = p[0] - state.draft.x;
+        state.draft.d = p[1] - state.draft.z;
+        plan2d.draw();
+        return;
+      }
       if ((dragging?.type === "deck" || dragging?.type === "floor" || dragging?.type === "ground") && state.draft) {
         const p = snapPt(world, g);
         state.draft.w = p[0] - state.draft.x;
@@ -1441,6 +1461,17 @@ export function mount(root) {
         if (draft && Math.abs(draft.w) >= 0.4 && Math.abs(draft.d) >= 0.4) {
           checkpoint(state);
           commands.placeDeck(draft);
+          commit();
+        } else render();
+        return;
+      }
+      if (dragging?.type === "bunker-wall") {
+        const draft = state.draft;
+        state.draft = null;
+        dragging = null;
+        if (draft && Math.hypot(draft.w, draft.d) >= 0.4) {
+          checkpoint(state);
+          state.bunker = addBunkerWall(state.bunker, [draft.x, draft.z], [draft.x + draft.w, draft.z + draft.d], draft.kind);
           commit();
         } else render();
         return;
@@ -1663,6 +1694,8 @@ export function mount(root) {
       appEl.dataset.terrain = state.terrainMode ? "on" : "off";
       appEl.dataset.placeMode = state.placeMode ? "on" : "off";
       appEl.dataset.planExtrude = state.planExtrude ? "on" : "off";
+      appEl.dataset.bunker = state.bunker ? "on" : "off";
+      appEl.dataset.bunkerLevel = state.bunkerLevel || "L0";
     }
     view3d?.setTerrainMode(state.terrainMode);
     view3d?.setPlaceMode(state.placeMode);
@@ -1672,6 +1705,19 @@ export function mount(root) {
     root.querySelectorAll("[data-tool]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tool === state.tool);
     });
+    const bunkerLevels = $("#bunker-levels");
+    if (bunkerLevels) bunkerLevels.hidden = !state.bunker;
+    const bunkerTools = $("#bunker-tools");
+    if (bunkerTools) bunkerTools.hidden = !(state.bunker && state.bunkerLevel === "L-1");
+    const bunkerInspect = $("#bunker-inspect");
+    if (bunkerInspect) bunkerInspect.hidden = !state.bunker;
+    root.querySelectorAll("[data-bunker-level]").forEach((btn) => {
+      const on = btn.dataset.bunkerLevel === state.bunkerLevel;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    $("#bunker-ghost-btn")?.setAttribute("aria-pressed", state.bunkerGhost ? "true" : "false");
+    $("#bunker-lift-btn")?.setAttribute("aria-pressed", state.bunkerLift ? "true" : "false");
     const flooringPalette = $("#flooring-palette");
     if (flooringPalette) {
       flooringPalette.hidden = state.tool !== "flooring";
@@ -2333,6 +2379,132 @@ export function mount(root) {
       next = placeStair(next, state);
     }
     return cloneBasement(next);
+  }
+
+  function snapBunker(world, g) {
+    const p = snapPt(world, g);
+    let best = p;
+    let bestD = 0.35;
+    for (const wall of state.walls || []) {
+      for (const end of [wall.a, wall.b]) {
+        const d = Math.hypot(end[0] - p[0], end[1] - p[1]);
+        if (d < bestD) {
+          bestD = d;
+          best = [end[0], end[1]];
+        }
+      }
+    }
+    for (const stump of state.stumps || []) {
+      const d = Math.hypot(stump.x - p[0], stump.z - p[1]);
+      if (d < bestD) {
+        bestD = d;
+        best = [stump.x, stump.z];
+      }
+    }
+    return best;
+  }
+
+  function nearestBunkerWall(world) {
+    let best = null;
+    let bestD = 0.45;
+    for (const wall of state.bunker?.walls || []) {
+      const dx = wall.b[0] - wall.a[0];
+      const dz = wall.b[1] - wall.a[1];
+      const len2 = dx * dx + dz * dz;
+      if (len2 < 1e-6) continue;
+      const t = Math.max(0, Math.min(1, ((world[0] - wall.a[0]) * dx + (world[1] - wall.a[1]) * dz) / len2));
+      const d = Math.hypot(world[0] - (wall.a[0] + dx * t), world[1] - (wall.a[1] + dz * t));
+      if (d < bestD) {
+        bestD = d;
+        best = { wall, t };
+      }
+    }
+    return best;
+  }
+
+  function handleBunkerDown(world, g) {
+    const tool = state.tool;
+    if (tool === "bunker-retaining" || tool === "bunker-partition") {
+      const p = snapBunker(world, g);
+      state.draft = { type: "bunker-wall", kind: tool === "bunker-partition" ? "partition" : "retaining", x: p[0], z: p[1], w: 0, d: 0 };
+      dragging = { type: "bunker-wall" };
+      render();
+      return true;
+    }
+    if (tool === "bunker-blast") {
+      const hit = nearestBunkerWall(world);
+      if (hit) {
+        checkpoint(state);
+        state.bunker = addBunkerOpening(state.bunker, hit.wall.id, hit.t, "blast-door");
+        commit();
+      }
+      return true;
+    }
+    const feature = {
+      "bunker-hatch": "stair-hatch",
+      "bunker-escape": "escape-shaft",
+      "bunker-column": "column",
+      "bunker-sump": "sump",
+      "bunker-intake": "vent-intake",
+      "bunker-exhaust": "vent-exhaust",
+    }[tool];
+    if (feature) {
+      const p = snapBunker(world, g);
+      checkpoint(state);
+      state.bunker = addBunkerFeature(state.bunker, feature, p[0], p[1]);
+      commit();
+      return true;
+    }
+    if (tool === "delete") {
+      const hit = nearestBunkerWall(world);
+      const featureHit = (state.bunker.features || []).find((item) => Math.hypot(item.x - world[0], item.z - world[1]) < 0.4);
+      if (featureHit || hit) {
+        checkpoint(state);
+        if (featureHit) state.bunker = { ...cloneBunker(state.bunker), features: state.bunker.features.filter((item) => item.id !== featureHit.id) };
+        else state.bunker = { ...cloneBunker(state.bunker), walls: state.bunker.walls.filter((wall) => wall.id !== hit.wall.id) };
+        commit();
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function enableBunker() {
+    if (!state.bunker) {
+      checkpoint(state);
+      state.bunker = defaultBunker(state);
+      commit();
+    }
+    state.bunkerLevel = "L-1";
+    render();
+  }
+
+  function bunkerPopover(anchor) {
+    const qty = () => bunkerTakeoff(state);
+    showPop(anchor, bunkerFormHtml(state.bunker, bunkerResultHtml(qty())), 420);
+    const form = pop.querySelector("#bunker-form");
+    if (!form) return;
+    const apply = () => {
+      if (!state.bunker) return;
+      checkpoint(state);
+      state.bunker = cloneBunker({
+        ...state.bunker,
+        wallSystem: form.elements.wallSystem.value,
+        soilType: form.elements.soilType.value,
+        surchargePreset: form.elements.surchargePreset.value,
+        foundationType: form.elements.foundationType.value,
+        floorElevationM: Number(form.elements.floorElevationM.value),
+        clearHeightM: Number(form.elements.clearHeightM.value),
+        counterfortSpacingM: Number(form.elements.counterfortSpacingM.value),
+        waterproofing: { ...state.bunker.waterproofing, tanking: form.elements.tanking.checked, agPipe: form.elements.agPipe.checked },
+        ventilation: { ...state.bunker.ventilation, occupants: Number(form.elements.occupants.value) },
+      });
+      commit();
+      const result = pop.querySelector("#bunker-result");
+      if (result) result.outerHTML = bunkerResultHtml(bunkerTakeoff(state));
+    };
+    form.addEventListener("submit", (e) => e.preventDefault());
+    form.addEventListener("change", apply);
   }
 
   function basementPopover(anchor) {
@@ -3357,6 +3529,12 @@ export function mount(root) {
     });
 
   root.addEventListener("input", (e) => {
+    if (e.target.id === "bunker-section") {
+      state.bunkerSection = Number(e.target.value);
+      state.bunkerSectionOn = true;
+      render();
+      return;
+    }
     if (e.target.id === "terrain-radius") {
       state.terrainBrush = { ...state.terrainBrush, radius: Number(e.target.value) };
       const label = $("#terrain-radius-val");
@@ -3493,6 +3671,26 @@ export function mount(root) {
     if (e.target.closest("#solar-btn")) solarPopover(visibleAnchor(e.target.closest("#solar-btn"), "#design-btn"));
     if (e.target.closest("#materials-btn")) materialsPopover(visibleAnchor(e.target.closest("#materials-btn"), "#design-btn"));
     if (e.target.closest("#basement-btn")) basementPopover(visibleAnchor(e.target.closest("#basement-btn"), "#design-btn"));
+    if (e.target.closest("#bunker-btn")) {
+      closeMenus();
+      enableBunker();
+      bunkerPopover(visibleAnchor(e.target.closest("#bunker-btn"), "#design-btn"));
+    }
+    const levelBtn = e.target.closest("[data-bunker-level]");
+    if (levelBtn && state.bunker) {
+      state.bunkerLevel = levelBtn.dataset.bunkerLevel;
+      if (state.bunkerLevel === "L-1") state.tool = "select";
+      render();
+      if (state.bunkerLevel === "L-1") view3d?.fit(state);
+    }
+    if (e.target.closest("#bunker-ghost-btn")) {
+      state.bunkerGhost = !state.bunkerGhost;
+      render();
+    }
+    if (e.target.closest("#bunker-lift-btn")) {
+      state.bunkerLift = !state.bunkerLift;
+      render();
+    }
     if (e.target.closest("#roof-btn")) roofPopover(visibleAnchor(e.target.closest("#roof-btn"), "#design-btn"));
     if (e.target.closest("#sun-btn")) sunPopover(visibleAnchor(e.target.closest("#sun-btn"), "#design-btn"));
     if (e.target.closest("#electrical-btn")) electricalPopover(visibleAnchor(e.target.closest("#electrical-btn"), "#design-btn"));

@@ -888,6 +888,36 @@
   font-size: 13px;
 }
 
+.bunker-tools,
+.bunker-inspect {
+  display: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 12px;
+  background: #f7f4ec;
+  border-bottom: 1px solid var(--border);
+}
+
+.app[data-bunker-level="L-1"] .bunker-tools,
+.app[data-bunker="on"] .bunker-inspect {
+  display: flex;
+}
+
+.bunker-tools[hidden],
+.bunker-inspect[hidden],
+#bunker-levels[hidden] {
+  display: none;
+}
+
+.bunker-section {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 12px var(--font);
+  color: var(--ink);
+}
+
 .flooring-palette {
   display: none;
   flex-shrink: 0;

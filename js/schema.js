@@ -24,6 +24,7 @@ import {
   BASEMENT_RAMPS,
   cloneBasement,
 } from "./basement.js";
+import { cloneBunker } from "./bunker.js";
 import {
   OVERLAY_IMAGE_MAX,
   SECTION_ELEV_MAX,
@@ -539,6 +540,9 @@ export function validatePlan(data) {
       }
     }
   }
+  if (data.bunker != null && (typeof data.bunker !== "object" || Array.isArray(data.bunker))) {
+    errors.push("Bunker must be an object.");
+  }
   if (data.basement != null && (typeof data.basement !== "object" || Array.isArray(data.basement))) {
     errors.push("Basement must be an object.");
   } else if (data.basement) {
@@ -722,6 +726,7 @@ export function serializePlan(state) {
     sun: cloneSun(state.sun),
     ...(state.site ? { site: savedSite(state.site) } : {}),
     ...(state.basement ? { basement: cloneBasement(state.basement) } : {}),
+    ...(state.bunker ? { bunker: cloneBunker(state.bunker) } : {}),
     electrical: {
       fittings: (state.fittings || []).map((f) => {
         const row = {
@@ -906,6 +911,7 @@ export function deserializePlan(data) {
     sun: cloneSun(data.sun),
     site: data.site ? loadedSite(data.site) : null,
     basement: data.basement ? cloneBasement(data.basement) : null,
+    bunker: data.bunker ? cloneBunker(data.bunker) : null,
     fittings,
     cables,
     fixtures,

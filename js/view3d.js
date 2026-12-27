@@ -1,6 +1,7 @@
 import * as THREE from "./vendor/three.module.js";
 import { OrbitControls } from "./vendor/OrbitControls.js";
 import { basementCuts, basementModel, basementPoints } from "./basement.js";
+import { bunkerCuts } from "./bunker.js";
 import { COLORS, MAJOR, MINOR, WALL_HEIGHT } from "./constants.js";
 import { elementPoints } from "./elements.js";
 import { pointInPoly, sceneBounds } from "./geom.js";
@@ -20,7 +21,7 @@ export function pointerDragged(dx, dy, limit = CLICK_PX) {
 }
 
 export function flatGroundWanted(plan) {
-  return !hasRelief(plan) && basementCuts(plan).length === 0;
+  return !hasRelief(plan) && basementCuts(plan).length === 0 && bunkerCuts(plan).length === 0;
 }
 
 export function orbitLimits() {
@@ -312,7 +313,7 @@ export function createView3D(canvas) {
       slopeGround = null;
     }
     dropCut();
-    const cuts = basementCuts(plan);
+    const cuts = [...basementCuts(plan), ...bunkerCuts(plan)];
     if (!hasRelief(plan)) {
       if (!cuts.length) {
         ground.visible = true;
@@ -598,6 +599,7 @@ export function createView3D(canvas) {
     const built = buildHouse(plan, selectedRoomId);
     while (built.children.length) house.add(built.children[0]);
     house.position.y = floorYOf(plan);
+    applyBunkerView(plan);
     let stumpCount = 0;
     let stumpMin = Infinity;
     house.traverse((obj) => {
@@ -646,6 +648,9 @@ export function createView3D(canvas) {
         camX = cx + aside;
         camZ = pit.rect.minZ - along;
       }
+    } else if (plan.bunker && plan.bunkerLevel === "L-1") {
+      lookY = (plan.bunker.floorElevationM || -3) + 1.2;
+      camY = Math.max(camY, 8);
     } else if (hasRelief(plan)) {
       camY = span * 0.48;
       lookY = 0.2;
@@ -673,6 +678,64 @@ export function createView3D(canvas) {
     controls.target.set(lookX, lookY, lookZ);
     controls.update();
     dirty = true;
+  }
+
+  function applyBunkerView(plan) {
+    const bunker = plan?.bunker;
+    const lift = Boolean(bunker && plan.bunkerLift);
+    const ghost = Boolean(bunker && plan.bunkerGhost);
+    house.traverse((obj) => {
+      if (!obj.isMesh) return;
+      const bunkerMesh = String(obj.name || "").startsWith("bunker");
+      if (lift && !bunkerMesh) obj.position.y += 4;
+      if (ghost && !bunkerMesh && obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const next = mats.map((mat) => {
+          const copy = mat.clone();
+          copy.transparent = true;
+          copy.opacity = Math.min(copy.opacity ?? 1, 0.22);
+          copy.depthWrite = false;
+          return copy;
+        });
+        obj.material = Array.isArray(obj.material) ? next : next[0];
+      }
+    });
+    if (lift && bunker) {
+      const box = bunkerCuts(plan)[0];
+      if (box) {
+        const cx = (box[0][0] + box[2][0]) / 2;
+        const cz = (box[0][1] + box[2][1]) / 2;
+        const guide = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(cx, bunker.floorElevationM, cz), new THREE.Vector3(cx, 4, cz)]),
+          new THREE.LineBasicMaterial({ color: 0x2f5d50 }),
+        );
+        guide.name = "bunker-guide";
+        house.add(guide);
+      }
+    }
+    const section = Number(plan?.bunkerSection);
+    if (bunker && Number.isFinite(section) && plan.bunkerSectionOn) {
+      renderer.localClippingEnabled = true;
+      const plane = new THREE.Plane(new THREE.Vector3(1, 0, 0), -section);
+      house.traverse((obj) => {
+        if (!obj.isMesh || !obj.material) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const next = mats.map((mat) => {
+          const copy = mat.clone();
+          copy.clippingPlanes = [plane];
+          return copy;
+        });
+        obj.material = Array.isArray(obj.material) ? next : next[0];
+      });
+      if (cutGround?.material) cutGround.material.clippingPlanes = [plane];
+      if (slopeGround?.material) slopeGround.material.clippingPlanes = [plane];
+    } else {
+      renderer.localClippingEnabled = false;
+    }
+    canvas.dataset.bunker = bunker ? "1" : "0";
+    canvas.dataset.bunkerLift = lift ? "1" : "0";
+    canvas.dataset.bunkerGhost = ghost ? "1" : "0";
+    canvas.dataset.bunkerSection = plan?.bunkerSectionOn ? "1" : "0";
   }
 
   function topView(plan) {
