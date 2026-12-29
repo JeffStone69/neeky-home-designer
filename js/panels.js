@@ -1,5 +1,5 @@
 import { basementModel, basementQuantities } from "./basement.js";
-import { GALLERY_STYLES, filterGallery } from "./gallery.js";
+import { FOUNDATION_LABELS, GALLERY_STYLES, filterGallery } from "./gallery.js";
 import { APP_VERSION_LABEL } from "./constants.js";
 import { AU_DISCLAIMER, SMART_LAYERS, auChecks } from "./au-standards.js";
 import { CABLE, CABLE_TYPES, ELECTRICAL_NOTE, FITTING, FITTING_KINDS, electricalOrderLines } from "./electrical.js";
@@ -1535,7 +1535,7 @@ export function terrainPanelHtml(state) {
 
 export function galleryHtml(filter = {}, pick = "queenslander", opts = {}) {
   const items = filterGallery(filter);
-  const styles = [`<option value="">All styles</option>`, ...GALLERY_STYLES.map((id) => `<option value="${id}"${filter.style === id ? " selected" : ""}>${id}</option>`)].join("");
+  const styles = [`<option value="">All styles</option>`, ...GALLERY_STYLES.map(([id, label]) => `<option value="${id}"${filter.style === id ? " selected" : ""}>${label}</option>`)].join("");
   const cards = items
     .map((item) => {
       const on = item.id === pick ? " active" : "";
@@ -1561,9 +1561,10 @@ export function galleryHtml(filter = {}, pick = "queenslander", opts = {}) {
     </div>
     <div class="templates-grid" id="templates-grid">${cards || `<p class="wizard-note">No templates match those filters.</p>`}</div>
     <div class="templates-place">
-      <label>Foundation<select id="template-foundation">${["stumps", "piers", "slab", "skids"].map((id) => `<option value="${id}"${foundation === id ? " selected" : ""}>${id}</option>`).join("")}</select></label>
+      <label>Foundation<select id="template-foundation">${FOUNDATION_LABELS.map(([id, label]) => `<option value="${id}"${foundation === id ? " selected" : ""}>${label}</option>`).join("")}</select></label>
       <label>Clearance m<input id="template-clearance" type="number" min="0" max="3" step="0.05" value="${Number(opts.clearance ?? 0.45)}" /></label>
       <button type="button" class="chip" id="template-rotate">Rotate 90°</button>
+      <span id="template-turns">Rotation ${(Number(opts.turns) || 0) * 90}°</span>
       <button type="button" class="chip" id="template-place-terrain">Place on Current Terrain</button>
       <button type="button" class="chip" id="template-place-blank">New Blank Site</button>
     </div>

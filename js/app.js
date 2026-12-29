@@ -119,7 +119,7 @@ import {
 } from "./power.js";
 import { cloneRoof, roofFitCount, roofModel } from "./roof.js";
 import { cloneSite, defaultSite, ensureTerrain, groundHeight, normalizeSite, postsForFoundation, seatTerrainUnderPlan, stampStumpHeights, uphillSide } from "./site.js";
-import { applyGalleryPlacement, buildGalleryPlan } from "./gallery.js";
+import { applyGalleryPlacement, buildGalleryPlan, syncGalleryPick } from "./gallery.js";
 import { createMapImport, mapImportHtml } from "./map-ui.js";
 import {
   applyPlacement,
@@ -211,6 +211,7 @@ export function mount(root) {
   let galleryFilter = { style: "", beds: "", baths: "", area: "", search: "" };
   let galleryPick = "queenslander";
   let galleryOpts = { foundation: "stumps", clearance: 0.45, turns: 0 };
+  let galleryFromWizard = false;
   let view3d = null;
   let topViewWanted = false;
   let planExtrudeView = null;
@@ -1004,6 +1005,11 @@ export function mount(root) {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.strokeStyle = "#1f2421";
     ctx.lineWidth = 1.4;
+    ctx.strokeStyle = "#8a8175";
+    for (const deck of plan.decks || []) {
+      ctx.strokeRect(ox + (deck.x - box.minX) * scale, canvas.height - (oz + (deck.z + deck.d - box.minZ) * scale), deck.w * scale, deck.d * scale);
+    }
+    ctx.strokeStyle = "#1f2421";
     for (const wall of plan.walls || []) {
       ctx.beginPath();
       ctx.moveTo(ox + (wall.a[0] - box.minX) * scale, canvas.height - (oz + (wall.a[1] - box.minZ) * scale));
@@ -1012,19 +1018,35 @@ export function mount(root) {
     }
   }
 
-  function renderGallery() {
-    const el = $("#templates-gallery");
-    if (!el) return;
-    el.hidden = false;
-    el.innerHTML = galleryHtml(galleryFilter, galleryPick, galleryOpts);
-    el.querySelectorAll("[data-thumb]").forEach((canvas) => {
+  function paintGalleryThumbs(rootEl) {
+    rootEl.querySelectorAll("[data-thumb]").forEach((canvas) => {
       drawTemplateThumb(canvas, buildGalleryPlan(canvas.dataset.thumb));
     });
   }
 
+  function renderGallery() {
+    const el = $("#templates-gallery");
+    if (!el || el.hidden) return;
+    galleryPick = syncGalleryPick(galleryPick, galleryFilter);
+    el.hidden = false;
+    el.innerHTML = galleryHtml(galleryFilter, galleryPick, galleryOpts);
+    paintGalleryThumbs(el);
+  }
+
   function openGallery() {
-    hideWizard();
+    galleryFromWizard = Boolean(wizardDraft && !$("#setup-wizard")?.hidden);
+    if (galleryFromWizard) {
+      galleryOpts.foundation = wizardDraft.foundation || galleryOpts.foundation;
+      galleryOpts.clearance = wizardDraft.clearance ?? galleryOpts.clearance;
+      const wiz = $("#setup-wizard");
+      if (wiz) wiz.hidden = true;
+    } else {
+      hideWizard();
+    }
     galleryFilter = { style: "", beds: "", baths: "", area: "", search: "" };
+    galleryOpts.turns = 0;
+    const gallery = $("#templates-gallery");
+    if (gallery) gallery.hidden = false;
     renderGallery();
   }
 
@@ -1033,6 +1055,10 @@ export function mount(root) {
     if (el) {
       el.hidden = true;
       el.innerHTML = "";
+    }
+    if (galleryFromWizard && wizardDraft) {
+      galleryFromWizard = false;
+      renderWizard();
     }
   }
 
@@ -1044,7 +1070,9 @@ export function mount(root) {
     if (!next) return;
     checkpoint(state);
     loadPlan(next, false);
+    galleryFromWizard = false;
     closeGallery();
+    hideWizard();
     if (siteMode === "terrain") {
       state.placeMode = true;
       state.terrainMode = false;
@@ -3648,15 +3676,20 @@ export function mount(root) {
   root.addEventListener("input", (e) => {
     if (e.target.id === "template-search") {
       galleryFilter = { ...galleryFilter, search: e.target.value || "" };
+      galleryPick = syncGalleryPick(galleryPick, galleryFilter);
       const grid = $("#templates-grid");
       if (grid) {
-        const keep = e.target.value;
-        renderGallery();
-        const search = $("#template-search");
-        if (search) {
-          search.value = keep;
-          search.focus();
-        }
+        const html = galleryHtml(galleryFilter, galleryPick, galleryOpts);
+        const wrap = document.createElement("div");
+        wrap.innerHTML = html;
+        grid.innerHTML = wrap.querySelector("#templates-grid")?.innerHTML || "";
+        paintGalleryThumbs(grid);
+      }
+      const search = $("#template-search");
+      if (search) {
+        const end = search.value.length;
+        search.focus();
+        search.setSelectionRange(end, end);
       }
       return;
     }
@@ -3702,17 +3735,12 @@ export function mount(root) {
       nudgePlace({ autoSeat: e.target.checked });
       return;
     }
-    if (e.target.id === "template-search") {
-      galleryFilter = { ...galleryFilter, search: e.target.value || "" };
-      requestAnimationFrame(() => renderGallery());
-      return;
-    }
     if (e.target.id === "place-clearance") {
       const n = Number(String(e.target.value).trim().replace(",", "."));
       if (Number.isFinite(n)) applyPlaceFoundation(state.site?.foundation || "stumps", n);
       return;
     }
-    if (e.target.id === "template-search" || e.target.id === "template-style" || e.target.id === "template-beds" || e.target.id === "template-baths" || e.target.id === "template-area") {
+    if (e.target.id === "template-style" || e.target.id === "template-beds" || e.target.id === "template-baths" || e.target.id === "template-area") {
       galleryFilter = {
         search: $("#template-search")?.value || "",
         style: $("#template-style")?.value || "",
@@ -4172,6 +4200,15 @@ export function mount(root) {
         }
       }
       if (openMenu) return;
+    }
+    if (!$("#templates-gallery")?.hidden) {
+      if (e.type === "keydown" && e.key === "Escape") {
+        e.preventDefault();
+        closeGallery();
+      } else if (e.type === "keydown" && e.key === "Enter" && e.target instanceof HTMLElement && e.target.closest("#templates-gallery")) {
+        e.preventDefault();
+      }
+      return;
     }
     if (!$("#setup-wizard").hidden) {
       if (e.type === "keydown" && e.key === "Escape") {

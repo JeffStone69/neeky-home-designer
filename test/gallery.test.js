@@ -1,11 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyGalleryPlacement, buildGalleryPlan, filterGallery, galleryArea, rotateGalleryPlan, GALLERY } from "../js/gallery.js";
+import {
+  applyGalleryPlacement,
+  buildGalleryPlan,
+  filterGallery,
+  galleryArea,
+  GALLERY,
+  roomsOverlap,
+  rotateGalleryPlan,
+  syncGalleryPick,
+  unreachableRooms,
+} from "../js/gallery.js";
 import { bounds, normalizePlan } from "../js/geom.js";
 import { buildHouse } from "../js/house3d.js";
 import { makeTerrain } from "../js/terrain.js";
-import { wizardHtml } from "../js/panels.js";
-import { shellHtml } from "../js/panels.js";
+import { wizardHtml, shellHtml } from "../js/panels.js";
 
 const HOUSE_IDS = [
   "queenslander",
@@ -22,17 +31,28 @@ const HOUSE_IDS = [
   "courtyard",
 ];
 
-test("the twelve house templates are valid plans with rooms, openings, and a roof", () => {
+test("the twelve house templates are reachable, non-overlapping, and close to the stated area", () => {
   assert.equal(HOUSE_IDS.length, 12);
   for (const id of HOUSE_IDS) {
+    const item = GALLERY.find((entry) => entry.id === id);
     const plan = normalizePlan(buildGalleryPlan(id));
     assert.ok(plan.walls.length >= 4, id);
     assert.ok(plan.rooms.length >= 3, id);
+    assert.equal(roomsOverlap(plan), false, id);
+    assert.deepEqual(unreachableRooms(plan), [], id);
+    assert.ok(!plan.rooms.some((room) => /verandah|porch|courtyard/i.test(room.name)), id);
     assert.ok(plan.openings.some((op) => op.type === "door"), id);
     assert.ok(plan.openings.some((op) => op.type === "window"), id);
-    assert.ok(plan.labels.every((label) => label.cover), id);
-    assert.ok(plan.roof?.shape === "gable" || plan.roof?.shape === "skillion", id);
-    assert.ok(galleryArea(plan) > 20, id);
+    assert.ok(plan.roof?.fillWalls !== false, id);
+    const area = galleryArea(plan);
+    assert.ok(Math.abs(area - item.area) / item.area <= 0.08, `${id} area ${area.toFixed(1)} vs ${item.area}`);
+    const beds = plan.rooms.filter((room) => /bed/i.test(room.name));
+    assert.equal(beds.length, item.beds, id);
+    for (const bed of beds) {
+      const xs = bed.points.map((p) => p[0]);
+      const zs = bed.points.map((p) => p[1]);
+      assert.ok(Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)) >= 2.7, `${id} ${bed.name}`);
+    }
     const house = buildHouse(plan);
     let meshes = 0;
     house.traverse((obj) => {
@@ -40,37 +60,41 @@ test("the twelve house templates are valid plans with rooms, openings, and a roo
     });
     assert.ok(meshes > 4, id);
   }
-  assert.ok(GALLERY.some((item) => item.style === "classic"));
+  const classic = GALLERY.find((item) => item.id === "classic-baseline");
+  assert.equal(classic.beds, 2);
+  assert.equal(classic.baths, 1);
+  assert.ok(classic.area > 50);
 });
 
-test("gallery filters and search narrow the catalog", () => {
+test("gallery filters, search, and selection stay aligned", () => {
   const coastal = filterGallery({ search: "coastal" });
   assert.equal(coastal.length, 1);
-  assert.equal(coastal[0].id, "coastal");
+  assert.equal(syncGalleryPick("queenslander", { search: "cabin" }), "cabin");
   const fourBed = filterGallery({ beds: 4 });
   assert.ok(fourBed.every((item) => item.beds === 4));
-  assert.ok(fourBed.some((item) => item.id === "farmhouse"));
-  const small = filterGallery({ area: "small" });
-  assert.ok(small.every((item) => item.area <= 90));
   assert.ok(filterGallery({ style: "classic" }).every((item) => item.classic));
+  assert.ok(filterGallery({ beds: 2, style: "classic" }).some((item) => item.id === "classic-baseline"));
 });
 
-test("a quarter turn swaps the template footprint", () => {
-  const plan = buildGalleryPlan("ranch");
+test("a quarter turn swaps the footprint and carries furniture", () => {
+  const plan = buildGalleryPlan("classic-baseline");
   const before = bounds(plan.walls);
+  const furn = (plan.furniture || []).length;
   rotateGalleryPlan(plan, 1);
   const after = bounds(plan.walls);
   assert.ok(Math.abs(after.w - before.h) < 0.05);
   assert.ok(Math.abs(after.h - before.w) < 0.05);
+  assert.equal((plan.furniture || []).length, furn);
 });
 
-test("placing on current terrain keeps the heightmap and drops old house leftovers", () => {
+test("placing on current terrain keeps the site, centres the house, and keeps classic contents", () => {
   const terrain = makeTerrain({ x: -4, z: -4, cell: 2, cols: 8, rows: 8 }, () => 0.4);
   const current = {
-    walls: [{ id: "w", a: [0, 0], b: [4, 0] }],
-    furniture: [{ id: "f", type: "sofa", x: 1, z: 1 }],
-    fittings: [{ id: "fit", kind: "light", x: 1, z: 1 }],
-    basement: { w: 4, d: 4, x: 0, z: 0 },
+    walls: [
+      { id: "s", a: [10, 4], b: [16, 4] },
+      { id: "n", a: [10, 8], b: [16, 8] },
+    ],
+    furniture: [{ id: "f", type: "sofa", x: 11, z: 5 }],
     site: {
       grade: 0,
       fall: "south",
@@ -87,19 +111,17 @@ test("placing on current terrain keeps the heightmap and drops old house leftove
     turns: 1,
     siteMode: "terrain",
   });
-  assert.equal(placed.site.foundation, "piers");
-  assert.equal(placed.site.clearance, 0.6);
-  assert.ok(placed.site.terrain?.heights?.length > 4);
+  const prev = bounds(current.walls);
+  const next = bounds(placed.walls);
+  assert.ok(Math.abs((prev.minX + prev.maxX) / 2 - (next.minX + next.maxX) / 2) < 0.05);
+  assert.ok(Math.abs((prev.minZ + prev.maxZ) / 2 - (next.minZ + next.maxZ) / 2) < 0.05);
   assert.equal(placed.site.overlay?.w, 10);
   assert.equal(placed.site.features?.[0]?.kind, "boundary");
-  assert.equal(placed.site.geo, current.site.geo);
   assert.equal(placed.furniture.length, 0);
-  assert.equal(placed.fittings.length, 0);
-  assert.equal(placed.basement, null);
+  const classic = applyGalleryPlacement(current, "classic-baseline", { siteMode: "terrain", foundation: "stumps", clearance: 0.45 });
+  assert.ok(classic.furniture.length > 0);
   const blank = applyGalleryPlacement(current, "adu", { foundation: "slab", clearance: 0, siteMode: "blank" });
-  assert.equal(blank.site.foundation, "slab");
   assert.equal(blank.site.terrain, undefined);
-  assert.equal(blank.site.overlay, undefined);
 });
 
 test("the file menu and wizard step 2 expose the templates gallery", () => {

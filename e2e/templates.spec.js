@@ -23,11 +23,9 @@ test("the templates gallery filters, places a house, and undoes in one step", as
   await expect(page.locator('.template-thumb[data-thumb="queenslander"]')).toBeVisible();
 
   await page.locator("#template-search").fill("coastal");
-  await page.locator("#template-search").press("Enter");
   await expect(page.locator(".template-card")).toHaveCount(1);
-  await expect(page.locator('[data-template-id="coastal"]')).toBeVisible();
+  await expect(page.locator('[data-template-id="coastal"]')).toHaveClass(/active/);
 
-  await page.locator('[data-template-id="coastal"]').click();
   await page.locator("#template-foundation").selectOption("slab");
   await page.locator("#template-place-blank").click();
   await expect(page.locator("#templates-gallery")).toBeHidden();
@@ -35,5 +33,15 @@ test("the templates gallery filters, places a house, and undoes in one step", as
 
   await page.click("#undo-btn");
   await expect(page.locator("#status")).toHaveText(before);
+
+  await page.click("#file-btn");
+  await page.locator('[data-f="templates"]').click();
+  await page.locator('[data-template-id="cabin"]').click();
+  await page.locator("#template-place-terrain").click();
+  await expect(page.locator("#place-panel")).toBeVisible();
+  await expect(page.locator("#status")).toContainText("Bush Cabin");
+  await page.click("#undo-btn");
+  await page.locator("#place-close").click();
+  await expect(page.locator("#status")).toContainText("9 rooms");
   expect(errors).toEqual([]);
 });

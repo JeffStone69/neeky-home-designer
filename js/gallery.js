@@ -1,28 +1,38 @@
 // Original house templates for the gallery. Metres, centreline rooms.
 // Layouts are authored here. They are not copied from published plans.
 
+import { DOOR_H, DOOR_W, WIN_H, WIN_SILL, WIN_W } from "./constants.js";
 import { roomsToPlan } from "./generate.js";
-import { bounds, grossFloorArea, normalizePlan, pointInPoly } from "./geom.js";
+import { bounds, grossFloorArea, normalizePlan, pointInPoly, uid } from "./geom.js";
 import { cloneRoof, defaultRoof } from "./roof.js";
 import { cloneSite, defaultSite, normalizeSite, postsForFoundation, stampStumpHeights } from "./site.js";
 import { TEMPLATES, TEMPLATE_ORDER } from "./templates.js";
 import { seatFoundation } from "./place.js";
 
 export const GALLERY_STYLES = [
-  "queenslander",
-  "farmhouse",
-  "barndominium",
-  "ranch",
-  "craftsman",
-  "contemporary",
-  "coastal",
-  "homestead",
-  "cabin",
-  "adu",
-  "split-level",
-  "courtyard",
-  "classic",
+  ["queenslander", "Queenslander"],
+  ["farmhouse", "Farmhouse"],
+  ["barndominium", "Barndominium"],
+  ["ranch", "Ranch"],
+  ["craftsman", "Craftsman"],
+  ["contemporary", "Contemporary"],
+  ["coastal", "Coastal"],
+  ["homestead", "Homestead"],
+  ["cabin", "Cabin"],
+  ["adu", "ADU"],
+  ["split-level", "Split-level"],
+  ["courtyard", "Courtyard"],
+  ["classic", "NHD classic"],
 ];
+
+export const FOUNDATION_LABELS = [
+  ["stumps", "Stumps"],
+  ["piers", "Piers"],
+  ["slab", "Slab"],
+  ["skids", "Skids"],
+];
+
+const SIDE_ORDER = ["north", "east", "south", "west"];
 
 function room(name, x, z, w, h) {
   return { name, x, z, w, h };
@@ -35,9 +45,101 @@ function coverFor(name) {
   return "timber";
 }
 
-function finishPlan(plan, roof) {
+function habitable(name) {
+  return /living|kitchen|dining|bed|study|studio|lounge/i.test(name || "");
+}
+
+function isBed(name) {
+  return /bed/i.test(name || "");
+}
+
+function isBath(name) {
+  return /bath|ensuite/i.test(name || "");
+}
+
+function wallLen(wall) {
+  return Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]);
+}
+
+function wallMid(wall) {
+  return [(wall.a[0] + wall.b[0]) / 2, (wall.a[1] + wall.b[1]) / 2];
+}
+
+function roomsOnWall(plan, wall) {
+  const len = wallLen(wall);
+  if (len < 0.2) return [];
+  const [mx, mz] = wallMid(wall);
+  const nx = -(wall.b[1] - wall.a[1]) / len;
+  const nz = (wall.b[0] - wall.a[0]) / len;
+  return (plan.rooms || []).filter(
+    (room) => pointInPoly([mx + nx * 0.25, mz + nz * 0.25], room.points || []) || pointInPoly([mx - nx * 0.25, mz - nz * 0.25], room.points || []),
+  );
+}
+
+function addDoor(plan, wall, width = DOOR_W) {
+  if ((plan.openings || []).some((op) => op.wallId === wall.id && op.type === "door")) return;
+  plan.openings = plan.openings || [];
+  plan.openings.push({
+    id: uid("d"),
+    type: "door",
+    wallId: wall.id,
+    t: 0.5,
+    width: Math.min(width, Math.max(0.7, wallLen(wall) - 0.2)),
+    height: DOOR_H,
+    sill: 0,
+  });
+}
+
+function addWindow(plan, wall) {
+  if ((plan.openings || []).some((op) => op.wallId === wall.id && op.type === "window")) return;
+  const len = wallLen(wall);
+  if (len < 1.6) return;
+  const hasDoor = (plan.openings || []).some((op) => op.wallId === wall.id && op.type === "door");
+  plan.openings = plan.openings || [];
+  plan.openings.push({
+    id: uid("win"),
+    type: "window",
+    wallId: wall.id,
+    t: hasDoor ? 0.22 : 0.5,
+    width: Math.min(WIN_W, len - (hasDoor ? 1.3 : 0.4)),
+    height: WIN_H,
+    sill: WIN_SILL,
+  });
+}
+
+function circulate(plan) {
+  for (const wall of plan.walls || []) {
+    const rooms = roomsOnWall(plan, wall);
+    if (rooms.length !== 2) continue;
+    const [a, b] = rooms;
+    const hall = /^(hall|entry)$/i.test(a.name) || /^(hall|entry)$/i.test(b.name);
+    const live = /living|kitchen|dining|studio/i.test(a.name) && /living|kitchen|dining|studio/i.test(b.name);
+    const ensuite =
+      (/ensuite/i.test(a.name) && isBed(b.name)) || (/ensuite/i.test(b.name) && isBed(a.name));
+    const bathHall = (isBath(a.name) && /hall|living|entry|studio/i.test(b.name)) || (isBath(b.name) && /hall|living|entry|studio/i.test(a.name));
+    const bedHall = (isBed(a.name) && /hall|living|studio|kitchen/i.test(b.name)) || (isBed(b.name) && /hall|living|studio|kitchen/i.test(a.name));
+    const service = /laundry|study|workshop/i.test(`${a.name} ${b.name}`) && /hall|living|kitchen|dining|studio/i.test(`${a.name} ${b.name}`);
+    if (hall || live || ensuite || bathHall || bedHall || service) addDoor(plan, wall, live ? 2.2 : DOOR_W);
+  }
+  const box = bounds(plan.walls || []);
+  const entry = (plan.walls || []).find((wall) => {
+    const rooms = roomsOnWall(plan, wall);
+    if (rooms.length !== 1) return false;
+    const [mx, mz] = wallMid(wall);
+    const outer = Math.abs(mz - box.minZ) < 0.05 || Math.abs(mz - box.maxZ) < 0.05 || Math.abs(mx - box.minX) < 0.05 || Math.abs(mx - box.maxX) < 0.05;
+    return outer && /living|entry|studio|hall/i.test(rooms[0].name) && wallLen(wall) > 1.4;
+  });
+  if (entry) addDoor(plan, entry, 0.92);
+  for (const wall of plan.walls || []) {
+    const rooms = roomsOnWall(plan, wall);
+    if (rooms.length !== 1 || !habitable(rooms[0].name)) continue;
+    addWindow(plan, wall);
+  }
+}
+
+function finishHouse(plan, roof) {
   const norm = normalizePlan(plan);
-  ensureDoors(norm);
+  circulate(norm);
   const labels = (norm.labels || []).map((label) => ({ ...label, cover: coverFor(label.name) }));
   return {
     ...norm,
@@ -45,7 +147,7 @@ function finishPlan(plan, roof) {
     title: plan.title,
     roof: cloneRoof(roof || defaultRoof()),
     decks: plan.decks || [],
-    floors: plan.floors || [],
+    floors: [],
     furniture: [],
     fittings: [],
     cables: [],
@@ -55,71 +157,27 @@ function finishPlan(plan, roof) {
   };
 }
 
-function ensureDoors(plan) {
-  const rooms = plan.rooms || [];
-  for (const wall of plan.walls || []) {
-    if ((plan.openings || []).some((op) => op.wallId === wall.id)) continue;
-    const len = Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]);
-    if (len < 1.1) continue;
-    const mx = (wall.a[0] + wall.b[0]) / 2;
-    const mz = (wall.a[1] + wall.b[1]) / 2;
-    const dx = wall.b[0] - wall.a[0];
-    const dz = wall.b[1] - wall.a[1];
-    const nx = -dz / len;
-    const nz = dx / len;
-    const left = rooms.find((room) => pointNear(room, mx + nx * 0.2, mz + nz * 0.2));
-    const right = rooms.find((room) => pointNear(room, mx - nx * 0.2, mz - nz * 0.2));
-    if (left && right && left.id !== right.id) {
-      plan.openings.push({ id: `d-${wall.id}`, type: "door", wallId: wall.id, t: 0.5, width: 0.82, height: 2.04, sill: 0 });
-    }
-  }
-  if (!(plan.openings || []).some((op) => op.type === "door" && exteriorWall(plan, op.wallId))) {
-    const box = bounds(plan.walls || []);
-    const south = (plan.walls || []).find((wall) => Math.abs(wall.a[1] - wall.b[1]) < 0.02 && Math.abs(wall.a[1] - box.minZ) < 0.05 && Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]) > 1.2);
-    if (south) plan.openings.push({ id: "d-entry", type: "door", wallId: south.id, t: 0.5, width: 0.92, height: 2.04, sill: 0 });
-  }
-}
-
-function pointNear(room, x, z) {
-  return pointInPoly([x, z], room.points || []);
-}
-
-function exteriorWall(plan, wallId) {
-  const wall = (plan.walls || []).find((item) => item.id === wallId);
-  if (!wall) return false;
-  const box = bounds(plan.walls || []);
-  const mx = (wall.a[0] + wall.b[0]) / 2;
-  const mz = (wall.a[1] + wall.b[1]) / 2;
-  return Math.abs(mx - box.minX) < 0.05 || Math.abs(mx - box.maxX) < 0.05 || Math.abs(mz - box.minZ) < 0.05 || Math.abs(mz - box.maxZ) < 0.05;
-}
-
-function layout(title, rooms, openPairs, roof, decks = []) {
-  const plan = roomsToPlan(rooms, openPairs);
+function layout(title, rooms, roof, decks = []) {
+  const plan = roomsToPlan(rooms, []);
   plan.title = title;
-  plan.decks = decks;
-  return finishPlan(plan, roof);
+  plan.decks = decks.map((deck) => ({ ...deck, id: deck.id || uid("deck") }));
+  return finishHouse(plan, roof);
 }
 
 function queenslander() {
   return layout(
     "Queenslander",
     [
-      room("Verandah", 0, 10, 14, 2.5),
-      room("Living", 0, 5.5, 7, 4.5),
-      room("Kitchen", 7, 5.5, 7, 4.5),
-      room("Hall", 5.5, 3, 3.5, 2.5),
-      room("Bedroom 1", 0, 0, 4.5, 5.5),
-      room("Bedroom 2", 4.5, 0, 4.5, 3),
-      room("Bath", 4.5, 3, 4.5, 2.5),
-      room("Bedroom 3", 9, 0, 5, 5.5),
+      room("Living", 0, 6, 6.5, 5),
+      room("Kitchen", 6.5, 6, 6, 5),
+      room("Bedroom 1", 0, 0, 4, 6),
+      room("Hall", 4, 0, 1.5, 6),
+      room("Bedroom 2", 5.5, 0, 3.5, 3),
+      room("Bath", 5.5, 3, 3.5, 3),
+      room("Bedroom 3", 9, 0, 3.5, 6),
     ],
-    [
-      ["Verandah", "Living"],
-      ["Living", "Kitchen"],
-      ["Living", "Hall"],
-    ],
-    { shape: "skillion", pitch: 12, eave: 0.6, gable: 0.3, high: "north", rainfall: 1600, fillWalls: true },
-    [{ kind: "veranda", name: "Front verandah", x: 0, z: 12.5, w: 14, d: 2.4 }],
+    { shape: "gable", pitch: 25, eave: 0.6, gable: 0.3, high: "north", rainfall: 1600, fillWalls: true },
+    [{ kind: "veranda", name: "Front verandah", x: 0, z: 11, w: 12.5, d: 2.4 }],
   );
 }
 
@@ -127,23 +185,17 @@ function farmhouse() {
   return layout(
     "Modern Farmhouse",
     [
-      room("Living", 0, 8, 10, 6),
-      room("Kitchen", 10, 8, 6, 6),
-      room("Dining", 0, 4, 6, 4),
-      room("Hall", 6, 4, 4, 4),
-      room("Laundry", 10, 4, 6, 4),
       room("Bedroom 1", 0, 0, 4, 4),
       room("Ensuite", 4, 0, 2.5, 4),
-      room("Bedroom 2", 6.5, 0, 3.5, 4),
-      room("Bedroom 3", 10, 0, 3, 4),
-      room("Bedroom 4", 13, 0, 3, 4),
-      room("Bath", 16, 0, 3, 4),
-    ],
-    [
-      ["Living", "Kitchen"],
-      ["Living", "Dining"],
-      ["Dining", "Hall"],
-      ["Bedroom 1", "Ensuite"],
+      room("Bedroom 2", 6.5, 0, 3, 4),
+      room("Bedroom 3", 9.5, 0, 3, 4),
+      room("Bedroom 4", 12.5, 0, 3, 4),
+      room("Hall", 0, 4, 15.5, 1.75),
+      room("Living", 0, 5.75, 8, 7.25),
+      room("Kitchen", 8, 5.75, 3.5, 3.75),
+      room("Dining", 8, 9.5, 3.5, 3.5),
+      room("Laundry", 11.5, 9.5, 4, 3.5),
+      room("Bath", 11.5, 5.75, 4, 3.75),
     ],
     { shape: "gable", pitch: 28, eave: 0.45, gable: 0.3, high: "north", rainfall: 1200, fillWalls: true },
   );
@@ -153,17 +205,13 @@ function barndominium() {
   return layout(
     "Barndominium",
     [
-      room("Workshop", 0, 0, 8, 10),
-      room("Living", 8, 5, 8, 5),
-      room("Kitchen", 8, 2.5, 4, 2.5),
-      room("Bath", 12, 2.5, 2, 2.5),
-      room("Ensuite", 14, 2.5, 2, 2.5),
-      room("Bedroom 1", 8, 0, 4, 2.5),
-      room("Bedroom 2", 12, 0, 4, 2.5),
-    ],
-    [
-      ["Living", "Kitchen"],
-      ["Workshop", "Living"],
+      room("Workshop", 0, 0, 7, 11),
+      room("Bedroom 1", 7, 0, 4.5, 3.25),
+      room("Bedroom 2", 11.5, 0, 4.5, 3.25),
+      room("Kitchen", 7, 3.25, 4.5, 3.25),
+      room("Bath", 11.5, 3.25, 2.25, 3.25),
+      room("Ensuite", 13.75, 3.25, 2.25, 3.25),
+      room("Living", 7, 6.5, 9, 4.5),
     ],
     { shape: "gable", pitch: 18, eave: 0.4, gable: 0.25, high: "east", rainfall: 1000, fillWalls: true },
   );
@@ -173,19 +221,15 @@ function ranch() {
   return layout(
     "Ranch",
     [
-      room("Living", 0, 4, 8, 5),
-      room("Kitchen", 8, 4, 5, 5),
-      room("Dining", 13, 4, 5, 5),
-      room("Bedroom 1", 0, 0, 4.5, 4),
-      room("Bath", 4.5, 0, 3, 4),
-      room("Bedroom 2", 7.5, 0, 3.5, 4),
-      room("Bedroom 3", 11, 0, 3.5, 4),
-      room("Ensuite", 14.5, 0, 3.5, 4),
-    ],
-    [
-      ["Living", "Kitchen"],
-      ["Kitchen", "Dining"],
-      ["Bedroom 1", "Bath"],
+      room("Bedroom 1", 0, 0, 4, 3.5),
+      room("Ensuite", 4, 0, 2.5, 3.5),
+      room("Bath", 6.5, 0, 2.25, 3.5),
+      room("Bedroom 2", 8.75, 0, 2.75, 3.5),
+      room("Bedroom 3", 11.5, 0, 2.75, 3.5),
+      room("Hall", 0, 3.5, 14.25, 1.5),
+      room("Living", 0, 5, 7, 5.5),
+      room("Kitchen", 7, 5, 3.5, 5.5),
+      room("Dining", 10.5, 5, 3.75, 5.5),
     ],
     { shape: "gable", pitch: 16, eave: 0.5, gable: 0.25, high: "north", rainfall: 900, fillWalls: true },
   );
@@ -195,19 +239,16 @@ function craftsman() {
   return layout(
     "Craftsman Bungalow",
     [
-      room("Porch", 2, 8, 6, 2),
-      room("Living", 0, 4, 6, 4),
-      room("Kitchen", 6, 4, 4, 4),
-      room("Bedroom 1", 0, 0, 3.5, 4),
-      room("Bath", 3.5, 0, 2.5, 4),
-      room("Bedroom 2", 6, 0, 2, 4),
-      room("Bedroom 3", 8, 0, 2, 4),
-    ],
-    [
-      ["Porch", "Living"],
-      ["Living", "Kitchen"],
+      room("Bedroom 1", 0, 0, 3, 4),
+      room("Bedroom 2", 3, 0, 3, 4),
+      room("Bath", 6, 0, 2.25, 4),
+      room("Bedroom 3", 8.25, 0, 2.75, 4),
+      room("Hall", 0, 4, 11, 1.5),
+      room("Living", 0, 5.5, 6.5, 4.5),
+      room("Kitchen", 6.5, 5.5, 4.5, 4.5),
     ],
     { shape: "gable", pitch: 32, eave: 0.55, gable: 0.35, high: "north", rainfall: 1100, fillWalls: true },
+    [{ kind: "veranda", name: "Front porch", x: 1.5, z: -2.2, w: 5.5, d: 2.2 }],
   );
 }
 
@@ -215,19 +256,16 @@ function pavilion() {
   return layout(
     "Contemporary Pavilion",
     [
-      room("Living", 0, 5, 12, 6),
-      room("Kitchen", 12, 5, 5, 6),
-      room("Bedroom 1", 0, 0, 5, 5),
-      room("Ensuite", 5, 0, 3, 5),
-      room("Bedroom 2", 8, 0, 4.5, 5),
-      room("Bedroom 3", 12.5, 0, 4.5, 2.5),
-      room("Bath", 12.5, 2.5, 4.5, 2.5),
+      room("Bedroom 1", 0, 0, 3.5, 4.25),
+      room("Ensuite", 3.5, 0, 2.25, 4.25),
+      room("Bedroom 2", 5.75, 0, 3.25, 4.25),
+      room("Bedroom 3", 9, 0, 3.25, 4.25),
+      room("Bath", 12.25, 0, 2.25, 4.25),
+      room("Hall", 0, 4.25, 14.5, 1.5),
+      room("Living", 0, 5.75, 9.5, 5.75),
+      room("Kitchen", 9.5, 5.75, 5, 5.75),
     ],
-    [
-      ["Living", "Kitchen"],
-      ["Bedroom 1", "Ensuite"],
-    ],
-    { shape: "skillion", pitch: 8, eave: 0.8, gable: 0.4, high: "north", rainfall: 1000, fillWalls: false },
+    { shape: "skillion", pitch: 8, eave: 0.8, gable: 0.4, high: "north", rainfall: 1000, fillWalls: true },
   );
 }
 
@@ -235,15 +273,15 @@ function coastal() {
   return layout(
     "Coastal Cottage",
     [
-      room("Living", 0, 4, 6, 4.5),
-      room("Kitchen", 6, 4, 4, 4.5),
-      room("Bedroom 1", 0, 0, 4, 4),
-      room("Bath", 4, 0, 2.5, 4),
-      room("Bedroom 2", 6.5, 0, 3.5, 4),
+      room("Bedroom 1", 0, 0, 3.5, 3),
+      room("Bath", 3.5, 0, 2.25, 3),
+      room("Bedroom 2", 5.75, 0, 3.25, 3),
+      room("Hall", 0, 3, 9, 1.25),
+      room("Living", 0, 4.25, 5.5, 4.25),
+      room("Kitchen", 5.5, 4.25, 3.5, 4.25),
     ],
-    [["Living", "Kitchen"]],
     { shape: "gable", pitch: 26, eave: 0.4, gable: 0.25, high: "north", rainfall: 1400, fillWalls: true },
-    [{ kind: "deck", name: "Coast deck", x: 0, z: 8.5, w: 10, d: 2.2 }],
+    [{ kind: "deck", name: "Coast deck", x: 0, z: 8.5, w: 9, d: 2.2 }],
   );
 }
 
@@ -251,24 +289,18 @@ function homestead() {
   return layout(
     "Country Homestead",
     [
-      room("Living", 0, 8, 9, 6),
-      room("Kitchen", 9, 8, 6, 6),
-      room("Dining", 15, 8, 5, 6),
-      room("Study", 0, 4, 4, 4),
-      room("Hall", 4, 4, 8, 4),
-      room("Laundry", 12, 4, 4, 4),
-      room("Bath", 16, 4, 4, 4),
-      room("Bedroom 1", 0, 0, 5, 4),
-      room("Ensuite", 5, 0, 3, 4),
-      room("Bedroom 2", 8, 0, 4, 4),
-      room("Bedroom 3", 12, 0, 4, 4),
-      room("Bedroom 4", 16, 0, 4, 4),
-    ],
-    [
-      ["Living", "Kitchen"],
-      ["Kitchen", "Dining"],
-      ["Living", "Hall"],
-      ["Bedroom 1", "Ensuite"],
+      room("Bedroom 1", 0, 0, 4, 3.5),
+      room("Ensuite", 4, 0, 2.5, 3.5),
+      room("Bedroom 2", 6.5, 0, 3.75, 3.5),
+      room("Bedroom 3", 10.25, 0, 3.75, 3.5),
+      room("Bedroom 4", 14, 0, 4, 3.5),
+      room("Hall", 0, 3.5, 18, 1.75),
+      room("Study", 0, 5.25, 4, 2.5),
+      room("Laundry", 4, 5.25, 3, 2.5),
+      room("Bath", 7, 5.25, 2.75, 2.5),
+      room("Living", 0, 7.75, 8, 5.5),
+      room("Kitchen", 8, 7.75, 5, 5.5),
+      room("Dining", 13, 7.75, 5, 5.5),
     ],
     { shape: "gable", pitch: 24, eave: 0.5, gable: 0.3, high: "north", rainfall: 800, fillWalls: true },
   );
@@ -278,12 +310,11 @@ function cabin() {
   return layout(
     "Bush Cabin",
     [
-      room("Living", 0, 2.5, 5, 3.5),
-      room("Kitchen", 5, 2.5, 2.5, 3.5),
-      room("Bedroom 1", 0, 0, 4.5, 2.5),
-      room("Bath", 4.5, 0, 3, 2.5),
+      room("Bedroom 1", 0, 0, 4.25, 3),
+      room("Bath", 4.25, 0, 2.75, 3),
+      room("Living", 0, 3, 4.5, 3),
+      room("Kitchen", 4.5, 3, 2.5, 3),
     ],
-    [["Living", "Kitchen"]],
     { shape: "skillion", pitch: 14, eave: 0.35, gable: 0.2, high: "north", rainfall: 1200, fillWalls: true },
   );
 }
@@ -292,15 +323,10 @@ function adu() {
   return layout(
     "ADU Studio",
     [
-      room("Studio", 0, 2.25, 5, 3.5),
-      room("Kitchen", 5, 2.25, 2.25, 3.5),
       room("Bath", 0, 0, 2.5, 2.25),
-      room("Laundry", 2.5, 0, 2.25, 2.25),
-      room("Entry", 4.75, 0, 2.5, 2.25),
-    ],
-    [
-      ["Studio", "Kitchen"],
-      ["Entry", "Studio"],
+      room("Entry", 2.5, 0, 2.25, 2.25),
+      room("Kitchen", 4.75, 0, 2.25, 2.25),
+      room("Studio", 0, 2.25, 7, 3.25),
     ],
     { shape: "skillion", pitch: 10, eave: 0.3, gable: 0.2, high: "south", rainfall: 1000, fillWalls: true },
   );
@@ -310,18 +336,15 @@ function splitLevel() {
   return layout(
     "Narrow-Lot Split-Level",
     [
-      room("Lower living", 0, 0, 7, 6),
-      room("Lower kitchen", 0, 6, 7, 4),
-      room("Hall", 0, 10, 2.5, 6),
-      room("Upper bedroom 1", 2.5, 10, 4.5, 3),
-      room("Upper bath", 2.5, 13, 4.5, 3),
-      room("Upper bedroom 2", 0, 16, 3.5, 4),
-      room("Upper bedroom 3", 3.5, 16, 3.5, 4),
-      room("Upper ensuite", 0, 20, 7, 3),
-    ],
-    [
-      ["Lower living", "Lower kitchen"],
-      ["Lower kitchen", "Hall"],
+      room("Living", 0, 0, 7.5, 5.5),
+      room("Kitchen", 0, 5.5, 7.5, 3.5),
+      room("Hall", 0, 9, 1.5, 5.25),
+      room("Bedroom 1", 1.5, 9, 3.5, 3.5),
+      room("Ensuite", 5, 9, 2.5, 3.5),
+      room("Bath", 1.5, 12.5, 6, 1.75),
+      room("Hall", 0, 14.25, 7.5, 1.25),
+      room("Bedroom 2", 0, 15.5, 3.75, 2.75),
+      room("Bedroom 3", 3.75, 15.5, 3.75, 2.75),
     ],
     { shape: "skillion", pitch: 12, eave: 0.35, gable: 0.2, high: "north", rainfall: 1100, fillWalls: true },
   );
@@ -331,17 +354,16 @@ function courtyard() {
   return layout(
     "Courtyard U-Shape",
     [
-      room("Bath", 0, 0, 4.5, 4),
-      room("Bedroom 1", 0, 4, 4.5, 5),
-      room("Ensuite", 0, 9, 4.5, 4),
-      room("Living", 4.5, 0, 8, 4),
-      room("Kitchen", 12.5, 0, 4.5, 4),
-      room("Bedroom 2", 12.5, 4, 4.5, 5),
-      room("Bedroom 3", 12.5, 9, 4.5, 4),
-    ],
-    [
-      ["Living", "Kitchen"],
-      ["Kitchen", "Bedroom 2"],
+      room("Living", 0, 0, 9, 5),
+      room("Kitchen", 9, 0, 6.5, 5),
+      room("Hall", 0, 5, 15.5, 1.25),
+      room("Hall", 4.5, 6.25, 1.25, 8.5),
+      room("Bedroom 1", 0, 6.25, 4.5, 3.5),
+      room("Ensuite", 0, 9.75, 4.5, 2.75),
+      room("Bedroom 3", 0, 12.5, 4.5, 3.25),
+      room("Hall", 9.75, 6.25, 1.25, 6.75),
+      room("Bath", 11, 6.25, 4.5, 3),
+      room("Bedroom 2", 11, 9.25, 4.5, 3.75),
     ],
     { shape: "gable", pitch: 20, eave: 0.4, gable: 0.25, high: "north", rainfall: 1000, fillWalls: true },
   );
@@ -364,14 +386,19 @@ const HOUSES = [
 
 function classicMeta(id) {
   const item = TEMPLATES[id];
+  const plan = normalizePlan(item.build());
+  const names = (plan.rooms || []).map((room) => room.name);
+  const beds = names.filter((name) => /bed/i.test(name)).length;
+  const baths = names.filter((name) => /bath|ensuite/i.test(name)).length;
+  const area = Math.round(grossFloorArea(plan.walls || []));
   return {
     id: `classic-${id}`,
     name: item.name,
     style: "classic",
-    beds: id === "fabshack" || id === "mccarrs" ? 1 : id === "castello" ? 1 : 3,
-    baths: 1,
-    area: id === "baseline" ? 54 : id === "hilltop" ? 80 : 60,
-    detail: item.detail,
+    beds,
+    baths,
+    area,
+    detail: `${item.detail} · ${area} m²`,
     classic: true,
     build: () => item.build(),
   };
@@ -405,6 +432,12 @@ export function filterGallery({ style = "", beds = "", baths = "", area = "", se
   });
 }
 
+export function syncGalleryPick(pick, filter) {
+  const items = filterGallery(filter);
+  if (items.some((item) => item.id === pick)) return pick;
+  return items[0]?.id || "";
+}
+
 function spin(x, z, turns) {
   let px = x;
   let pz = z;
@@ -424,32 +457,69 @@ function spinBox(x, z, w, d, turns) {
   return { x: Math.min(...xs), z: Math.min(...zs), w: Math.max(...xs) - Math.min(...xs), d: Math.max(...zs) - Math.min(...zs) };
 }
 
+function rotateSide(side, turns) {
+  const i = SIDE_ORDER.indexOf(side);
+  if (i < 0) return side;
+  return SIDE_ORDER[(i + turns) % 4];
+}
+
+function shiftPlan(plan, dx, dz) {
+  const move = (p) => {
+    if (!p) return p;
+    p[0] = Math.round((p[0] + dx) * 1000) / 1000;
+    p[1] = Math.round((p[1] + dz) * 1000) / 1000;
+    return p;
+  };
+  for (const wall of plan.walls || []) {
+    move(wall.a);
+    move(wall.b);
+  }
+  for (const label of plan.labels || []) if (label.at) move(label.at);
+  for (const item of [...(plan.furniture || []), ...(plan.fittings || []), ...(plan.fixtures || []), ...(plan.equipment || []), ...(plan.stumps || []), ...(plan.steps || [])]) {
+    item.x += dx;
+    item.z += dz;
+  }
+  for (const deck of [...(plan.decks || []), ...(plan.floors || [])]) {
+    deck.x += dx;
+    deck.z += dz;
+  }
+  for (const seg of [...(plan.cables || []), ...(plan.pipes || [])]) {
+    move(seg.a);
+    move(seg.b);
+  }
+}
+
 export function rotateGalleryPlan(plan, turns = 0) {
   const n = ((Number(turns) % 4) + 4) % 4;
   if (!n || !plan) return plan;
+  const ang = -n * (Math.PI / 2);
   for (const wall of plan.walls || []) {
     wall.a = spin(wall.a[0], wall.a[1], n);
     wall.b = spin(wall.b[0], wall.b[1], n);
   }
   for (const label of plan.labels || []) if (label.at) label.at = spin(label.at[0], label.at[1], n);
+  for (const item of [...(plan.furniture || []), ...(plan.fittings || []), ...(plan.fixtures || []), ...(plan.stumps || [])]) {
+    const p = spin(item.x, item.z, n);
+    item.x = p[0];
+    item.z = p[1];
+    if (item.rot != null) item.rot = (item.rot || 0) + ang;
+  }
+  for (const step of plan.steps || []) {
+    const p = spin(step.x, step.z, n);
+    step.x = p[0];
+    step.z = p[1];
+    step.rot = (step.rot || 0) + ang;
+  }
   for (const deck of plan.decks || []) Object.assign(deck, spinBox(deck.x, deck.z, deck.w, deck.d, n));
   for (const floor of plan.floors || []) Object.assign(floor, spinBox(floor.x, floor.z, floor.w, floor.d, n));
-  const pts = [];
-  for (const wall of plan.walls || []) pts.push(wall.a, wall.b);
-  if (!pts.length) return plan;
-  const minX = Math.min(...pts.map((p) => p[0]));
-  const minZ = Math.min(...pts.map((p) => p[1]));
-  if (minX || minZ) {
-    for (const wall of plan.walls || []) {
-      wall.a = [wall.a[0] - minX, wall.a[1] - minZ];
-      wall.b = [wall.b[0] - minX, wall.b[1] - minZ];
-    }
-    for (const label of plan.labels || []) if (label.at) label.at = [label.at[0] - minX, label.at[1] - minZ];
-    for (const deck of plan.decks || []) {
-      deck.x -= minX;
-      deck.z -= minZ;
-    }
+  for (const item of plan.equipment || []) Object.assign(item, spinBox(item.x, item.z, item.w || 0, item.d || 0, n));
+  for (const seg of [...(plan.cables || []), ...(plan.pipes || [])]) {
+    if (seg.a) seg.a = spin(seg.a[0], seg.a[1], n);
+    if (seg.b) seg.b = spin(seg.b[0], seg.b[1], n);
   }
+  if (plan.roof) plan.roof = cloneRoof({ ...plan.roof, high: rotateSide(plan.roof.high, n) });
+  const box = bounds(plan.walls || []);
+  if (box && (box.minX || box.minZ)) shiftPlan(plan, -box.minX, -box.minZ);
   return plan;
 }
 
@@ -466,25 +536,28 @@ export function applyGalleryPlacement(current, templateId, opts = {}) {
   const foundation = ["stumps", "piers", "slab", "skids"].includes(opts.foundation) ? opts.foundation : "stumps";
   const clearance = clampClearance(opts.clearance);
   const keepTerrain = opts.siteMode !== "blank";
-  const site = keepTerrain && current?.site ? cloneSite(current.site) : defaultSite();
-  site.foundation = foundation;
-  site.clearance = clearance;
+  if (keepTerrain && current?.walls?.length) {
+    const prev = bounds(current.walls);
+    const next = bounds(built.walls || []);
+    if (prev && next) {
+      const dx = (prev.minX + prev.maxX) / 2 - (next.minX + next.maxX) / 2;
+      const dz = (prev.minZ + prev.maxZ) / 2 - (next.minZ + next.maxZ) / 2;
+      shiftPlan(built, dx, dz);
+    }
+  }
   const plan = {
     ...built,
-    site: normalizeSite(site),
-    furniture: [],
-    fittings: [],
-    cables: [],
-    fixtures: [],
-    pipes: [],
-    equipment: [],
+    furniture: (built.furniture || []).map((item) => ({ ...item })),
+    fittings: (built.fittings || []).map((item) => ({ ...item })),
+    cables: (built.cables || []).map((item) => ({ ...item, a: [...item.a], b: [...item.b] })),
+    fixtures: (built.fixtures || []).map((item) => ({ ...item })),
+    pipes: (built.pipes || []).map((item) => ({ ...item, a: [...item.a], b: [...item.b] })),
+    equipment: (built.equipment || []).map((item) => ({ ...item })),
     basement: null,
     bunker: null,
-    mep: { wetWalls: [], ducts: [], nodes: [] },
   };
-  if (keepTerrain && current?.site) {
-    plan.site = { ...cloneSite(current.site), foundation, clearance };
-  }
+  if (keepTerrain && current?.site) plan.site = { ...cloneSite(current.site), foundation, clearance };
+  else plan.site = normalizeSite({ ...defaultSite(), foundation, clearance });
   const box = bounds(plan.walls || []);
   plan.stumps = stampStumpHeights(postsForFoundation(box, plan.site), plan.site, plan);
   if (keepTerrain) seatFoundation(plan, { anchorTerrain: true });
@@ -493,4 +566,51 @@ export function applyGalleryPlacement(current, templateId, opts = {}) {
 
 export function galleryArea(plan) {
   return grossFloorArea(plan?.walls || []);
+}
+
+export function roomsOverlap(plan) {
+  const rooms = plan.rooms || [];
+  for (let i = 0; i < rooms.length; i++) {
+    for (let j = i + 1; j < rooms.length; j++) {
+      const a = rooms[i];
+      const b = rooms[j];
+      if (!a.points?.length || !b.points?.length) continue;
+      const hit = a.points.some((p) => pointInPoly(p, b.points)) || b.points.some((p) => pointInPoly(p, a.points));
+      if (hit) {
+        const ac = a.labelAt || a.points[0];
+        const bc = b.labelAt || b.points[0];
+        if (pointInPoly(ac, b.points) || pointInPoly(bc, a.points)) return true;
+        return false;
+      }
+    }
+  }
+  return false;
+}
+
+export function unreachableRooms(plan) {
+  const rooms = plan.rooms || [];
+  if (!rooms.length) return [];
+  const links = new Map(rooms.map((room) => [room.id, new Set()]));
+  for (const op of plan.openings || []) {
+    if (op.type !== "door") continue;
+    const wall = (plan.walls || []).find((item) => item.id === op.wallId);
+    if (!wall) continue;
+    const touching = roomsOnWall(plan, wall);
+    if (touching.length === 2) {
+      links.get(touching[0].id)?.add(touching[1].id);
+      links.get(touching[1].id)?.add(touching[0].id);
+    }
+  }
+  const start = rooms.find((room) => /living|studio|entry|hall/i.test(room.name)) || rooms[0];
+  const seen = new Set([start.id]);
+  const queue = [start.id];
+  while (queue.length) {
+    const id = queue.pop();
+    for (const next of links.get(id) || []) {
+      if (seen.has(next)) continue;
+      seen.add(next);
+      queue.push(next);
+    }
+  }
+  return rooms.filter((room) => !seen.has(room.id)).map((room) => room.name);
 }
