@@ -240,6 +240,40 @@ function centroid(pts) {
   return [x / pts.length, z / pts.length];
 }
 
+function interiorPoint(pts) {
+  const avg = centroid(pts);
+  if (pointInPoly(avg, pts)) return avg;
+  const xs = pts.map((p) => p[0]);
+  const zs = pts.map((p) => p[1]);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minZ = Math.min(...zs);
+  const maxZ = Math.max(...zs);
+  let best = null;
+  let bestD = -1;
+  for (let i = 1; i < 12; i++) {
+    for (let j = 1; j < 12; j++) {
+      const p = [minX + ((maxX - minX) * i) / 12, minZ + ((maxZ - minZ) * j) / 12];
+      if (!pointInPoly(p, pts)) continue;
+      let edge = Infinity;
+      for (let k = 0; k < pts.length; k++) {
+        const a = pts[k];
+        const b = pts[(k + 1) % pts.length];
+        const dx = b[0] - a[0];
+        const dz = b[1] - a[1];
+        const len2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / len2));
+        edge = Math.min(edge, Math.hypot(p[0] - (a[0] + dx * t), p[1] - (a[1] + dz * t)));
+      }
+      if (edge > bestD) {
+        best = p;
+        bestD = edge;
+      }
+    }
+  }
+  return best || avg;
+}
+
 function angle(from, to) {
   return Math.atan2(to[1] - from[1], to[0] - from[0]);
 }
@@ -333,7 +367,7 @@ export function computeRooms(walls) {
       if (cycle.length < 3) continue;
       const pts = cycle.map((h) => verts[h.from]);
       const area = shoelace(pts);
-      const c = centroid(pts);
+      const c = interiorPoint(pts);
       const base = `rm_${c[0].toFixed(2)}_${c[1].toFixed(2)}`;
       let id = base;
       let n = 2;
