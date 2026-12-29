@@ -1818,6 +1818,111 @@
   }
 }
 
+.templates-gallery {
+  position: absolute;
+  inset: 0;
+  z-index: 82;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 28px 16px;
+  overflow: auto;
+  background: rgb(28 25 23 / 0.28);
+}
+
+.templates-gallery[hidden] {
+  display: none;
+}
+
+.templates-card {
+  width: min(980px, 100%);
+  max-height: calc(100vh - 56px);
+  overflow: auto;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+.templates-head,
+.templates-filters,
+.templates-place {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.templates-head {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.templates-filters label,
+.templates-place label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font: 500 12px var(--font);
+  color: var(--ink);
+}
+
+.templates-filters input,
+.templates-filters select,
+.templates-place input,
+.templates-place select {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+}
+
+.templates-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.template-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid rgba(31, 36, 33, 0.18);
+  border-radius: 8px;
+  background: #f7f4ec;
+  color: #1f2421;
+  text-align: left;
+  cursor: pointer;
+}
+
+.template-card.active {
+  border-color: #2d5a4c;
+  box-shadow: inset 0 0 0 1px #2d5a4c;
+}
+
+.template-card span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.template-thumb {
+  width: 100%;
+  height: 96px;
+  background: #efeae0;
+  border-radius: 6px;
+}
+
+.templates-place .chip {
+  color: #1f2421;
+  background: #f3efe6;
+  border: 1px solid rgba(31, 36, 33, 0.18);
+}
+
 .setup-wizard {
   position: absolute;
   inset: 0;
@@ -2837,25 +2942,25 @@ function computeRooms(walls) {
 }
 function assignLabels(rooms, labels) {
   const used = /* @__PURE__ */ new Set();
-  for (const room2 of rooms) {
+  for (const room3 of rooms) {
     let best = null;
     let bestD = Infinity;
     for (let i = 0; i < labels.length; i++) {
       if (used.has(i)) continue;
-      if (pointInPoly(labels[i].at, room2.points)) {
+      if (pointInPoly(labels[i].at, room3.points)) {
         best = i;
         bestD = 0;
         break;
       }
-      const d = dist(labels[i].at, room2.centroid);
+      const d = dist(labels[i].at, room3.centroid);
       if (d < bestD) {
         bestD = d;
         best = i;
       }
     }
     if (best != null && bestD < 4) {
-      room2.name = labels[best].name;
-      if (labels[best].cover) room2.cover = labels[best].cover;
+      room3.name = labels[best].name;
+      if (labels[best].cover) room3.cover = labels[best].cover;
       used.add(best);
     }
   }
@@ -2950,10 +3055,10 @@ function bounds(walls) {
   }
   return { minX, minZ, maxX, maxZ, w: maxX - minX, h: maxZ - minZ };
 }
-function insetArea(room2) {
-  const a = room2.area;
-  const peri2 = room2.points.reduce((s, p, i) => {
-    const q = room2.points[(i + 1) % room2.points.length];
+function insetArea(room3) {
+  const a = room3.area;
+  const peri2 = room3.points.reduce((s, p, i) => {
+    const q = room3.points[(i + 1) % room3.points.length];
     return s + dist(p, q);
   }, 0);
   return Math.max(0.1, a - peri2 * WALL_THICK / 2);
@@ -3100,13 +3205,13 @@ function dimensionBox(walls, mode = "centreline", thick = WALL_THICK) {
   const maxZ = b.maxZ + delta;
   return { minX, minZ, maxX, maxZ, w: maxX - minX, h: maxZ - minZ, mode };
 }
-function internalArea(room2, thick = WALL_THICK) {
-  const inset = offsetPolygon(room2.points, -thick / 2);
+function internalArea(room3, thick = WALL_THICK) {
+  const inset = offsetPolygon(room3.points, -thick / 2);
   if (inset) {
     const a = Math.abs(shoelace(inset));
     if (Number.isFinite(a) && a > 0) return a;
   }
-  return insetArea(room2);
+  return insetArea(room3);
 }
 function grossFloorArea(walls, thick = WALL_THICK) {
   const ring = outerRing(walls);
@@ -5690,7 +5795,7 @@ function roomsOf(plan) {
   return assignLabels(computeRooms(walls), plan.labels || plan.rooms || []);
 }
 function roomAt(rooms, x, z) {
-  return rooms.find((room2) => pointInPoly([x, z], room2.points)) || null;
+  return rooms.find((room3) => pointInPoly([x, z], room3.points)) || null;
 }
 function add(list, severity, code, clause, text) {
   list.push({ severity, code, clause, text: `${text} (${clause})` });
@@ -5928,7 +6033,7 @@ function auChecks(plan) {
     const z = Number(fitting.z);
     if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
     const h = fittingMountH(fitting);
-    const room2 = roomAt(rooms, x, z);
+    const room3 = roomAt(rooms, x, z);
     const wet = wetZoneAt(plan, x, z);
     if (fitting.kind === "board") {
       if (h > MAIN_SWITCH_MAX_H + 1e-9) {
@@ -5937,8 +6042,8 @@ function auChecks(plan) {
       if (wet && wet.zone <= 3 && (wet.kind === "shower" || wet.kind === "bath")) {
         add(checks, "error", "board-wet", "AS/NZS 3000 cl. 2.10.2.5", "Switchboard sits in a bath or shower zone");
       }
-      if (room2 && WET_ROOM.test(room2.name || "") && wet && wet.zone <= 3) {
-        add(checks, "error", "board-wet-room", "AS/NZS 3000 cl. 2.10.2.5", `Switchboard sits in ${room2.name}`);
+      if (room3 && WET_ROOM.test(room3.name || "") && wet && wet.zone <= 3) {
+        add(checks, "error", "board-wet-room", "AS/NZS 3000 cl. 2.10.2.5", `Switchboard sits in ${room3.name}`);
       }
       for (const sink of sinksOf(plan)) {
         if (Math.hypot(x - sink.x, z - sink.z) < 0.35) {
@@ -5966,8 +6071,8 @@ function auChecks(plan) {
       if (blocked) {
         add(checks, "error", "board-clear", "AS/NZS 3000 cl. 2.10.2.2", "Switchboard front clearance is under 0.60 m");
       }
-      if (room2 && HALL.test(room2.name || "")) {
-        add(checks, "warning", "board-egress", "AS/NZS 3000 cl. 2.10.2.5", `Switchboard is in ${room2.name}; a corridor cupboard needs doors sealed against smoke`);
+      if (room3 && HALL.test(room3.name || "")) {
+        add(checks, "warning", "board-egress", "AS/NZS 3000 cl. 2.10.2.5", `Switchboard is in ${room3.name}; a corridor cupboard needs doors sealed against smoke`);
       }
     }
     if (WET_KINDS.has(fitting.kind)) {
@@ -5989,8 +6094,8 @@ function auChecks(plan) {
       if (wet && wet.zone === 3 && h < WET_FLOOR_MIN_H - 1e-9) {
         add(checks, "error", "wet-zone3-h", "AS/NZS 3000 cl. 6.2.4", `${fitting.kind === "switch" ? "Switch" : "Power point"} in Zone 3 is under 0.30 m AFFL`);
       }
-      if (room2 && WET_ROOM.test(room2.name || "") && h < WET_FLOOR_MIN_H - 1e-9) {
-        add(checks, "error", "wet-floor-h", "AS/NZS 3000 cl. 6.2.4.2", `${fitting.kind === "switch" ? "Switch" : "Power point"} in ${room2.name} is under 0.30 m AFFL`);
+      if (room3 && WET_ROOM.test(room3.name || "") && h < WET_FLOOR_MIN_H - 1e-9) {
+        add(checks, "error", "wet-floor-h", "AS/NZS 3000 cl. 6.2.4.2", `${fitting.kind === "switch" ? "Switch" : "Power point"} in ${room3.name} is under 0.30 m AFFL`);
       }
       for (const cooker of cookingOf(plan)) {
         const box = furnitureBox(cooker);
@@ -6017,22 +6122,22 @@ function auChecks(plan) {
   }
   if (electricalOn && rooms.length) {
     const smokes = fittings.filter((f) => f.kind === "smoke");
-    const bedrooms = rooms.filter((room2) => BEDROOM.test(room2.name || ""));
-    const halls = rooms.filter((room2) => HALL.test(room2.name || ""));
-    for (const room2 of bedrooms) {
-      if (!smokes.some((s) => pointInPoly([s.x, s.z], room2.points))) {
-        add(checks, "error", "smoke-bedroom", "AS 3786 / QLD", `No smoke alarm in ${room2.name}`);
+    const bedrooms = rooms.filter((room3) => BEDROOM.test(room3.name || ""));
+    const halls = rooms.filter((room3) => HALL.test(room3.name || ""));
+    for (const room3 of bedrooms) {
+      if (!smokes.some((s) => pointInPoly([s.x, s.z], room3.points))) {
+        add(checks, "error", "smoke-bedroom", "AS 3786 / QLD", `No smoke alarm in ${room3.name}`);
       }
     }
     if (halls.length) {
-      for (const room2 of halls) {
-        if (!smokes.some((s) => pointInPoly([s.x, s.z], room2.points))) {
-          add(checks, "error", "smoke-hall", "AS 3786 / QLD", `No smoke alarm in ${room2.name}`);
+      for (const room3 of halls) {
+        if (!smokes.some((s) => pointInPoly([s.x, s.z], room3.points))) {
+          add(checks, "error", "smoke-hall", "AS 3786 / QLD", `No smoke alarm in ${room3.name}`);
         }
       }
     } else if (bedrooms.length && !smokes.some((s) => {
-      const room2 = roomAt(rooms, s.x, s.z);
-      return room2 && !BEDROOM.test(room2.name || "");
+      const room3 = roomAt(rooms, s.x, s.z);
+      return room3 && !BEDROOM.test(room3.name || "");
     })) {
       add(checks, "error", "smoke-path", "AS 3786 / QLD", "No smoke alarm between the bedrooms and the rest of the storey");
     }
@@ -6072,9 +6177,9 @@ function auChecks(plan) {
     }
   }
   for (const battery of batteriesOf(plan)) {
-    const room2 = roomAt(rooms, battery.x, battery.z);
-    if (room2 && HABITABLE.test(room2.name || "")) {
-      add(checks, "error", "batt-room", "AS/NZS 5139 cl. 4.2.2.2", `Home battery sits in ${room2.name}, a habitable room`);
+    const room3 = roomAt(rooms, battery.x, battery.z);
+    if (room3 && HABITABLE.test(room3.name || "")) {
+      add(checks, "error", "batt-room", "AS/NZS 5139 cl. 4.2.2.2", `Home battery sits in ${room3.name}, a habitable room`);
     }
     for (const opening of plan.openings || []) {
       const p = openingPoint(plan, opening);
@@ -6095,7 +6200,7 @@ function auChecks(plan) {
         add(checks, "error", "batt-appliance", "AS/NZS 5139 cl. 4.2.2.2", `Home battery is within 600 mm of a ${app.name}`);
       }
     }
-    if (room2 && !HABITABLE.test(room2.name || "")) {
+    if (room3 && !HABITABLE.test(room3.name || "")) {
       add(
         checks,
         "warning",
@@ -6265,10 +6370,10 @@ function roomsOf2(plan) {
   return assignLabels(computeRooms(walls), plan.labels || plan.rooms || []);
 }
 function roomAt2(plan, x, z) {
-  return roomsOf2(plan).find((room2) => pointInPoly([x, z], room2.points)) || null;
+  return roomsOf2(plan).find((room3) => pointInPoly([x, z], room3.points)) || null;
 }
-function stampForRoom(room2) {
-  const name = String(room2?.name || "");
+function stampForRoom(room3) {
+  const name = String(room3?.name || "");
   if (KITCHEN.test(name)) return "kitchen";
   if (WET_ROOM2.test(name)) return "bathroom";
   if (STUDY.test(name)) return "study";
@@ -6276,12 +6381,12 @@ function stampForRoom(room2) {
   if (BED.test(name)) return "bedroom";
   return null;
 }
-function roomBox(room2) {
+function roomBox(room3) {
   let minX = Infinity;
   let minZ = Infinity;
   let maxX = -Infinity;
   let maxZ = -Infinity;
-  for (const p of room2.points || []) {
+  for (const p of room3.points || []) {
     minX = Math.min(minX, p[0]);
     minZ = Math.min(minZ, p[1]);
     maxX = Math.max(maxX, p[0]);
@@ -6289,14 +6394,14 @@ function roomBox(room2) {
   }
   return { minX, minZ, maxX, maxZ, w: maxX - minX, d: maxZ - minZ };
 }
-function insetPoint(room2, x, z, pad = 0.28) {
-  const box = roomBox(room2);
+function insetPoint(room3, x, z, pad = 0.28) {
+  const box = roomBox(room3);
   return [
     Math.min(box.maxX - pad, Math.max(box.minX + pad, x)),
     Math.min(box.maxZ - pad, Math.max(box.minZ + pad, z))
   ];
 }
-function roomDoors(plan, room2) {
+function roomDoors(plan, room3) {
   const doors = [];
   for (const op of plan?.openings || []) {
     if (op.type !== "door") continue;
@@ -6304,15 +6409,15 @@ function roomDoors(plan, room2) {
     if (!wall) continue;
     const L = dist(wall.a, wall.b) || 1;
     const p = [wall.a[0] + (wall.b[0] - wall.a[0]) * op.t, wall.a[1] + (wall.b[1] - wall.a[1]) * op.t];
-    const near = pointInPoly(p, room2.points) || (room2.points || []).some((q, i) => {
-      const n = room2.points[(i + 1) % room2.points.length];
+    const near = pointInPoly(p, room3.points) || (room3.points || []).some((q, i) => {
+      const n = room3.points[(i + 1) % room3.points.length];
       return projectOnSeg(p, q, n).dist < 0.28;
     });
     if (near) doors.push({ wall, p, t: op.t, L });
   }
   return doors;
 }
-function wallInward(wall, room2) {
+function wallInward(wall, room3) {
   const mx = (wall.a[0] + wall.b[0]) / 2;
   const mz = (wall.a[1] + wall.b[1]) / 2;
   const dx = wall.b[0] - wall.a[0];
@@ -6320,23 +6425,23 @@ function wallInward(wall, room2) {
   const len = Math.hypot(dx, dz) || 1;
   let nx = -dz / len;
   let nz = dx / len;
-  if (!pointInPoly([mx + nx * 0.2, mz + nz * 0.2], room2.points)) {
+  if (!pointInPoly([mx + nx * 0.2, mz + nz * 0.2], room3.points)) {
     nx = -nx;
     nz = -nz;
   }
   return [nx, nz];
 }
-function alongWall(wall, t, inset, room2) {
+function alongWall(wall, t, inset, room3) {
   const p = [wall.a[0] + (wall.b[0] - wall.a[0]) * t, wall.a[1] + (wall.b[1] - wall.a[1]) * t];
-  const [nx, nz] = wallInward(wall, room2);
+  const [nx, nz] = wallInward(wall, room3);
   return [p[0] + nx * inset, p[1] + nz * inset];
 }
-function longestRoomWall(plan, room2) {
+function longestRoomWall(plan, room3) {
   let best = null;
   let bestLen = 0;
   for (const wall of plan?.walls || []) {
     const mid = [(wall.a[0] + wall.b[0]) / 2, (wall.a[1] + wall.b[1]) / 2];
-    const near = (room2.points || []).some((q, i) => projectOnSeg(mid, q, room2.points[(i + 1) % room2.points.length]).dist < 0.22);
+    const near = (room3.points || []).some((q, i) => projectOnSeg(mid, q, room3.points[(i + 1) % room3.points.length]).dist < 0.22);
     if (!near) continue;
     const len = dist(wall.a, wall.b);
     if (len > bestLen) {
@@ -6350,11 +6455,11 @@ function detectWetWalls(plan) {
   const marked = cloneMep(plan?.mep).wetWalls;
   if (marked.length) return marked;
   const rooms = roomsOf2(plan);
-  const wetRooms2 = rooms.filter((room2) => WET_ROOM2.test(room2.name) || KITCHEN.test(room2.name));
+  const wetRooms2 = rooms.filter((room3) => WET_ROOM2.test(room3.name) || KITCHEN.test(room3.name));
   const walls = [];
   const seen = /* @__PURE__ */ new Set();
-  for (const room2 of wetRooms2) {
-    const wall = longestRoomWall(plan, room2);
+  for (const room3 of wetRooms2) {
+    const wall = longestRoomWall(plan, room3);
     if (!wall) continue;
     const key = `${wall.a[0].toFixed(3)},${wall.a[1].toFixed(3)}|${wall.b[0].toFixed(3)},${wall.b[1].toFixed(3)}`;
     if (seen.has(key)) continue;
@@ -6381,15 +6486,15 @@ function nearestWetWall(point, plan, maxDist = 1.2) {
 }
 function snapToWetWall(point, plan, kind) {
   if (!WET_FIXTURES.has(kind) && kind !== "hwu") return { x: point[0], z: point[1], snapped: false };
-  const room2 = roomAt2(plan, point[0], point[1]);
-  const wetRoom = room2 && (WET_ROOM2.test(room2.name) || KITCHEN.test(room2.name) || /laundry/i.test(room2.name));
+  const room3 = roomAt2(plan, point[0], point[1]);
+  const wetRoom = room3 && (WET_ROOM2.test(room3.name) || KITCHEN.test(room3.name) || /laundry/i.test(room3.name));
   const hit = nearestWetWall(point, plan, wetRoom ? 3.2 : 0.9);
   if (!hit) return { x: point[0], z: point[1], snapped: false };
   let x = hit.point[0];
   let z = hit.point[1];
-  if (room2) {
+  if (room3) {
     const wall = (plan.walls || []).find((w) => dist(w.a, hit.wall.a) < 1e-4 && dist(w.b, hit.wall.b) < 1e-4) || hit.wall;
-    const [nx, nz] = wallInward(wall, room2);
+    const [nx, nz] = wallInward(wall, room3);
     x = hit.point[0] + nx * 0.22;
     z = hit.point[1] + nz * 0.22;
   }
@@ -6539,7 +6644,7 @@ function pathSegments(points, extra = {}) {
   return segs;
 }
 function hallRooms(plan) {
-  return roomsOf2(plan).filter((room2) => HALL2.test(room2.name));
+  return roomsOf2(plan).filter((room3) => HALL2.test(room3.name));
 }
 function hallwaySpine(plan) {
   const halls = hallRooms(plan);
@@ -6554,7 +6659,7 @@ function hallwaySpine(plan) {
       [box.maxX - 0.3, z]
     ];
   }
-  const pts = halls.map((room2) => room2.centroid);
+  const pts = halls.map((room3) => room3.centroid);
   pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   return pts;
 }
@@ -6563,7 +6668,7 @@ function houseBox3(plan) {
 }
 function insideCorner(plan, prefer) {
   const rooms = roomsOf2(plan);
-  const named = rooms.find((room2) => prefer.test(room2.name));
+  const named = rooms.find((room3) => prefer.test(room3.name));
   if (named) return insetPoint(named, named.centroid[0], named.centroid[1], 0.4);
   const box = houseBox3(plan);
   return [box.minX + 0.45, box.minZ + 0.45];
@@ -6605,22 +6710,22 @@ function addUniqueFurn(list, type, x, z, w, d, h) {
   if (list.some((f) => f.type === type && Math.hypot(f.x - x, f.z - z) < 0.3)) return;
   list.push({ type, x, z, rot: 0, w, d, h, hidden: false, auto: false, name: "", locked: false });
 }
-function stampRoom(plan, room2, stampId) {
-  const stamp = STAMPS.includes(stampId) ? stampId : stampForRoom(room2);
-  if (!stamp || !room2?.points) return null;
+function stampRoom(plan, room3, stampId) {
+  const stamp = STAMPS.includes(stampId) ? stampId : stampForRoom(room3);
+  if (!stamp || !room3?.points) return null;
   const fittings = [];
   const fixtures = [];
   const furniture = [];
   const nodes = [];
   const wetWalls = [];
-  const doors = roomDoors(plan, room2);
+  const doors = roomDoors(plan, room3);
   const door = doors[0];
-  const wall = door?.wall || longestRoomWall(plan, room2);
-  const box = roomBox(room2);
-  const cx = room2.centroid[0];
-  const cz = room2.centroid[1];
+  const wall = door?.wall || longestRoomWall(plan, room3);
+  const box = roomBox(room3);
+  const cx = room3.centroid[0];
+  const cz = room3.centroid[1];
   if (wall) {
-    const sw = door ? alongWall(wall, Math.min(0.86, Math.max(0.14, door.t + 0.12)), 0.22, room2) : insetPoint(room2, box.minX + 0.35, box.minZ + 0.35);
+    const sw = door ? alongWall(wall, Math.min(0.86, Math.max(0.14, door.t + 0.12)), 0.22, room3) : insetPoint(room3, box.minX + 0.35, box.minZ + 0.35);
     addUniqueFitting(fittings, "switch", sw[0], sw[1]);
   }
   addUniqueFitting(fittings, "light", cx, cz);
@@ -6628,29 +6733,29 @@ function stampRoom(plan, room2, stampId) {
   const gpoCount = stamp === "study" ? 4 : stamp === "kitchen" ? 4 : stamp === "living" ? 3 : stamp === "bedroom" ? 3 : 1;
   for (let i = 0; i < gpoCount; i++) {
     const t = (i + 1) / (gpoCount + 1);
-    const host = wall || longestRoomWall(plan, room2);
-    const p = host ? alongWall(host, t, 0.2, room2) : insetPoint(room2, box.minX + t * box.w, box.minZ + 0.3);
+    const host = wall || longestRoomWall(plan, room3);
+    const p = host ? alongWall(host, t, 0.2, room3) : insetPoint(room3, box.minX + t * box.w, box.minZ + 0.3);
     addUniqueFitting(fittings, "point", p[0], p[1]);
   }
   const dataCount = stamp === "study" ? 4 : stamp === "living" ? 2 : stamp === "bedroom" ? 2 : 1;
   for (let i = 0; i < dataCount; i++) {
-    const p = insetPoint(room2, box.maxX - 0.35, box.minZ + 0.4 + i * 0.35);
+    const p = insetPoint(room3, box.maxX - 0.35, box.minZ + 0.4 + i * 0.35);
     addUniqueFitting(fittings, "data", p[0], p[1]);
   }
   if (stamp === "kitchen") {
-    const wet = longestRoomWall(plan, room2);
+    const wet = longestRoomWall(plan, room3);
     if (wet) wetWalls.push({ a: [...wet.a], b: [...wet.b] });
-    const sink = wet ? alongWall(wet, 0.5, 0.32, room2) : [cx, cz];
+    const sink = wet ? alongWall(wet, 0.5, 0.32, room3) : [cx, cz];
     addUniqueFixture(fixtures, "sink", sink[0], sink[1]);
     addUniqueFurn(furniture, "exhaust", cx, box.maxZ - 0.4, 0.3, 0.3, 0.12);
     addUniqueNode(nodes, "diffuser", cx - 0.6, cz);
     addUniqueNode(nodes, "diffuser", cx + 0.6, cz);
   } else if (stamp === "bathroom") {
-    const wet = longestRoomWall(plan, room2);
+    const wet = longestRoomWall(plan, room3);
     if (wet) wetWalls.push({ a: [...wet.a], b: [...wet.b] });
-    const wc = wet ? alongWall(wet, 0.28, 0.38, room2) : insetPoint(room2, box.minX + 0.45, cz);
-    const basin = wet ? alongWall(wet, 0.55, 0.32, room2) : [cx, cz];
-    const shower = wet ? alongWall(wet, 0.8, 0.5, room2) : insetPoint(room2, box.maxX - 0.55, cz);
+    const wc = wet ? alongWall(wet, 0.28, 0.38, room3) : insetPoint(room3, box.minX + 0.45, cz);
+    const basin = wet ? alongWall(wet, 0.55, 0.32, room3) : [cx, cz];
+    const shower = wet ? alongWall(wet, 0.8, 0.5, room3) : insetPoint(room3, box.maxX - 0.55, cz);
     addUniqueFixture(fixtures, "wc", wc[0], wc[1]);
     addUniqueFixture(fixtures, "basin", basin[0], basin[1]);
     addUniqueFixture(fixtures, "shower", shower[0], shower[1]);
@@ -6853,12 +6958,12 @@ function flowPaths(plan, lens = "all") {
   }
   return paths;
 }
-function roomArea(room2) {
-  return Number(room2?.area) || 0;
+function roomArea(room3) {
+  return Number(room3?.area) || 0;
 }
-function roomAirflow(room2) {
-  const area2 = roomArea(room2);
-  const name = String(room2?.name || "");
+function roomAirflow(room3) {
+  const area2 = roomArea(room3);
+  const name = String(room3?.name || "");
   if (WET_ROOM2.test(name)) return Math.max(25, Math.round(area2 * 8));
   if (KITCHEN.test(name)) return Math.max(40, Math.round(area2 * 6));
   if (HALL2.test(name)) return Math.max(15, Math.round(area2 * 3));
@@ -6886,7 +6991,7 @@ function capacity(plan) {
     if (f.kind === "basin") return sum + 1;
     return sum;
   }, 0);
-  const airflow = rooms.reduce((sum, room2) => sum + (HALL2.test(room2.name) ? 0 : roomAirflow(room2)), 0);
+  const airflow = rooms.reduce((sum, room3) => sum + (HALL2.test(room3.name) ? 0 : roomAirflow(room3)), 0);
   return {
     msb: { used: Math.round(amps * 10) / 10, max: MSB_AMPS, pct: Math.min(100, Math.round(amps / MSB_AMPS * 100)) },
     poe: { used: Math.round(poe * 10) / 10, max: POE_WATTS, pct: Math.min(100, Math.round(poe / POE_WATTS * 100)) },
@@ -6935,10 +7040,10 @@ function advisors(plan) {
   for (const hit of parallelClose2(plan?.cables)) {
     add3("warning", "lv-sep", `Cat6A runs ${hit.gap.toFixed(2)} m from a 230 V cable.`, hit.data.a);
   }
-  for (const room2 of rooms) {
-    if (!WET_ROOM2.test(room2.name) && !KITCHEN.test(room2.name) && !/laundry/i.test(room2.name)) continue;
-    const exhaust = (plan.furniture || []).some((f) => f.type === "exhaust" && !f.hidden && pointInPoly([f.x, f.z], room2.points));
-    if (!exhaust) add3("warning", "wet-exhaust", `${room2.name} has no wet-area exhaust.`, room2.centroid);
+  for (const room3 of rooms) {
+    if (!WET_ROOM2.test(room3.name) && !KITCHEN.test(room3.name) && !/laundry/i.test(room3.name)) continue;
+    const exhaust = (plan.furniture || []).some((f) => f.type === "exhaust" && !f.hidden && pointInPoly([f.x, f.z], room3.points));
+    if (!exhaust) add3("warning", "wet-exhaust", `${room3.name} has no wet-area exhaust.`, room3.centroid);
   }
   const wetWalls = detectWetWalls(plan);
   for (const fixture of plan?.fixtures || []) {
@@ -6960,25 +7065,25 @@ function advisors(plan) {
   if (!wetWalls.length && trapped.length) add3("warning", "no-wet-wall", "No wet wall is marked or detected.");
   return list;
 }
-function roomMep(plan, room2) {
-  if (!room2) return null;
-  const inside = (x, z) => pointInPoly([x, z], room2.points);
+function roomMep(plan, room3) {
+  if (!room3) return null;
+  const inside = (x, z) => pointInPoly([x, z], room3.points);
   const fittings = (plan.fittings || []).filter((f) => inside(f.x, f.z));
   const fixtures = (plan.fixtures || []).filter((f) => inside(f.x, f.z));
   const nodes = cloneMep(plan.mep).nodes.filter((n) => inside(n.x, n.z));
   return {
-    name: room2.name,
-    stamp: stampForRoom(room2),
+    name: room3.name,
+    stamp: stampForRoom(room3),
     circuits: fittings.filter((f) => f.kind !== "data").map((f) => f.kind),
     data: fittings.filter((f) => f.kind === "data").length + nodes.filter((n) => n.kind === "wifiap").length,
     plumbing: fixtures.map((f) => f.kind),
-    airflow: roomAirflow(room2),
+    airflow: roomAirflow(room3),
     exhaust: (plan.furniture || []).some((f) => f.type === "exhaust" && inside(f.x, f.z)),
     diffusers: nodes.filter((n) => n.kind === "diffuser").length
   };
 }
-function applyStampToPlan(plan, room2, stampId) {
-  const patch = stampRoom(plan, room2, stampId);
+function applyStampToPlan(plan, room3, stampId) {
+  const patch = stampRoom(plan, room3, stampId);
   if (!patch) return false;
   plan.fittings = [...plan.fittings || []];
   plan.fixtures = [...plan.fixtures || []];
@@ -8041,8 +8146,8 @@ function claddingFaces(wall, interiors) {
   }
   return cladding;
 }
-function isWetRoom(room2) {
-  return WET_NAME.test(String(room2?.name || ""));
+function isWetRoom(room3) {
+  return WET_NAME.test(String(room3?.name || ""));
 }
 function wrapArea(plan) {
   const walls = plan?.walls || [];
@@ -8073,10 +8178,10 @@ function wetRooms(plan) {
 }
 function wetArea(plan) {
   let area2 = 0;
-  for (const room2 of wetRooms(plan)) {
-    const floor = internalArea(room2);
+  for (const room3 of wetRooms(plan)) {
+    const floor = internalArea(room3);
     let peri2 = 0;
-    const pts = room2.points || [];
+    const pts = room3.points || [];
     for (let i = 0; i < pts.length; i++) {
       const a = pts[i];
       const b = pts[(i + 1) % pts.length];
@@ -8131,9 +8236,9 @@ function roomsOf4(plan) {
   if (plan?.rooms?.length) return plan.rooms;
   return assignLabels(computeRooms(plan?.walls || []), plan?.labels || []);
 }
-function defaultCover(room2) {
-  const name = String(room2?.name || "");
-  if (isWetRoom(room2) || /bath|laundry/i.test(name)) return "tiles";
+function defaultCover(room3) {
+  const name = String(room3?.name || "");
+  if (isWetRoom(room3) || /bath|laundry/i.test(name)) return "tiles";
   if (/bed/i.test(name)) return "carpet";
   return "timber";
 }
@@ -8141,8 +8246,8 @@ function normalizeCover(value) {
   if (COVERINGS.includes(value)) return value;
   return COVER_ALIASES[value] || null;
 }
-function roomCover(room2) {
-  return normalizeCover(room2?.cover) || defaultCover(room2);
+function roomCover(room3) {
+  return normalizeCover(room3?.cover) || defaultCover(room3);
 }
 function sheetCount(area2, wastage) {
   if (!(area2 > 0)) return 0;
@@ -8151,7 +8256,7 @@ function sheetCount(area2, wastage) {
 function ceilingTakeoff(plan, wastage = 0) {
   const rooms = roomsOf4(plan);
   let area2 = 0;
-  for (const room2 of rooms) area2 += internalArea(room2);
+  for (const room3 of rooms) area2 += internalArea(room3);
   area2 = roundMm8(area2);
   const box = dimensionBox(plan?.walls || [], "inside");
   const span = box ? Math.min(box.w, box.h) : 0;
@@ -8171,11 +8276,11 @@ function coveringTakeoff(plan) {
   const groups = { tiles: 0, timber: 0, carpet: 0, concrete: 0, slate: 0, subfloor: 0 };
   const rooms = [];
   const slabs = [];
-  for (const room2 of roomsOf4(plan)) {
-    const cover2 = roomCover(room2);
-    const area3 = roundMm8(internalArea(room2));
+  for (const room3 of roomsOf4(plan)) {
+    const cover2 = roomCover(room3);
+    const area3 = roundMm8(internalArea(room3));
     groups[cover2] += area3;
-    rooms.push({ name: room2.name, cover: cover2, area: area3 });
+    rooms.push({ name: room3.name, cover: cover2, area: area3 });
   }
   for (const raw of plan?.floors || []) {
     const floor = normalizeFloor(raw);
@@ -8364,30 +8469,30 @@ function bbox(points) {
   }
   return { minX, minZ, maxX, maxZ };
 }
-function plantPos(room2) {
-  const b = bbox(room2.points);
+function plantPos(room3) {
+  const b = bbox(room3.points);
   const inset = Math.min(0.7, Math.max(0.32, Math.min(b.maxX - b.minX, b.maxZ - b.minZ) * 0.22));
   const candidates = [
     [b.minX + inset, b.minZ + inset],
     [b.maxX - inset, b.minZ + inset],
     [b.minX + inset, b.maxZ - inset],
     [b.maxX - inset, b.maxZ - inset],
-    [room2.centroid[0] - 0.85, room2.centroid[1] - 0.6],
-    [room2.centroid[0] + 0.7, room2.centroid[1] - 0.55],
-    [...room2.centroid]
+    [room3.centroid[0] - 0.85, room3.centroid[1] - 0.6],
+    [room3.centroid[0] + 0.7, room3.centroid[1] - 0.55],
+    [...room3.centroid]
   ];
   for (const p of candidates) {
-    if (pointInPoly(p, room2.points) && dist(p, room2.centroid) > 0.4) return p;
+    if (pointInPoly(p, room3.points) && dist(p, room3.centroid) > 0.4) return p;
   }
-  return [...room2.centroid];
+  return [...room3.centroid];
 }
 function ensurePlants(state) {
   if (!state.rooms?.length) return;
-  for (const room2 of state.rooms) {
-    const has = state.furniture.some((f) => f.type === "plant" && pointInPoly([f.x, f.z], room2.points));
+  for (const room3 of state.rooms) {
+    const has = state.furniture.some((f) => f.type === "plant" && pointInPoly([f.x, f.z], room3.points));
     if (has) continue;
-    const p = plantPos(room2);
-    const size = insetArea(room2) < 4 ? 0.32 : 0.45;
+    const p = plantPos(room3);
+    const size = insetArea(room3) < 4 ? 0.32 : 0.45;
     state.furniture.push({
       id: uid("f"),
       type: "plant",
@@ -8533,22 +8638,22 @@ function moveFurniture(f, world, state) {
 function roomByName(rooms, pred) {
   return rooms.find(pred);
 }
-function seedInRoom(state, type, room2, rot = 0) {
-  if (!room2) return null;
+function seedInRoom(state, type, room3, rot = 0) {
+  if (!room3) return null;
   const spec = FURN[type];
   if (!spec) return null;
-  const b = bbox(room2.points);
+  const b = bbox(room3.points);
   const insetX = Math.min(spec.w / 2 + 0.45, Math.max(0.4, (b.maxX - b.minX) * 0.28));
   const insetZ = Math.min(spec.d / 2 + 0.45, Math.max(0.4, (b.maxZ - b.minZ) * 0.28));
   const tries = [
-    [room2.centroid[0], b.minZ + insetZ, 0],
-    [room2.centroid[0], b.maxZ - insetZ, Math.PI],
-    [b.minX + insetX, room2.centroid[1], Math.PI / 2],
-    [b.maxX - insetX, room2.centroid[1], -Math.PI / 2],
-    [...room2.centroid, rot]
+    [room3.centroid[0], b.minZ + insetZ, 0],
+    [room3.centroid[0], b.maxZ - insetZ, Math.PI],
+    [b.minX + insetX, room3.centroid[1], Math.PI / 2],
+    [b.maxX - insetX, room3.centroid[1], -Math.PI / 2],
+    [...room3.centroid, rot]
   ];
   for (const [x, z, r] of tries) {
-    if (!pointInPoly([x, z], room2.points)) continue;
+    if (!pointInPoly([x, z], room3.points)) continue;
     const item2 = {
       id: uid("f"),
       type,
@@ -8567,8 +8672,8 @@ function seedInRoom(state, type, room2, rot = 0) {
   state.furniture.push({
     id: uid("f"),
     type,
-    x: room2.centroid[0],
-    z: room2.centroid[1],
+    x: room3.centroid[0],
+    z: room3.centroid[1],
     rot,
     w: spec.w,
     d: spec.d,
@@ -8585,14 +8690,14 @@ function seedTank(state) {
     const ib = prefer.indexOf(b.name);
     return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib);
   });
-  for (const room2 of rooms) {
-    const b = bbox(room2.points);
+  for (const room3 of rooms) {
+    const b = bbox(room3.points);
     const tries = [
       [b.minX + 0.35, (b.minZ + b.maxZ) / 2],
       [b.maxX - 0.35, (b.minZ + b.maxZ) / 2],
       [(b.minX + b.maxX) / 2, b.maxZ - 0.35],
       [(b.minX + b.maxX) / 2, b.minZ + 0.35],
-      [...room2.centroid]
+      [...room3.centroid]
     ];
     for (const p of tries) {
       const s = snapTank(p, state);
@@ -8636,8 +8741,8 @@ function placeDefaultFurniture(state, include = {}) {
   }
   if (include.bed) {
     const beds = state.rooms.filter((r) => /^Bedroom/.test(r.name));
-    for (const room2 of beds.length ? beds : state.rooms.filter((r) => r.name === "Living")) {
-      seedInRoom(state, "bed", room2, 0);
+    for (const room3 of beds.length ? beds : state.rooms.filter((r) => r.name === "Living")) {
+      seedInRoom(state, "bed", room3, 0);
     }
   }
   if (include.tank) seedTank(state);
@@ -41702,22 +41807,22 @@ function buildHouse(plan, selectedRoomId = null) {
     }
     for (const op of openings) decorateOpening(wall, op, ang, len);
   }
-  function floorMesh(room2, selected) {
-    if (room2.points.length < 3) return;
+  function floorMesh(room3, selected) {
+    if (room3.points.length < 3) return;
     const shape = new Shape();
-    room2.points.forEach((p, i) => {
+    room3.points.forEach((p, i) => {
       if (i === 0) shape.moveTo(p[0], -p[1]);
       else shape.lineTo(p[0], -p[1]);
     });
     shape.closePath();
-    const shaft = stairShaft(room2);
+    const shaft = stairShaft(room3);
     if (shaft) {
       const hole = new Path();
       shaft.forEach((p, i) => i === 0 ? hole.moveTo(p[0], -p[1]) : hole.lineTo(p[0], -p[1]));
       hole.closePath();
       shape.holes.push(hole);
     }
-    const hatch = bunkerHatch(room2);
+    const hatch = bunkerHatch(room3);
     if (hatch) {
       const hole = new Path();
       hatch.forEach((p, i) => i === 0 ? hole.moveTo(p[0], -p[1]) : hole.lineTo(p[0], -p[1]));
@@ -41726,11 +41831,11 @@ function buildHouse(plan, selectedRoomId = null) {
     }
     const geo = new ShapeGeometry(shape);
     geo.rotateX(-Math.PI / 2);
-    const mesh = new Mesh(geo, selected ? floorSel : COVER_MAT[roomCover(room2)] || floorMat);
+    const mesh = new Mesh(geo, selected ? floorSel : COVER_MAT[roomCover(room3)] || floorMat);
     mesh.name = "floor";
     mesh.position.y = 0.01;
     mesh.receiveShadow = true;
-    mesh.userData.roomId = room2.id;
+    mesh.userData.roomId = room3.id;
     house.add(mesh);
   }
   function addInsulation(modelPlan) {
@@ -41841,10 +41946,10 @@ function buildHouse(plan, selectedRoomId = null) {
         );
       }
     }
-    for (const room2 of wetRooms(modelPlan)) {
-      if (room2.points.length < 3) continue;
+    for (const room3 of wetRooms(modelPlan)) {
+      if (room3.points.length < 3) continue;
       const shape = new Shape();
-      room2.points.forEach((p, i) => {
+      room3.points.forEach((p, i) => {
         if (i === 0) shape.moveTo(p[0], -p[1]);
         else shape.lineTo(p[0], -p[1]);
       });
@@ -42288,10 +42393,10 @@ function buildHouse(plan, selectedRoomId = null) {
     }
     return area2;
   }
-  function bunkerHatch(room2) {
+  function bunkerHatch(room3) {
     const bunker = normalizeBunker(plan.bunker);
     const hatch = bunker?.features.find((feature) => feature.type === "stair-hatch");
-    if (!hatch || !pointInPoly([hatch.x, hatch.z], room2.points)) return null;
+    if (!hatch || !pointInPoly([hatch.x, hatch.z], room3.points)) return null;
     const hw = 0.55;
     const hd = 0.9;
     return [
@@ -42301,12 +42406,12 @@ function buildHouse(plan, selectedRoomId = null) {
       [hatch.x - hw, hatch.z + hd]
     ];
   }
-  function stairShaft(room2) {
+  function stairShaft(room3) {
     const model = basementModel(plan);
     if (!model) return null;
     let pts = stairCorners(model.stair);
-    if (!pts.every((p) => pointInPoly(p, room2.points))) return null;
-    if (ringArea(room2.points) * ringArea(pts) > 0) pts = [...pts].reverse();
+    if (!pts.every((p) => pointInPoly(p, room3.points))) return null;
+    if (ringArea(room3.points) * ringArea(pts) > 0) pts = [...pts].reverse();
     return pts;
   }
   function addBasement() {
@@ -42858,9 +42963,9 @@ function planBounds(plan) {
 function roomLabelAnchors(plan) {
   const rooms = plan?.rooms || [];
   if (rooms.length) {
-    return rooms.filter((room2) => room2 && (room2.centroid || room2.labelAt)).map((room2) => {
-      const at = room2.centroid || room2.labelAt;
-      return { name: String(room2.name || "Room"), x: Number(at[0]), z: Number(at[1]) };
+    return rooms.filter((room3) => room3 && (room3.centroid || room3.labelAt)).map((room3) => {
+      const at = room3.centroid || room3.labelAt;
+      return { name: String(room3.name || "Room"), x: Number(at[0]), z: Number(at[1]) };
     }).filter((row) => Number.isFinite(row.x) && Number.isFinite(row.z));
   }
   return (plan?.labels || []).filter((label) => label?.at && Number.isFinite(label.at[0]) && Number.isFinite(label.at[1])).map((label) => ({ name: String(label.name || "Room"), x: Number(label.at[0]), z: Number(label.at[1]) }));
@@ -45727,8 +45832,8 @@ function pickHit(state, world, screen, view) {
     }
   }
   if (sees("room")) {
-    const room2 = state.rooms.find((r) => pointInPoly(world, r.points));
-    if (room2) return { kind: "room", id: room2.id };
+    const room3 = state.rooms.find((r) => pointInPoly(world, r.points));
+    if (room3) return { kind: "room", id: room3.id };
   }
   if (sees("ground")) {
     const sections = state.site?.sections || [];
@@ -45913,9 +46018,9 @@ function createCommands(state, api) {
     const next = normalizeCover(cover2);
     if (!next) return false;
     if (kind === "room") {
-      const room2 = (state.rooms || []).find((r) => r.id === id);
-      if (!room2) return false;
-      room2.cover = next;
+      const room3 = (state.rooms || []).find((r) => r.id === id);
+      if (!room3) return false;
+      room3.cover = next;
       state.labels = labelsFromRooms(state.rooms);
       state.selection = { kind: "room", id };
       return true;
@@ -46304,13 +46409,13 @@ function createCommands(state, api) {
         f.d = s.d;
       } else if (act === "dup") duplicateFurn(f);
       else if (act === "center") {
-        const room2 = state.rooms.find((r) => pointInPoly([f.x, f.z], r.points));
-        if (!room2) {
+        const room3 = state.rooms.find((r) => pointInPoly([f.x, f.z], r.points));
+        if (!room3) {
           api.flash("Not inside a room");
           return false;
         }
-        f.x = room2.centroid[0];
-        f.z = room2.centroid[1];
+        f.x = room3.centroid[0];
+        f.z = room3.centroid[1];
       } else if (act === "reset") {
         const spec = FURN[f.type];
         if (!spec) return false;
@@ -46376,14 +46481,14 @@ function createCommands(state, api) {
       } else return false;
     });
   }
-  function runRoom(room2, act) {
+  function runRoom(room3, act) {
     if (act === "rename") {
       state.focusField = "name";
       api.markInspectorDirty();
       api.render();
       return;
     }
-    const plants = state.furniture.filter((f) => f.type === "plant" && pointInPoly([f.x, f.z], room2.points));
+    const plants = state.furniture.filter((f) => f.type === "plant" && pointInPoly([f.x, f.z], room3.points));
     if (!plants.length) {
       api.flash("No plants in this room");
       return;
@@ -47252,7 +47357,7 @@ function wallPoint(wall, t) {
   return [wall.a[0] + (wall.b[0] - wall.a[0]) * t, wall.a[1] + (wall.b[1] - wall.a[1]) * t];
 }
 function roomAt3(rooms, point) {
-  return rooms.find((room2) => pointInPoly(point, room2.points)) || null;
+  return rooms.find((room3) => pointInPoly(point, room3.points)) || null;
 }
 function validateGeneratedPlan(plan, spec = {}) {
   const errors = [];
@@ -47289,9 +47394,9 @@ function validateGeneratedPlan(plan, spec = {}) {
     }
   }
   if (!rects.length) {
-    for (const room2 of rooms) {
-      if (!String(room2.name).startsWith("Bedroom")) continue;
-      if (room2.area + 1e-9 < BEDROOM_MIN_AREA) errors.push(`${room2.name} is below the minimum bedroom size.`);
+    for (const room3 of rooms) {
+      if (!String(room3.name).startsWith("Bedroom")) continue;
+      if (room3.area + 1e-9 < BEDROOM_MIN_AREA) errors.push(`${room3.name} is below the minimum bedroom size.`);
     }
   }
   const walls = plan.walls || [];
@@ -47302,7 +47407,7 @@ function validateGeneratedPlan(plan, spec = {}) {
     graph.get(a).add(b);
     graph.get(b).add(a);
   };
-  for (const room2 of rooms) graph.set(room2.id, graph.get(room2.id) || /* @__PURE__ */ new Set());
+  for (const room3 of rooms) graph.set(room3.id, graph.get(room3.id) || /* @__PURE__ */ new Set());
   graph.set("outside", /* @__PURE__ */ new Set());
   for (const opening of plan.openings || []) {
     if (opening.type !== "door") continue;
@@ -47330,8 +47435,8 @@ function validateGeneratedPlan(plan, spec = {}) {
       queue.push(next);
     }
   }
-  for (const room2 of rooms) {
-    if (!seen.has(room2.id)) errors.push(`${room2.name} is not reachable through doors.`);
+  for (const room3 of rooms) {
+    if (!seen.has(room3.id)) errors.push(`${room3.name} is not reachable through doors.`);
   }
   if (spec.wetGrouped !== false && (plan.wetGrouped !== false || spec.wetGrouped === true)) {
     const wet = rects.filter((rect2) => isWetName(rect2.name));
@@ -47458,7 +47563,7 @@ function trimTakeoff(plan) {
     architrave += 2 * run;
   }
   let cornice = 0;
-  for (const room2 of roomsOf6(plan)) cornice += peri(room2.points);
+  for (const room3 of roomsOf6(plan)) cornice += peri(room3.points);
   return {
     skirting: roundMm10(skirting),
     architrave: roundMm10(architrave),
@@ -50397,9 +50502,9 @@ function planEntities(state) {
       line("OPENINGS", hinge, prev);
     }
   }
-  for (const room2 of state.rooms || []) {
-    text("ROOMS", room2.centroid, room2.name, 0.22);
-    text("ROOMS", [room2.centroid[0], room2.centroid[1] - 0.28], fmtArea(internalArea(room2)), 0.16);
+  for (const room3 of state.rooms || []) {
+    text("ROOMS", room3.centroid, room3.name, 0.22);
+    text("ROOMS", [room3.centroid[0], room3.centroid[1] - 0.28], fmtArea(internalArea(room3)), 0.16);
   }
   const mode = state.dimMode || "centreline";
   const box = dimensionBox(state.walls, mode);
@@ -51965,13 +52070,13 @@ function translateAssembly(plan, dx, dz) {
 function rotateAssembly(plan, angle2, pivot = null) {
   if (!plan || !angle2) return plan;
   const [cx, cz] = pivot || assemblyPivot(plan);
-  const spin2 = (p) => spinPair(p, cx, cz, angle2);
+  const spin3 = (p) => spinPair(p, cx, cz, angle2);
   for (const w of plan.walls || []) {
-    spin2(w.a);
-    spin2(w.b);
+    spin3(w.a);
+    spin3(w.b);
   }
-  for (const l of plan.labels || []) if (l.at) spin2(l.at);
-  for (const p of plan.pins || []) spin2(p);
+  for (const l of plan.labels || []) if (l.at) spin3(l.at);
+  for (const p of plan.pins || []) spin3(p);
   for (const item2 of [...plan.furniture || [], ...plan.steps || [], ...plan.stumps || [], ...plan.fittings || [], ...plan.fixtures || []]) {
     const n = rotatePoint(item2.x, item2.z, cx, cz, angle2);
     item2.x = n[0];
@@ -52001,18 +52106,18 @@ function rotateAssembly(plan, angle2, pivot = null) {
     }
   }
   for (const c of [...plan.cables || [], ...plan.pipes || []]) {
-    spin2(c.a);
-    spin2(c.b);
+    spin3(c.a);
+    spin3(c.b);
   }
   if (plan.mep) {
     const mep = cloneMep(plan.mep);
     for (const wall of mep.wetWalls) {
-      spin2(wall.a);
-      spin2(wall.b);
+      spin3(wall.a);
+      spin3(wall.b);
     }
     for (const duct of mep.ducts) {
-      spin2(duct.a);
-      spin2(duct.b);
+      spin3(duct.a);
+      spin3(duct.b);
     }
     for (const node of mep.nodes) {
       const n = rotatePoint(node.x, node.z, cx, cz, angle2);
@@ -53321,11 +53426,11 @@ function createPlan2D(canvas, getState, actions) {
       ctx.globalAlpha = 0.42;
     }
     if (sees("room")) {
-      for (const room2 of s.rooms) {
-        if (room2.points.length < 3) continue;
-        polyScreen(room2.points, cam);
-        const sel = s.selection?.kind === "room" && s.selection.id === room2.id;
-        ctx.fillStyle = coverFill(roomCover(room2), sel ? 0.42 : 0.28);
+      for (const room3 of s.rooms) {
+        if (room3.points.length < 3) continue;
+        polyScreen(room3.points, cam);
+        const sel = s.selection?.kind === "room" && s.selection.id === room3.id;
+        ctx.fillStyle = coverFill(roomCover(room3), sel ? 0.42 : 0.28);
         ctx.fill();
       }
     }
@@ -53412,10 +53517,10 @@ function createPlan2D(canvas, getState, actions) {
       ctx.lineWidth = Math.max(2, 0.08 * cam.zoom);
       for (const wall of wrapRuns(s)) strokeSeg(wall.a, wall.b, cam);
       ctx.fillStyle = "rgba(61,107,138,0.18)";
-      for (const room2 of wetRooms(s)) {
-        if (!room2.points?.length) continue;
+      for (const room3 of wetRooms(s)) {
+        if (!room3.points?.length) continue;
         ctx.beginPath();
-        room2.points.forEach((p, i) => {
+        room3.points.forEach((p, i) => {
           const q = toScreen(p, cam);
           if (i === 0) ctx.moveTo(q.x, q.y);
           else ctx.lineTo(q.x, q.y);
@@ -53458,15 +53563,15 @@ function createPlan2D(canvas, getState, actions) {
         ctx.fillText(fmt(d), mid.x, mid.y - 8);
       }
     }
-    for (const room2 of sees("room") ? s.rooms : []) {
-      const c = toScreen(room2.centroid, cam);
-      const area2 = internalArea(room2);
+    for (const room3 of sees("room") ? s.rooms : []) {
+      const c = toScreen(room3.centroid, cam);
+      const area2 = internalArea(room3);
       if (area2 * cam.zoom < 28) continue;
       let minX = Infinity;
       let maxX = -Infinity;
       let minY = Infinity;
       let maxY = -Infinity;
-      for (const p of room2.points) {
+      for (const p of room3.points) {
         const q = toScreen(p, cam);
         minX = Math.min(minX, q.x);
         maxX = Math.max(maxX, q.x);
@@ -53478,10 +53583,10 @@ function createPlan2D(canvas, getState, actions) {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.font = "500 13px IBM Plex Sans, sans-serif";
-      const nameW = ctx.measureText(room2.name).width;
+      const nameW = ctx.measureText(room3.name).width;
       if (nameW < boxW - 8 && boxH > 28) {
         ctx.fillStyle = COLORS.ink;
-        ctx.fillText(room2.name, c.x, c.y - 7);
+        ctx.fillText(room3.name, c.x, c.y - 7);
       }
       ctx.font = "400 11px IBM Plex Mono, ui-monospace, monospace";
       const areaText = fmtArea(area2);
@@ -53834,22 +53939,11 @@ init_layers3d();
 
 // js/panels.js
 init_basement();
-init_constants();
-init_au_standards();
-init_electrical();
-init_plumbing();
-init_furniture();
+
+// js/gallery.js
 init_geom();
-init_barriers();
-init_finish();
-init_insulation();
-init_paint();
-init_power();
 init_roof();
 init_site();
-init_sun();
-init_layers3d();
-init_mep();
 
 // plans/belli-park-6x9-plan.json
 var belli_park_6x9_plan_default = {
@@ -57665,7 +57759,477 @@ function applyWizard(input) {
   return applySiteToPlan(plan, site, { castello: key === "castello", keepStumps: key === "baseline" });
 }
 
+// js/gallery.js
+var GALLERY_STYLES = [
+  "queenslander",
+  "farmhouse",
+  "barndominium",
+  "ranch",
+  "craftsman",
+  "contemporary",
+  "coastal",
+  "homestead",
+  "cabin",
+  "adu",
+  "split-level",
+  "courtyard",
+  "classic"
+];
+function room2(name, x, z, w, h) {
+  return { name, x, z, w, h };
+}
+function coverFor(name) {
+  if (/bath|ensuite|laundry|wc/i.test(name)) return "tiles";
+  if (/bed/i.test(name)) return "carpet";
+  if (/workshop|garage/i.test(name)) return "concrete";
+  return "timber";
+}
+function finishPlan(plan, roof) {
+  const norm = normalizePlan(plan);
+  ensureDoors(norm);
+  const labels = (norm.labels || []).map((label) => ({ ...label, cover: coverFor(label.name) }));
+  return {
+    ...norm,
+    labels,
+    title: plan.title,
+    roof: cloneRoof(roof || defaultRoof()),
+    decks: plan.decks || [],
+    floors: plan.floors || [],
+    furniture: [],
+    fittings: [],
+    cables: [],
+    fixtures: [],
+    pipes: [],
+    equipment: []
+  };
+}
+function ensureDoors(plan) {
+  const rooms = plan.rooms || [];
+  for (const wall of plan.walls || []) {
+    if ((plan.openings || []).some((op) => op.wallId === wall.id)) continue;
+    const len = Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]);
+    if (len < 1.1) continue;
+    const mx = (wall.a[0] + wall.b[0]) / 2;
+    const mz = (wall.a[1] + wall.b[1]) / 2;
+    const dx = wall.b[0] - wall.a[0];
+    const dz = wall.b[1] - wall.a[1];
+    const nx = -dz / len;
+    const nz = dx / len;
+    const left = rooms.find((room3) => pointNear(room3, mx + nx * 0.2, mz + nz * 0.2));
+    const right = rooms.find((room3) => pointNear(room3, mx - nx * 0.2, mz - nz * 0.2));
+    if (left && right && left.id !== right.id) {
+      plan.openings.push({ id: `d-${wall.id}`, type: "door", wallId: wall.id, t: 0.5, width: 0.82, height: 2.04, sill: 0 });
+    }
+  }
+  if (!(plan.openings || []).some((op) => op.type === "door" && exteriorWall(plan, op.wallId))) {
+    const box = bounds(plan.walls || []);
+    const south = (plan.walls || []).find((wall) => Math.abs(wall.a[1] - wall.b[1]) < 0.02 && Math.abs(wall.a[1] - box.minZ) < 0.05 && Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]) > 1.2);
+    if (south) plan.openings.push({ id: "d-entry", type: "door", wallId: south.id, t: 0.5, width: 0.92, height: 2.04, sill: 0 });
+  }
+}
+function pointNear(room3, x, z) {
+  return pointInPoly([x, z], room3.points || []);
+}
+function exteriorWall(plan, wallId) {
+  const wall = (plan.walls || []).find((item2) => item2.id === wallId);
+  if (!wall) return false;
+  const box = bounds(plan.walls || []);
+  const mx = (wall.a[0] + wall.b[0]) / 2;
+  const mz = (wall.a[1] + wall.b[1]) / 2;
+  return Math.abs(mx - box.minX) < 0.05 || Math.abs(mx - box.maxX) < 0.05 || Math.abs(mz - box.minZ) < 0.05 || Math.abs(mz - box.maxZ) < 0.05;
+}
+function layout(title, rooms, openPairs2, roof, decks = []) {
+  const plan = roomsToPlan(rooms, openPairs2);
+  plan.title = title;
+  plan.decks = decks;
+  return finishPlan(plan, roof);
+}
+function queenslander() {
+  return layout(
+    "Queenslander",
+    [
+      room2("Verandah", 0, 10, 14, 2.5),
+      room2("Living", 0, 5.5, 7, 4.5),
+      room2("Kitchen", 7, 5.5, 7, 4.5),
+      room2("Hall", 5.5, 3, 3.5, 2.5),
+      room2("Bedroom 1", 0, 0, 4.5, 5.5),
+      room2("Bedroom 2", 4.5, 0, 4.5, 3),
+      room2("Bath", 4.5, 3, 4.5, 2.5),
+      room2("Bedroom 3", 9, 0, 5, 5.5)
+    ],
+    [
+      ["Verandah", "Living"],
+      ["Living", "Kitchen"],
+      ["Living", "Hall"]
+    ],
+    { shape: "skillion", pitch: 12, eave: 0.6, gable: 0.3, high: "north", rainfall: 1600, fillWalls: true },
+    [{ kind: "veranda", name: "Front verandah", x: 0, z: 12.5, w: 14, d: 2.4 }]
+  );
+}
+function farmhouse() {
+  return layout(
+    "Modern Farmhouse",
+    [
+      room2("Living", 0, 8, 10, 6),
+      room2("Kitchen", 10, 8, 6, 6),
+      room2("Dining", 0, 4, 6, 4),
+      room2("Hall", 6, 4, 4, 4),
+      room2("Laundry", 10, 4, 6, 4),
+      room2("Bedroom 1", 0, 0, 4, 4),
+      room2("Ensuite", 4, 0, 2.5, 4),
+      room2("Bedroom 2", 6.5, 0, 3.5, 4),
+      room2("Bedroom 3", 10, 0, 3, 4),
+      room2("Bedroom 4", 13, 0, 3, 4),
+      room2("Bath", 16, 0, 3, 4)
+    ],
+    [
+      ["Living", "Kitchen"],
+      ["Living", "Dining"],
+      ["Dining", "Hall"],
+      ["Bedroom 1", "Ensuite"]
+    ],
+    { shape: "gable", pitch: 28, eave: 0.45, gable: 0.3, high: "north", rainfall: 1200, fillWalls: true }
+  );
+}
+function barndominium() {
+  return layout(
+    "Barndominium",
+    [
+      room2("Workshop", 0, 0, 8, 10),
+      room2("Living", 8, 5, 8, 5),
+      room2("Kitchen", 8, 2.5, 4, 2.5),
+      room2("Bath", 12, 2.5, 2, 2.5),
+      room2("Ensuite", 14, 2.5, 2, 2.5),
+      room2("Bedroom 1", 8, 0, 4, 2.5),
+      room2("Bedroom 2", 12, 0, 4, 2.5)
+    ],
+    [
+      ["Living", "Kitchen"],
+      ["Workshop", "Living"]
+    ],
+    { shape: "gable", pitch: 18, eave: 0.4, gable: 0.25, high: "east", rainfall: 1e3, fillWalls: true }
+  );
+}
+function ranch() {
+  return layout(
+    "Ranch",
+    [
+      room2("Living", 0, 4, 8, 5),
+      room2("Kitchen", 8, 4, 5, 5),
+      room2("Dining", 13, 4, 5, 5),
+      room2("Bedroom 1", 0, 0, 4.5, 4),
+      room2("Bath", 4.5, 0, 3, 4),
+      room2("Bedroom 2", 7.5, 0, 3.5, 4),
+      room2("Bedroom 3", 11, 0, 3.5, 4),
+      room2("Ensuite", 14.5, 0, 3.5, 4)
+    ],
+    [
+      ["Living", "Kitchen"],
+      ["Kitchen", "Dining"],
+      ["Bedroom 1", "Bath"]
+    ],
+    { shape: "gable", pitch: 16, eave: 0.5, gable: 0.25, high: "north", rainfall: 900, fillWalls: true }
+  );
+}
+function craftsman() {
+  return layout(
+    "Craftsman Bungalow",
+    [
+      room2("Porch", 2, 8, 6, 2),
+      room2("Living", 0, 4, 6, 4),
+      room2("Kitchen", 6, 4, 4, 4),
+      room2("Bedroom 1", 0, 0, 3.5, 4),
+      room2("Bath", 3.5, 0, 2.5, 4),
+      room2("Bedroom 2", 6, 0, 2, 4),
+      room2("Bedroom 3", 8, 0, 2, 4)
+    ],
+    [
+      ["Porch", "Living"],
+      ["Living", "Kitchen"]
+    ],
+    { shape: "gable", pitch: 32, eave: 0.55, gable: 0.35, high: "north", rainfall: 1100, fillWalls: true }
+  );
+}
+function pavilion() {
+  return layout(
+    "Contemporary Pavilion",
+    [
+      room2("Living", 0, 5, 12, 6),
+      room2("Kitchen", 12, 5, 5, 6),
+      room2("Bedroom 1", 0, 0, 5, 5),
+      room2("Ensuite", 5, 0, 3, 5),
+      room2("Bedroom 2", 8, 0, 4.5, 5),
+      room2("Bedroom 3", 12.5, 0, 4.5, 2.5),
+      room2("Bath", 12.5, 2.5, 4.5, 2.5)
+    ],
+    [
+      ["Living", "Kitchen"],
+      ["Bedroom 1", "Ensuite"]
+    ],
+    { shape: "skillion", pitch: 8, eave: 0.8, gable: 0.4, high: "north", rainfall: 1e3, fillWalls: false }
+  );
+}
+function coastal() {
+  return layout(
+    "Coastal Cottage",
+    [
+      room2("Living", 0, 4, 6, 4.5),
+      room2("Kitchen", 6, 4, 4, 4.5),
+      room2("Bedroom 1", 0, 0, 4, 4),
+      room2("Bath", 4, 0, 2.5, 4),
+      room2("Bedroom 2", 6.5, 0, 3.5, 4)
+    ],
+    [["Living", "Kitchen"]],
+    { shape: "gable", pitch: 26, eave: 0.4, gable: 0.25, high: "north", rainfall: 1400, fillWalls: true },
+    [{ kind: "deck", name: "Coast deck", x: 0, z: 8.5, w: 10, d: 2.2 }]
+  );
+}
+function homestead() {
+  return layout(
+    "Country Homestead",
+    [
+      room2("Living", 0, 8, 9, 6),
+      room2("Kitchen", 9, 8, 6, 6),
+      room2("Dining", 15, 8, 5, 6),
+      room2("Study", 0, 4, 4, 4),
+      room2("Hall", 4, 4, 8, 4),
+      room2("Laundry", 12, 4, 4, 4),
+      room2("Bath", 16, 4, 4, 4),
+      room2("Bedroom 1", 0, 0, 5, 4),
+      room2("Ensuite", 5, 0, 3, 4),
+      room2("Bedroom 2", 8, 0, 4, 4),
+      room2("Bedroom 3", 12, 0, 4, 4),
+      room2("Bedroom 4", 16, 0, 4, 4)
+    ],
+    [
+      ["Living", "Kitchen"],
+      ["Kitchen", "Dining"],
+      ["Living", "Hall"],
+      ["Bedroom 1", "Ensuite"]
+    ],
+    { shape: "gable", pitch: 24, eave: 0.5, gable: 0.3, high: "north", rainfall: 800, fillWalls: true }
+  );
+}
+function cabin() {
+  return layout(
+    "Bush Cabin",
+    [
+      room2("Living", 0, 2.5, 5, 3.5),
+      room2("Kitchen", 5, 2.5, 2.5, 3.5),
+      room2("Bedroom 1", 0, 0, 4.5, 2.5),
+      room2("Bath", 4.5, 0, 3, 2.5)
+    ],
+    [["Living", "Kitchen"]],
+    { shape: "skillion", pitch: 14, eave: 0.35, gable: 0.2, high: "north", rainfall: 1200, fillWalls: true }
+  );
+}
+function adu() {
+  return layout(
+    "ADU Studio",
+    [
+      room2("Studio", 0, 2.25, 5, 3.5),
+      room2("Kitchen", 5, 2.25, 2.25, 3.5),
+      room2("Bath", 0, 0, 2.5, 2.25),
+      room2("Laundry", 2.5, 0, 2.25, 2.25),
+      room2("Entry", 4.75, 0, 2.5, 2.25)
+    ],
+    [
+      ["Studio", "Kitchen"],
+      ["Entry", "Studio"]
+    ],
+    { shape: "skillion", pitch: 10, eave: 0.3, gable: 0.2, high: "south", rainfall: 1e3, fillWalls: true }
+  );
+}
+function splitLevel() {
+  return layout(
+    "Narrow-Lot Split-Level",
+    [
+      room2("Lower living", 0, 0, 7, 6),
+      room2("Lower kitchen", 0, 6, 7, 4),
+      room2("Hall", 0, 10, 2.5, 6),
+      room2("Upper bedroom 1", 2.5, 10, 4.5, 3),
+      room2("Upper bath", 2.5, 13, 4.5, 3),
+      room2("Upper bedroom 2", 0, 16, 3.5, 4),
+      room2("Upper bedroom 3", 3.5, 16, 3.5, 4),
+      room2("Upper ensuite", 0, 20, 7, 3)
+    ],
+    [
+      ["Lower living", "Lower kitchen"],
+      ["Lower kitchen", "Hall"]
+    ],
+    { shape: "skillion", pitch: 12, eave: 0.35, gable: 0.2, high: "north", rainfall: 1100, fillWalls: true }
+  );
+}
+function courtyard() {
+  return layout(
+    "Courtyard U-Shape",
+    [
+      room2("Bath", 0, 0, 4.5, 4),
+      room2("Bedroom 1", 0, 4, 4.5, 5),
+      room2("Ensuite", 0, 9, 4.5, 4),
+      room2("Living", 4.5, 0, 8, 4),
+      room2("Kitchen", 12.5, 0, 4.5, 4),
+      room2("Bedroom 2", 12.5, 4, 4.5, 5),
+      room2("Bedroom 3", 12.5, 9, 4.5, 4)
+    ],
+    [
+      ["Living", "Kitchen"],
+      ["Kitchen", "Bedroom 2"]
+    ],
+    { shape: "gable", pitch: 20, eave: 0.4, gable: 0.25, high: "north", rainfall: 1e3, fillWalls: true }
+  );
+}
+var HOUSES = [
+  { id: "queenslander", name: "Queenslander", style: "queenslander", beds: 3, baths: 1, area: 140, detail: "3 bed · 1 bath · about 140 m²", build: queenslander },
+  { id: "farmhouse", name: "Modern Farmhouse", style: "farmhouse", beds: 4, baths: 2, area: 210, detail: "4 bed · 2 bath · about 210 m²", build: farmhouse },
+  { id: "barndominium", name: "Barndominium", style: "barndominium", beds: 2, baths: 2, area: 180, detail: "2 bed · 2 bath · workshop · about 180 m²", build: barndominium },
+  { id: "ranch", name: "Ranch", style: "ranch", beds: 3, baths: 2, area: 150, detail: "3 bed · 2 bath · about 150 m²", build: ranch },
+  { id: "craftsman", name: "Craftsman Bungalow", style: "craftsman", beds: 3, baths: 1, area: 110, detail: "3 bed · 1 bath · about 110 m²", build: craftsman },
+  { id: "pavilion", name: "Contemporary Pavilion", style: "contemporary", beds: 3, baths: 2, area: 170, detail: "3 bed · 2 bath · about 170 m²", build: pavilion },
+  { id: "coastal", name: "Coastal Cottage", style: "coastal", beds: 2, baths: 1, area: 80, detail: "2 bed · 1 bath · about 80 m²", build: coastal },
+  { id: "homestead", name: "Country Homestead", style: "homestead", beds: 4, baths: 2, area: 230, detail: "4 bed · 2 bath · study · about 230 m²", build: homestead },
+  { id: "cabin", name: "Bush Cabin", style: "cabin", beds: 1, baths: 1, area: 45, detail: "1 bed · 1 bath · about 45 m²", build: cabin },
+  { id: "adu", name: "ADU Studio", style: "adu", beds: 0, baths: 1, area: 40, detail: "Studio · 1 bath · about 40 m²", build: adu },
+  { id: "split-level", name: "Narrow-Lot Split-Level", style: "split-level", beds: 3, baths: 2, area: 140, detail: "3 bed · 2 bath · about 140 m²", build: splitLevel },
+  { id: "courtyard", name: "Courtyard U-Shape", style: "courtyard", beds: 3, baths: 2, area: 190, detail: "3 bed · 2 bath · about 190 m²", build: courtyard }
+];
+function classicMeta(id) {
+  const item2 = TEMPLATES[id];
+  return {
+    id: `classic-${id}`,
+    name: item2.name,
+    style: "classic",
+    beds: id === "fabshack" || id === "mccarrs" ? 1 : id === "castello" ? 1 : 3,
+    baths: 1,
+    area: id === "baseline" ? 54 : id === "hilltop" ? 80 : 60,
+    detail: item2.detail,
+    classic: true,
+    build: () => item2.build()
+  };
+}
+var GALLERY = [...HOUSES, ...TEMPLATE_ORDER.map(classicMeta)];
+function galleryById(id) {
+  return GALLERY.find((item2) => item2.id === id) || null;
+}
+function buildGalleryPlan(id) {
+  const item2 = galleryById(id);
+  if (!item2) return null;
+  const plan = item2.build();
+  plan.title = item2.name;
+  return plan;
+}
+function filterGallery({ style = "", beds = "", baths = "", area: area2 = "", search = "" } = {}) {
+  const q = String(search || "").trim().toLowerCase();
+  return GALLERY.filter((item2) => {
+    if (style && item2.style !== style) return false;
+    if (beds !== "" && beds != null && Number(item2.beds) !== Number(beds)) return false;
+    if (baths !== "" && baths != null && Number(item2.baths) !== Number(baths)) return false;
+    if (area2 === "small" && item2.area > 90) return false;
+    if (area2 === "medium" && (item2.area <= 90 || item2.area > 160)) return false;
+    if (area2 === "large" && item2.area <= 160) return false;
+    if (!q) return true;
+    return `${item2.name} ${item2.detail} ${item2.style}`.toLowerCase().includes(q);
+  });
+}
+function spin2(x, z, turns) {
+  let px2 = x;
+  let pz2 = z;
+  for (let i = 0; i < (turns % 4 + 4) % 4; i++) {
+    const nx = pz2;
+    const nz = -px2;
+    px2 = nx;
+    pz2 = nz;
+  }
+  return [Math.round(px2 * 1e3) / 1e3, Math.round(pz2 * 1e3) / 1e3];
+}
+function spinBox2(x, z, w, d, turns) {
+  const corners = [spin2(x, z, turns), spin2(x + w, z, turns), spin2(x + w, z + d, turns), spin2(x, z + d, turns)];
+  const xs = corners.map((p) => p[0]);
+  const zs = corners.map((p) => p[1]);
+  return { x: Math.min(...xs), z: Math.min(...zs), w: Math.max(...xs) - Math.min(...xs), d: Math.max(...zs) - Math.min(...zs) };
+}
+function rotateGalleryPlan(plan, turns = 0) {
+  const n = (Number(turns) % 4 + 4) % 4;
+  if (!n || !plan) return plan;
+  for (const wall of plan.walls || []) {
+    wall.a = spin2(wall.a[0], wall.a[1], n);
+    wall.b = spin2(wall.b[0], wall.b[1], n);
+  }
+  for (const label of plan.labels || []) if (label.at) label.at = spin2(label.at[0], label.at[1], n);
+  for (const deck of plan.decks || []) Object.assign(deck, spinBox2(deck.x, deck.z, deck.w, deck.d, n));
+  for (const floor of plan.floors || []) Object.assign(floor, spinBox2(floor.x, floor.z, floor.w, floor.d, n));
+  const pts = [];
+  for (const wall of plan.walls || []) pts.push(wall.a, wall.b);
+  if (!pts.length) return plan;
+  const minX = Math.min(...pts.map((p) => p[0]));
+  const minZ = Math.min(...pts.map((p) => p[1]));
+  if (minX || minZ) {
+    for (const wall of plan.walls || []) {
+      wall.a = [wall.a[0] - minX, wall.a[1] - minZ];
+      wall.b = [wall.b[0] - minX, wall.b[1] - minZ];
+    }
+    for (const label of plan.labels || []) if (label.at) label.at = [label.at[0] - minX, label.at[1] - minZ];
+    for (const deck of plan.decks || []) {
+      deck.x -= minX;
+      deck.z -= minZ;
+    }
+  }
+  return plan;
+}
+function clampClearance(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0.45;
+  return Math.min(3, Math.max(0, n));
+}
+function applyGalleryPlacement(current, templateId, opts = {}) {
+  const built = buildGalleryPlan(templateId);
+  if (!built) return null;
+  rotateGalleryPlan(built, opts.turns || 0);
+  const foundation = ["stumps", "piers", "slab", "skids"].includes(opts.foundation) ? opts.foundation : "stumps";
+  const clearance = clampClearance(opts.clearance);
+  const keepTerrain = opts.siteMode !== "blank";
+  const site = keepTerrain && current?.site ? cloneSite(current.site) : defaultSite();
+  site.foundation = foundation;
+  site.clearance = clearance;
+  const plan = {
+    ...built,
+    site: normalizeSite(site),
+    furniture: [],
+    fittings: [],
+    cables: [],
+    fixtures: [],
+    pipes: [],
+    equipment: [],
+    basement: null,
+    bunker: null,
+    mep: { wetWalls: [], ducts: [], nodes: [] }
+  };
+  if (keepTerrain && current?.site) {
+    plan.site = { ...cloneSite(current.site), foundation, clearance };
+  }
+  const box = bounds(plan.walls || []);
+  plan.stumps = stampStumpHeights(postsForFoundation(box, plan.site), plan.site, plan);
+  if (keepTerrain) seatFoundation(plan, { anchorTerrain: true });
+  return plan;
+}
+
 // js/panels.js
+init_constants();
+init_au_standards();
+init_electrical();
+init_plumbing();
+init_furniture();
+init_geom();
+init_barriers();
+init_finish();
+init_insulation();
+init_paint();
+init_power();
+init_roof();
+init_site();
+init_sun();
+init_layers3d();
+init_mep();
 init_terrain();
 
 // js/wizard.js
@@ -57824,7 +58388,7 @@ function shiftPlan2(plan, dx, dz) {
 function spinPlan(plan, turns) {
   const n = (turns % 4 + 4) % 4;
   if (!n) return;
-  const spin2 = (x, z) => {
+  const spin3 = (x, z) => {
     let px2 = x;
     let pz2 = z;
     for (let i = 0; i < n; i++) {
@@ -57836,17 +58400,17 @@ function spinPlan(plan, turns) {
     return [Math.round(px2 * 1e3) / 1e3, Math.round(pz2 * 1e3) / 1e3];
   };
   for (const w of plan.walls || []) {
-    w.a = spin2(w.a[0], w.a[1]);
-    w.b = spin2(w.b[0], w.b[1]);
+    w.a = spin3(w.a[0], w.a[1]);
+    w.b = spin3(w.b[0], w.b[1]);
   }
-  for (const l of plan.labels || []) if (l.at) l.at = spin2(l.at[0], l.at[1]);
+  for (const l of plan.labels || []) if (l.at) l.at = spin3(l.at[0], l.at[1]);
   for (const item2 of [...plan.furniture || [], ...plan.steps || [], ...plan.stumps || [], ...plan.fittings || [], ...plan.fixtures || []]) {
-    const p = spin2(item2.x, item2.z);
+    const p = spin3(item2.x, item2.z);
     item2.x = p[0];
     item2.z = p[1];
   }
   for (const d of plan.decks || []) {
-    const corners = [spin2(d.x, d.z), spin2(d.x + d.w, d.z), spin2(d.x + d.w, d.z + d.d), spin2(d.x, d.z + d.d)];
+    const corners = [spin3(d.x, d.z), spin3(d.x + d.w, d.z), spin3(d.x + d.w, d.z + d.d), spin3(d.x, d.z + d.d)];
     d.x = Math.min(...corners.map((p) => p[0]));
     d.z = Math.min(...corners.map((p) => p[1]));
     d.w = Math.max(...corners.map((p) => p[0])) - d.x;
@@ -59115,6 +59679,7 @@ function shellHtml() {
     </div>
     <footer class="status" id="status"></footer>
     <div id="toast" class="toast" hidden></div>
+    <div id="templates-gallery" class="templates-gallery" hidden></div>
     <div id="inspector" class="inspector" hidden></div>
     <div id="ctx-menu" class="ctx-menu" hidden role="menu"></div>
     <div id="file-menu" class="app-menu file-menu" role="menu" aria-labelledby="file-btn" hidden>
@@ -59124,6 +59689,7 @@ function shellHtml() {
       <button type="button" role="menuitem" data-f="save">Save</button>
       <div class="file-sep" role="separator"></div>
       <button type="button" role="menuitem" data-f="wizard">Setup wizard</button>
+      <button type="button" role="menuitem" data-f="templates">Templates…</button>
       <button type="button" role="menuitem" data-f="intro">Replay intro</button>
       <button type="button" role="menuitem" data-f="services">Services demonstration</button>
       <button type="button" role="menuitem" data-f="hilltop">Hilltop Off-Grid Retreat</button>
@@ -59790,6 +60356,8 @@ function wizardDesignStep(draft) {
       ${wizardChip("extra", "garage", "Garage / carport", !!draft.garage)}
       ${wizardChip("extra", "services", "Services", !!draft.services)}
     </div>
+    <p class="wizard-label">Templates</p>
+    <p class="wizard-note"><button type="button" class="wizard-link" data-setup="templates">Open Templates…</button> to browse the house gallery.</p>
     <p class="wizard-label">Starting layout</p>
     <div class="chips">${wizardChip("layout", "generate", "Generated plan", draft.layout !== "template")}${wizardChip("layout", "template", "Built-in template", draft.layout === "template")}</div>
     <div class="wizard-cards">${templates}</div>`;
@@ -60089,8 +60657,8 @@ function kickerFor(sel, obj) {
   const type = obj.type === "tank" ? "Blue-tongue" : FURN[obj.type]?.label || furnLabel(obj);
   return obj.locked ? `${type} · Locked` : type;
 }
-function roomAreaText(room2) {
-  return fmtArea(internalArea(room2));
+function roomAreaText(room3) {
+  return fmtArea(internalArea(room3));
 }
 function gaugeHtml(id, label, gauge) {
   const pct = Math.max(0, Math.min(100, Number(gauge?.pct) || 0));
@@ -60113,8 +60681,8 @@ function mepResultHtml(plan) {
     <div id="mep-advisors" class="mep-advisors">${advisor}</div>
     <p class="solar-note">${escapeHtml(MEP_NOTE)}</p>`;
 }
-function roomMepHtml(plan, room2) {
-  const info = roomMep(plan, room2);
+function roomMepHtml(plan, room3) {
+  const info = roomMep(plan, room3);
   if (!info) return "";
   const stamps = STAMPS.map(
     (id) => `<button type="button" class="chip${info.stamp === id ? " active" : ""}" data-stamp="${id}">${escapeHtml(STAMP_INFO[id].label)}</button>`
@@ -60214,6 +60782,40 @@ function terrainPanelHtml(state) {
       <button type="button" id="terrain-reset">Reset terrain</button>
     </div>`;
 }
+function galleryHtml(filter = {}, pick = "queenslander", opts = {}) {
+  const items = filterGallery(filter);
+  const styles = [`<option value="">All styles</option>`, ...GALLERY_STYLES.map((id) => `<option value="${id}"${filter.style === id ? " selected" : ""}>${id}</option>`)].join("");
+  const cards = items.map((item2) => {
+    const on = item2.id === pick ? " active" : "";
+    return `<button type="button" class="template-card${on}" data-template-id="${item2.id}">
+        <canvas class="template-thumb" data-thumb="${item2.id}" width="180" height="120" aria-hidden="true"></canvas>
+        <strong>${escapeHtml(item2.name)}</strong>
+        <span>${escapeHtml(item2.detail)}</span>
+      </button>`;
+  }).join("");
+  const foundation = opts.foundation || "stumps";
+  return `<div class="templates-card">
+    <div class="templates-head">
+      <strong>House Templates</strong>
+      <button type="button" class="pop-close" id="templates-close" aria-label="Close templates">×</button>
+    </div>
+    <div class="templates-filters">
+      <label>Search<input id="template-search" type="search" value="${escapeHtml(filter.search || "")}" /></label>
+      <label>Style<select id="template-style">${styles}</select></label>
+      <label>Beds<select id="template-beds"><option value="">Any</option>${[0, 1, 2, 3, 4].map((n) => `<option value="${n}"${String(filter.beds) === String(n) ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+      <label>Baths<select id="template-baths"><option value="">Any</option>${[1, 2, 3].map((n) => `<option value="${n}"${String(filter.baths) === String(n) ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+      <label>Area<select id="template-area"><option value="">Any</option><option value="small"${filter.area === "small" ? " selected" : ""}>Up to 90 m²</option><option value="medium"${filter.area === "medium" ? " selected" : ""}>90–160 m²</option><option value="large"${filter.area === "large" ? " selected" : ""}>Over 160 m²</option></select></label>
+    </div>
+    <div class="templates-grid" id="templates-grid">${cards || `<p class="wizard-note">No templates match those filters.</p>`}</div>
+    <div class="templates-place">
+      <label>Foundation<select id="template-foundation">${["stumps", "piers", "slab", "skids"].map((id) => `<option value="${id}"${foundation === id ? " selected" : ""}>${id}</option>`).join("")}</select></label>
+      <label>Clearance m<input id="template-clearance" type="number" min="0" max="3" step="0.05" value="${Number(opts.clearance ?? 0.45)}" /></label>
+      <button type="button" class="chip" id="template-rotate">Rotate 90°</button>
+      <button type="button" class="chip" id="template-place-terrain">Place on Current Terrain</button>
+      <button type="button" class="chip" id="template-place-blank">New Blank Site</button>
+    </div>
+  </div>`;
+}
 function placePanelHtml(state, readout) {
   const r = readout || { x: 0, z: 0, floorY: 0, minStump: 0, maxStump: 0, stumps: 0, clearance: 0.45 };
   const auto = state.site?.autoSeat !== false;
@@ -60242,6 +60844,13 @@ function placePanelHtml(state, readout) {
       <input id="place-floor" inputmode="decimal" autocomplete="off" value="${r.floorY.toFixed(2)}" ${auto ? "disabled" : ""} />
     </label>
     <label class="terrain-field keep"><input id="place-autoseat" type="checkbox"${auto ? " checked" : ""} /> Auto-seat height</label>
+    <p class="wizard-label">Foundation</p>
+    <div class="chips" id="place-foundation">
+      ${["stumps", "piers", "slab", "skids"].map((id) => `<button type="button" class="chip${(state.site?.foundation || "stumps") === id ? " active" : ""}" data-place-foundation="${id}">${id[0].toUpperCase() + id.slice(1)}</button>`).join("")}
+    </div>
+    <label class="terrain-field">Clearance (m)
+      <input id="place-clearance" inputmode="decimal" autocomplete="off" value="${Number(state.site?.clearance ?? 0.45).toFixed(2)}" />
+    </label>
     <div class="terrain-foot">
       <button type="button" id="place-seat">Seat on terrain</button>
     </div>`;
@@ -62251,6 +62860,9 @@ function mount(root) {
   }
   let splash = null;
   let wizardDraft = null;
+  let galleryFilter = { style: "", beds: "", baths: "", area: "", search: "" };
+  let galleryPick = "queenslander";
+  let galleryOpts = { foundation: "stumps", clearance: 0.45, turns: 0 };
   let view3d = null;
   let topViewWanted = false;
   let planExtrudeView = null;
@@ -62852,6 +63464,9 @@ function mount(root) {
       readWizardFields(form);
       loadPlan(buildWizardPlan(wizardDraft), true);
     });
+    el.querySelector("[data-setup=templates]")?.addEventListener("click", () => {
+      openGallery();
+    });
     el.querySelector("[data-setup=sculpt]")?.addEventListener("click", () => {
       readWizardFields(form);
       syncGenerateTerrain();
@@ -62984,6 +63599,78 @@ function mount(root) {
     wizardDraft = defaultWizardDraft(state.site);
     renderWizard();
   }
+  function drawTemplateThumb(canvas, plan) {
+    if (!canvas || !plan) return;
+    const ctx = canvas.getContext("2d");
+    const box = bounds(plan.walls || []);
+    if (!ctx || !box) return;
+    const pad = 10;
+    const sx = (canvas.width - pad * 2) / Math.max(box.w, 0.1);
+    const sz = (canvas.height - pad * 2) / Math.max(box.h, 0.1);
+    const scale = Math.min(sx, sz);
+    const ox = (canvas.width - box.w * scale) / 2;
+    const oz = (canvas.height - box.h * scale) / 2;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#efeae0";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = "#1f2421";
+    ctx.lineWidth = 1.4;
+    for (const wall of plan.walls || []) {
+      ctx.beginPath();
+      ctx.moveTo(ox + (wall.a[0] - box.minX) * scale, canvas.height - (oz + (wall.a[1] - box.minZ) * scale));
+      ctx.lineTo(ox + (wall.b[0] - box.minX) * scale, canvas.height - (oz + (wall.b[1] - box.minZ) * scale));
+      ctx.stroke();
+    }
+  }
+  function renderGallery() {
+    const el = $("#templates-gallery");
+    if (!el) return;
+    el.hidden = false;
+    el.innerHTML = galleryHtml(galleryFilter, galleryPick, galleryOpts);
+    el.querySelectorAll("[data-thumb]").forEach((canvas) => {
+      drawTemplateThumb(canvas, buildGalleryPlan(canvas.dataset.thumb));
+    });
+  }
+  function openGallery() {
+    hideWizard();
+    galleryFilter = { style: "", beds: "", baths: "", area: "", search: "" };
+    renderGallery();
+  }
+  function closeGallery() {
+    const el = $("#templates-gallery");
+    if (el) {
+      el.hidden = true;
+      el.innerHTML = "";
+    }
+  }
+  function placeGalleryTemplate(siteMode) {
+    const foundation = $("#template-foundation")?.value || galleryOpts.foundation;
+    const clearance = Number($("#template-clearance")?.value ?? galleryOpts.clearance);
+    galleryOpts = { ...galleryOpts, foundation, clearance };
+    const next = applyGalleryPlacement(state, galleryPick, { ...galleryOpts, siteMode });
+    if (!next) return;
+    checkpoint(state);
+    loadPlan(next, false);
+    closeGallery();
+    if (siteMode === "terrain") {
+      state.placeMode = true;
+      state.terrainMode = false;
+      if (!state.site) state.site = defaultSite();
+      ensureWorldTerrain(state);
+      seatFoundation(state, { anchorTerrain: true });
+      commit();
+    }
+  }
+  function applyPlaceFoundation(foundation, clearance) {
+    if (!state.site) state.site = defaultSite();
+    checkpoint(state);
+    state.site = { ...state.site, foundation, clearance: Math.min(3, Math.max(0, Number(clearance) || 0)) };
+    state.stumps = stampStumpHeights(postsForFoundation(bounds(state.walls), state.site), state.site, state);
+    seatFoundation(state, { anchorTerrain: true });
+    const panel = $("#place-panel");
+    if (panel) panel.dataset.ready = "";
+    commit();
+  }
   const actions = {
     setCamera2d(c) {
       state.camera2d = c;
@@ -63042,8 +63729,8 @@ function mount(root) {
           commands.edit(() => commands.paintCover("floor", floor.id, state.flooring));
           return;
         }
-        const room2 = state.rooms.find((r) => pointInPoly(world, r.points));
-        if (room2) commands.edit(() => commands.paintCover("room", room2.id, state.flooring));
+        const room3 = state.rooms.find((r) => pointInPoly(world, r.points));
+        if (room3) commands.edit(() => commands.paintCover("room", room3.id, state.flooring));
         return;
       }
       if (state.tool === "ground") {
@@ -63137,8 +63824,8 @@ function mount(root) {
         return;
       }
       if (state.tool === "room") {
-        const room2 = state.rooms.find((r) => pointInPoly(world, r.points));
-        if (room2) namePopover(room2, screen);
+        const room3 = state.rooms.find((r) => pointInPoly(world, r.points));
+        if (room3) namePopover(room3, screen);
         return;
       }
       if (state.tool === "delete") {
@@ -63981,11 +64668,11 @@ function mount(root) {
       pop.style.top = `${top}px`;
     });
   }
-  function namePopover(room2) {
+  function namePopover(room3) {
     showPop(
       $('[data-tool="room"]'),
       `<form class="pop-form" id="name-form">
-      <label>Room name<input name="n" value="${escapeHtml(room2.name)}" maxlength="32" /></label>
+      <label>Room name<input name="n" value="${escapeHtml(room3.name)}" maxlength="32" /></label>
       <div class="chips">${["Living", "Kitchen", "Dining", "Bedroom", "Bath", "Hall", "Laundry"].map((n) => `<button type="button" class="chip" data-n="${n}">${n}</button>`).join("")}</div>
       <button type="submit" class="primary">Label</button>
     </form>`
@@ -63996,7 +64683,7 @@ function mount(root) {
     pop.querySelectorAll("[data-n]").forEach(
       (b) => b.addEventListener("click", () => {
         checkpoint(state);
-        room2.name = b.dataset.n;
+        room3.name = b.dataset.n;
         state.labels = labelsFromRooms(state.rooms);
         hidePop();
         commit();
@@ -64005,7 +64692,7 @@ function mount(root) {
     pop.querySelector("#name-form").addEventListener("submit", (e) => {
       e.preventDefault();
       checkpoint(state);
-      room2.name = input.value.trim() || "Room";
+      room3.name = input.value.trim() || "Room";
       state.labels = labelsFromRooms(state.rooms);
       hidePop();
       commit();
@@ -64641,17 +65328,17 @@ function mount(root) {
     syncTools();
   }
   function selectedRoom() {
-    if (state.selection?.kind === "room") return state.rooms.find((room2) => room2.id === state.selection.id) || null;
+    if (state.selection?.kind === "room") return state.rooms.find((room3) => room3.id === state.selection.id) || null;
     return null;
   }
   function stampRoomNow(stampId) {
-    const room2 = selectedRoom();
-    if (!room2) {
+    const room3 = selectedRoom();
+    if (!room3) {
       flash("Select a room to stamp");
       return false;
     }
     checkpoint(state);
-    if (!applyStampToPlan(state, room2, stampId || state.mepStamp)) {
+    if (!applyStampToPlan(state, room3, stampId || state.mepStamp)) {
       state.past.pop();
       flash("That room cannot take this stamp");
       return false;
@@ -64659,7 +65346,7 @@ function mount(root) {
     state.showElectrical = true;
     state.showPlumbing = true;
     commit();
-    flash(`${room2.name} stamped`);
+    flash(`${room3.name} stamped`);
     return true;
   }
   function routeMepNow() {
@@ -64872,6 +65559,10 @@ function mount(root) {
   fileMenu.querySelector("[data-f=wizard]").onclick = () => {
     closeMenus();
     openWizard();
+  };
+  fileMenu.querySelector("[data-f=templates]").onclick = () => {
+    closeMenus();
+    openGallery();
   };
   fileMenu.querySelector("[data-f=intro]").onclick = () => {
     closeMenus();
@@ -65476,6 +66167,20 @@ function mount(root) {
     return null;
   });
   root.addEventListener("input", (e) => {
+    if (e.target.id === "template-search") {
+      galleryFilter = { ...galleryFilter, search: e.target.value || "" };
+      const grid = $("#templates-grid");
+      if (grid) {
+        const keep = e.target.value;
+        renderGallery();
+        const search = $("#template-search");
+        if (search) {
+          search.value = keep;
+          search.focus();
+        }
+      }
+      return;
+    }
     if (e.target.id === "bunker-section") {
       state.bunkerSection = Number(e.target.value);
       state.bunkerSectionOn = true;
@@ -65518,6 +66223,29 @@ function mount(root) {
       nudgePlace({ autoSeat: e.target.checked });
       return;
     }
+    if (e.target.id === "template-search") {
+      galleryFilter = { ...galleryFilter, search: e.target.value || "" };
+      requestAnimationFrame(() => renderGallery());
+      return;
+    }
+    if (e.target.id === "place-clearance") {
+      const n = Number(String(e.target.value).trim().replace(",", "."));
+      if (Number.isFinite(n)) applyPlaceFoundation(state.site?.foundation || "stumps", n);
+      return;
+    }
+    if (e.target.id === "template-search" || e.target.id === "template-style" || e.target.id === "template-beds" || e.target.id === "template-baths" || e.target.id === "template-area") {
+      galleryFilter = {
+        search: $("#template-search")?.value || "",
+        style: $("#template-style")?.value || "",
+        beds: $("#template-beds")?.value || "",
+        baths: $("#template-baths")?.value || "",
+        area: $("#template-area")?.value || ""
+      };
+      requestAnimationFrame(() => renderGallery());
+      return;
+    }
+    if (e.target.id === "template-foundation") galleryOpts.foundation = e.target.value;
+    if (e.target.id === "template-clearance") galleryOpts.clearance = Number(e.target.value);
     if (e.target.id === "terrain-water-h") {
       const n = Number(String(e.target.value).trim().replace(",", "."));
       if (Number.isFinite(n)) commands.edit(() => commands.setWater(n));
@@ -65664,6 +66392,34 @@ function mount(root) {
     }
     if (e.target.closest("#place-seat")) {
       nudgePlace({ autoSeat: true });
+      return;
+    }
+    const placeFoundation = e.target.closest("[data-place-foundation]");
+    if (placeFoundation && state.placeMode) {
+      applyPlaceFoundation(placeFoundation.dataset.placeFoundation, state.site?.clearance);
+      return;
+    }
+    if (e.target.closest("#templates-close")) {
+      closeGallery();
+      return;
+    }
+    const templateCard = e.target.closest("[data-template-id]");
+    if (templateCard) {
+      galleryPick = templateCard.dataset.templateId;
+      renderGallery();
+      return;
+    }
+    if (e.target.closest("#template-rotate")) {
+      galleryOpts.turns = ((galleryOpts.turns || 0) + 1) % 4;
+      renderGallery();
+      return;
+    }
+    if (e.target.closest("#template-place-terrain")) {
+      placeGalleryTemplate("terrain");
+      return;
+    }
+    if (e.target.closest("#template-place-blank")) {
+      placeGalleryTemplate("blank");
       return;
     }
     if (e.target.closest("#terrain-btn")) {

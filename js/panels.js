@@ -1,4 +1,5 @@
 import { basementModel, basementQuantities } from "./basement.js";
+import { GALLERY_STYLES, filterGallery } from "./gallery.js";
 import { APP_VERSION_LABEL } from "./constants.js";
 import { AU_DISCLAIMER, SMART_LAYERS, auChecks } from "./au-standards.js";
 import { CABLE, CABLE_TYPES, ELECTRICAL_NOTE, FITTING, FITTING_KINDS, electricalOrderLines } from "./electrical.js";
@@ -265,6 +266,7 @@ export function shellHtml() {
     </div>
     <footer class="status" id="status"></footer>
     <div id="toast" class="toast" hidden></div>
+    <div id="templates-gallery" class="templates-gallery" hidden></div>
     <div id="inspector" class="inspector" hidden></div>
     <div id="ctx-menu" class="ctx-menu" hidden role="menu"></div>
     <div id="file-menu" class="app-menu file-menu" role="menu" aria-labelledby="file-btn" hidden>
@@ -274,6 +276,7 @@ export function shellHtml() {
       <button type="button" role="menuitem" data-f="save">Save</button>
       <div class="file-sep" role="separator"></div>
       <button type="button" role="menuitem" data-f="wizard">Setup wizard</button>
+      <button type="button" role="menuitem" data-f="templates">Templates…</button>
       <button type="button" role="menuitem" data-f="intro">Replay intro</button>
       <button type="button" role="menuitem" data-f="services">Services demonstration</button>
       <button type="button" role="menuitem" data-f="hilltop">Hilltop Off-Grid Retreat</button>
@@ -1059,6 +1062,8 @@ function wizardDesignStep(draft) {
       ${wizardChip("extra", "garage", "Garage / carport", !!draft.garage)}
       ${wizardChip("extra", "services", "Services", !!draft.services)}
     </div>
+    <p class="wizard-label">Templates</p>
+    <p class="wizard-note"><button type="button" class="wizard-link" data-setup="templates">Open Templates…</button> to browse the house gallery.</p>
     <p class="wizard-label">Starting layout</p>
     <div class="chips">${wizardChip("layout", "generate", "Generated plan", draft.layout !== "template")}${wizardChip("layout", "template", "Built-in template", draft.layout === "template")}</div>
     <div class="wizard-cards">${templates}</div>`;
@@ -1528,6 +1533,43 @@ export function terrainPanelHtml(state) {
     </div>`;
 }
 
+export function galleryHtml(filter = {}, pick = "queenslander", opts = {}) {
+  const items = filterGallery(filter);
+  const styles = [`<option value="">All styles</option>`, ...GALLERY_STYLES.map((id) => `<option value="${id}"${filter.style === id ? " selected" : ""}>${id}</option>`)].join("");
+  const cards = items
+    .map((item) => {
+      const on = item.id === pick ? " active" : "";
+      return `<button type="button" class="template-card${on}" data-template-id="${item.id}">
+        <canvas class="template-thumb" data-thumb="${item.id}" width="180" height="120" aria-hidden="true"></canvas>
+        <strong>${escapeHtml(item.name)}</strong>
+        <span>${escapeHtml(item.detail)}</span>
+      </button>`;
+    })
+    .join("");
+  const foundation = opts.foundation || "stumps";
+  return `<div class="templates-card">
+    <div class="templates-head">
+      <strong>House Templates</strong>
+      <button type="button" class="pop-close" id="templates-close" aria-label="Close templates">×</button>
+    </div>
+    <div class="templates-filters">
+      <label>Search<input id="template-search" type="search" value="${escapeHtml(filter.search || "")}" /></label>
+      <label>Style<select id="template-style">${styles}</select></label>
+      <label>Beds<select id="template-beds"><option value="">Any</option>${[0, 1, 2, 3, 4].map((n) => `<option value="${n}"${String(filter.beds) === String(n) ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+      <label>Baths<select id="template-baths"><option value="">Any</option>${[1, 2, 3].map((n) => `<option value="${n}"${String(filter.baths) === String(n) ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+      <label>Area<select id="template-area"><option value="">Any</option><option value="small"${filter.area === "small" ? " selected" : ""}>Up to 90 m²</option><option value="medium"${filter.area === "medium" ? " selected" : ""}>90–160 m²</option><option value="large"${filter.area === "large" ? " selected" : ""}>Over 160 m²</option></select></label>
+    </div>
+    <div class="templates-grid" id="templates-grid">${cards || `<p class="wizard-note">No templates match those filters.</p>`}</div>
+    <div class="templates-place">
+      <label>Foundation<select id="template-foundation">${["stumps", "piers", "slab", "skids"].map((id) => `<option value="${id}"${foundation === id ? " selected" : ""}>${id}</option>`).join("")}</select></label>
+      <label>Clearance m<input id="template-clearance" type="number" min="0" max="3" step="0.05" value="${Number(opts.clearance ?? 0.45)}" /></label>
+      <button type="button" class="chip" id="template-rotate">Rotate 90°</button>
+      <button type="button" class="chip" id="template-place-terrain">Place on Current Terrain</button>
+      <button type="button" class="chip" id="template-place-blank">New Blank Site</button>
+    </div>
+  </div>`;
+}
+
 export function placePanelHtml(state, readout) {
   const r = readout || { x: 0, z: 0, floorY: 0, minStump: 0, maxStump: 0, stumps: 0, clearance: 0.45 };
   const auto = state.site?.autoSeat !== false;
@@ -1556,6 +1598,13 @@ export function placePanelHtml(state, readout) {
       <input id="place-floor" inputmode="decimal" autocomplete="off" value="${r.floorY.toFixed(2)}" ${auto ? "disabled" : ""} />
     </label>
     <label class="terrain-field keep"><input id="place-autoseat" type="checkbox"${auto ? " checked" : ""} /> Auto-seat height</label>
+    <p class="wizard-label">Foundation</p>
+    <div class="chips" id="place-foundation">
+      ${["stumps", "piers", "slab", "skids"].map((id) => `<button type="button" class="chip${(state.site?.foundation || "stumps") === id ? " active" : ""}" data-place-foundation="${id}">${id[0].toUpperCase() + id.slice(1)}</button>`).join("")}
+    </div>
+    <label class="terrain-field">Clearance (m)
+      <input id="place-clearance" inputmode="decimal" autocomplete="off" value="${Number(state.site?.clearance ?? 0.45).toFixed(2)}" />
+    </label>
     <div class="terrain-foot">
       <button type="button" id="place-seat">Seat on terrain</button>
     </div>`;
