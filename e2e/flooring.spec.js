@@ -20,20 +20,51 @@ async function openPlan(page) {
   await expect(page.locator("#toast")).toBeHidden();
 }
 
+async function canvasGeometry(page) {
+  return page.locator("#plan-canvas").evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return {
+      x: box.x,
+      y: box.y,
+      w: box.width,
+      h: box.height,
+      camX: Number(el.dataset.camX),
+      camZ: Number(el.dataset.camZ),
+      zoom: Number(el.dataset.zoom),
+    };
+  });
+}
+
+async function waitForPlanGeometry(page) {
+  let previous = "";
+  await expect
+    .poll(async () => {
+      const geo = await canvasGeometry(page);
+      const key = `${geo.x},${geo.y},${geo.w},${geo.h},${geo.camX},${geo.camZ},${geo.zoom}`;
+      const stable = key === previous && geo.w > 2 && geo.h > 2 && geo.zoom > 0;
+      previous = key;
+      return stable;
+    })
+    .toBe(true);
+}
+
 async function planPoint(page, x, z) {
-  const canvas = page.locator("#plan-canvas");
-  const cam = await canvas.evaluate((el) => ({
-    x: Number(el.dataset.camX),
-    z: Number(el.dataset.camZ),
-    zoom: Number(el.dataset.zoom),
-    w: el.clientWidth,
-    h: el.clientHeight,
-  }));
-  const box = await canvas.boundingBox();
+  await waitForPlanGeometry(page);
+  const geo = await canvasGeometry(page);
   return {
-    x: box.x + cam.w / 2 + (x - cam.x) * cam.zoom,
-    y: box.y + cam.h / 2 - (z - cam.z) * cam.zoom,
+    x: geo.x + geo.w / 2 + (x - geo.camX) * geo.zoom,
+    y: geo.y + geo.h / 2 - (z - geo.camZ) * geo.zoom,
   };
+}
+
+async function clickPlan(page, x, z) {
+  const point = await planPoint(page, x, z);
+  await page.mouse.click(point.x, point.y);
+}
+
+async function expectCover(page, cover) {
+  await expect(page.locator("#inspector")).toBeVisible();
+  await expect(page.locator('#inspector select[data-field="cover"]')).toHaveValue(cover);
 }
 
 test("floor slabs, the flooring painter, and schema 7 persistence", async ({ page }) => {
@@ -61,25 +92,26 @@ test("floor slabs, the flooring painter, and schema 7 persistence", async ({ pag
   await expect(page.locator('#flooring-palette [data-cover="slate"]')).toBeVisible();
   await page.click('#flooring-palette [data-cover="slate"]');
 
-  const room = await planPoint(page, 2.4, 1.5);
-  await page.mouse.click(room.x, room.y);
-  const slab = await planPoint(page, 11.4, 1.5);
-  await page.mouse.click(slab.x, slab.y);
+  await clickPlan(page, 2.4, 1.5);
+  await clickPlan(page, 11.4, 1.5);
 
   await page.click('.tool[data-tool="select"]');
-  await page.mouse.click(slab.x, slab.y);
-  await expect(page.locator('#inspector select[data-field="cover"]')).toHaveValue("slate");
-  await page.mouse.click(room.x, room.y);
-  await expect(page.locator('#inspector select[data-field="cover"]')).toHaveValue("slate");
+  await expect(page.locator("#flooring-palette")).toBeHidden();
+  await clickPlan(page, 11.4, 1.5);
+  await expectCover(page, "slate");
+  await clickPlan(page, 2.4, 1.5);
+  await expectCover(page, "slate");
 
   await page.click('.tool[data-tool="flooring"]');
+  await expect(page.locator("#flooring-palette")).toBeVisible();
   await page.click('#flooring-palette [data-cover="concrete"]');
-  await page.mouse.click(room.x, room.y);
+  await clickPlan(page, 2.4, 1.5);
   await page.click('.tool[data-tool="select"]');
-  await page.mouse.click(room.x, room.y);
-  await expect(page.locator('#inspector select[data-field="cover"]')).toHaveValue("concrete");
-  await page.mouse.click(slab.x, slab.y);
-  await expect(page.locator('#inspector select[data-field="cover"]')).toHaveValue("slate");
+  await expect(page.locator("#flooring-palette")).toBeHidden();
+  await clickPlan(page, 2.4, 1.5);
+  await expectCover(page, "concrete");
+  await clickPlan(page, 11.4, 1.5);
+  await expectCover(page, "slate");
 
   await page.click('[data-view="model"]');
   await page.waitForTimeout(400);
@@ -99,12 +131,10 @@ test("floor slabs, the flooring painter, and schema 7 persistence", async ({ pag
   expect(again.rooms.some((roomRow) => roomRow.cover === "concrete")).toBe(true);
   await page.click('[data-view="plan"]');
   await page.click('.tool[data-tool="select"]');
-  const roomAgain = await planPoint(page, 2.4, 1.5);
-  await page.mouse.click(roomAgain.x, roomAgain.y);
-  await expect(page.locator('#inspector select[data-field="cover"]')).toHaveValue("concrete");
-  const slabAgain = await planPoint(page, 11.4, 1.5);
-  await page.mouse.click(slabAgain.x, slabAgain.y);
-  await expect(page.locator('#inspector select[data-field="cover"]')).toHaveValue("slate");
+  await clickPlan(page, 2.4, 1.5);
+  await expectCover(page, "concrete");
+  await clickPlan(page, 11.4, 1.5);
+  await expectCover(page, "slate");
 
   await clickFromMenu(page, "#design-btn", "#materials-btn");
   await expect(page.locator("#materials-result")).toContainText("Terrace Slate");

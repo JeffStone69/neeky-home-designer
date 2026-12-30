@@ -27,6 +27,7 @@ import { PRESETS, familyPlan, generateBuilding, generateFromSpec, parseBrief, va
 import {
   assignLabels,
   axisAlign,
+  bounds,
   clamp,
   clampOpening,
   computeRooms,
@@ -93,6 +94,7 @@ import {
   statusBarHtml,
   terrainPanelHtml,
   placePanelHtml,
+  galleryHtml,
   viewHint,
   sunFormHtml,
   sunResultHtml,
@@ -116,7 +118,8 @@ import {
   tinyHomePower,
 } from "./power.js";
 import { cloneRoof, roofFitCount, roofModel } from "./roof.js";
-import { cloneSite, defaultSite, ensureTerrain, groundHeight, normalizeSite, seatTerrainUnderPlan, stampStumpHeights, uphillSide } from "./site.js";
+import { cloneSite, defaultSite, ensureTerrain, groundHeight, normalizeSite, postsForFoundation, seatTerrainUnderPlan, stampStumpHeights, uphillSide } from "./site.js";
+import { applyGalleryPlacement, buildGalleryPlan, syncGalleryPick } from "./gallery.js";
 import { createMapImport, mapImportHtml } from "./map-ui.js";
 import {
   applyPlacement,
@@ -205,6 +208,10 @@ export function mount(root) {
   }
   let splash = null;
   let wizardDraft = null;
+  let galleryFilter = { style: "", beds: "", baths: "", area: "", search: "" };
+  let galleryPick = "queenslander";
+  let galleryOpts = { foundation: "stumps", clearance: 0.45, turns: 0 };
+  let galleryFromWizard = false;
   let view3d = null;
   let topViewWanted = false;
   let planExtrudeView = null;
@@ -845,6 +852,9 @@ export function mount(root) {
       readWizardFields(form);
       loadPlan(buildWizardPlan(wizardDraft), true);
     });
+    el.querySelector("[data-setup=templates]")?.addEventListener("click", () => {
+      openGallery();
+    });
     el.querySelector("[data-setup=sculpt]")?.addEventListener("click", () => {
       readWizardFields(form);
       syncGenerateTerrain();
@@ -977,6 +987,111 @@ export function mount(root) {
   function openWizard() {
     wizardDraft = defaultWizardDraft(state.site);
     renderWizard();
+  }
+
+  function drawTemplateThumb(canvas, plan) {
+    if (!canvas || !plan) return;
+    const ctx = canvas.getContext("2d");
+    const box = bounds(plan.walls || []);
+    if (!ctx || !box) return;
+    const pad = 10;
+    const sx = (canvas.width - pad * 2) / Math.max(box.w, 0.1);
+    const sz = (canvas.height - pad * 2) / Math.max(box.h, 0.1);
+    const scale = Math.min(sx, sz);
+    const ox = (canvas.width - box.w * scale) / 2;
+    const oz = (canvas.height - box.h * scale) / 2;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#efeae0";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = "#1f2421";
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = "#8a8175";
+    for (const deck of plan.decks || []) {
+      ctx.strokeRect(ox + (deck.x - box.minX) * scale, canvas.height - (oz + (deck.z + deck.d - box.minZ) * scale), deck.w * scale, deck.d * scale);
+    }
+    ctx.strokeStyle = "#1f2421";
+    for (const wall of plan.walls || []) {
+      ctx.beginPath();
+      ctx.moveTo(ox + (wall.a[0] - box.minX) * scale, canvas.height - (oz + (wall.a[1] - box.minZ) * scale));
+      ctx.lineTo(ox + (wall.b[0] - box.minX) * scale, canvas.height - (oz + (wall.b[1] - box.minZ) * scale));
+      ctx.stroke();
+    }
+  }
+
+  function paintGalleryThumbs(rootEl) {
+    rootEl.querySelectorAll("[data-thumb]").forEach((canvas) => {
+      drawTemplateThumb(canvas, buildGalleryPlan(canvas.dataset.thumb));
+    });
+  }
+
+  function renderGallery() {
+    const el = $("#templates-gallery");
+    if (!el || el.hidden) return;
+    galleryPick = syncGalleryPick(galleryPick, galleryFilter);
+    el.hidden = false;
+    el.innerHTML = galleryHtml(galleryFilter, galleryPick, galleryOpts);
+    paintGalleryThumbs(el);
+  }
+
+  function openGallery() {
+    galleryFromWizard = Boolean(wizardDraft && !$("#setup-wizard")?.hidden);
+    if (galleryFromWizard) {
+      galleryOpts.foundation = wizardDraft.foundation || galleryOpts.foundation;
+      galleryOpts.clearance = wizardDraft.clearance ?? galleryOpts.clearance;
+      const wiz = $("#setup-wizard");
+      if (wiz) wiz.hidden = true;
+    } else {
+      hideWizard();
+    }
+    galleryFilter = { style: "", beds: "", baths: "", area: "", search: "" };
+    galleryOpts.turns = 0;
+    const gallery = $("#templates-gallery");
+    if (gallery) gallery.hidden = false;
+    renderGallery();
+  }
+
+  function closeGallery() {
+    const el = $("#templates-gallery");
+    if (el) {
+      el.hidden = true;
+      el.innerHTML = "";
+    }
+    if (galleryFromWizard && wizardDraft) {
+      galleryFromWizard = false;
+      renderWizard();
+    }
+  }
+
+  function placeGalleryTemplate(siteMode) {
+    const foundation = $("#template-foundation")?.value || galleryOpts.foundation;
+    const clearance = Number($("#template-clearance")?.value ?? galleryOpts.clearance);
+    galleryOpts = { ...galleryOpts, foundation, clearance };
+    const next = applyGalleryPlacement(state, galleryPick, { ...galleryOpts, siteMode });
+    if (!next) return;
+    checkpoint(state);
+    loadPlan(next, false);
+    galleryFromWizard = false;
+    closeGallery();
+    hideWizard();
+    if (siteMode === "terrain") {
+      state.placeMode = true;
+      state.terrainMode = false;
+      if (!state.site) state.site = defaultSite();
+      ensureWorldTerrain(state);
+      seatFoundation(state, { anchorTerrain: true });
+      commit();
+    }
+  }
+
+  function applyPlaceFoundation(foundation, clearance) {
+    if (!state.site) state.site = defaultSite();
+    checkpoint(state);
+    state.site = { ...state.site, foundation, clearance: Math.min(3, Math.max(0, Number(clearance) || 0)) };
+    state.stumps = stampStumpHeights(postsForFoundation(bounds(state.walls), state.site), state.site, state);
+    seatFoundation(state, { anchorTerrain: true });
+    const panel = $("#place-panel");
+    if (panel) panel.dataset.ready = "";
+    commit();
   }
 
   const actions = {
@@ -2935,6 +3050,10 @@ export function mount(root) {
     closeMenus();
     openWizard();
   };
+  fileMenu.querySelector("[data-f=templates]").onclick = () => {
+    closeMenus();
+    openGallery();
+  };
   fileMenu.querySelector("[data-f=intro]").onclick = () => {
     closeMenus();
     showSplash({ replay: true });
@@ -3555,6 +3674,25 @@ export function mount(root) {
     });
 
   root.addEventListener("input", (e) => {
+    if (e.target.id === "template-search") {
+      galleryFilter = { ...galleryFilter, search: e.target.value || "" };
+      galleryPick = syncGalleryPick(galleryPick, galleryFilter);
+      const grid = $("#templates-grid");
+      if (grid) {
+        const html = galleryHtml(galleryFilter, galleryPick, galleryOpts);
+        const wrap = document.createElement("div");
+        wrap.innerHTML = html;
+        grid.innerHTML = wrap.querySelector("#templates-grid")?.innerHTML || "";
+        paintGalleryThumbs(grid);
+      }
+      const search = $("#template-search");
+      if (search) {
+        const end = search.value.length;
+        search.focus();
+        search.setSelectionRange(end, end);
+      }
+      return;
+    }
     if (e.target.id === "bunker-section") {
       state.bunkerSection = Number(e.target.value);
       state.bunkerSectionOn = true;
@@ -3597,6 +3735,24 @@ export function mount(root) {
       nudgePlace({ autoSeat: e.target.checked });
       return;
     }
+    if (e.target.id === "place-clearance") {
+      const n = Number(String(e.target.value).trim().replace(",", "."));
+      if (Number.isFinite(n)) applyPlaceFoundation(state.site?.foundation || "stumps", n);
+      return;
+    }
+    if (e.target.id === "template-style" || e.target.id === "template-beds" || e.target.id === "template-baths" || e.target.id === "template-area") {
+      galleryFilter = {
+        search: $("#template-search")?.value || "",
+        style: $("#template-style")?.value || "",
+        beds: $("#template-beds")?.value || "",
+        baths: $("#template-baths")?.value || "",
+        area: $("#template-area")?.value || "",
+      };
+      requestAnimationFrame(() => renderGallery());
+      return;
+    }
+    if (e.target.id === "template-foundation") galleryOpts.foundation = e.target.value;
+    if (e.target.id === "template-clearance") galleryOpts.clearance = Number(e.target.value);
     if (e.target.id === "terrain-water-h") {
       const n = Number(String(e.target.value).trim().replace(",", "."));
       if (Number.isFinite(n)) commands.edit(() => commands.setWater(n));
@@ -3744,6 +3900,34 @@ export function mount(root) {
     }
     if (e.target.closest("#place-seat")) {
       nudgePlace({ autoSeat: true });
+      return;
+    }
+    const placeFoundation = e.target.closest("[data-place-foundation]");
+    if (placeFoundation && state.placeMode) {
+      applyPlaceFoundation(placeFoundation.dataset.placeFoundation, state.site?.clearance);
+      return;
+    }
+    if (e.target.closest("#templates-close")) {
+      closeGallery();
+      return;
+    }
+    const templateCard = e.target.closest("[data-template-id]");
+    if (templateCard) {
+      galleryPick = templateCard.dataset.templateId;
+      renderGallery();
+      return;
+    }
+    if (e.target.closest("#template-rotate")) {
+      galleryOpts.turns = ((galleryOpts.turns || 0) + 1) % 4;
+      renderGallery();
+      return;
+    }
+    if (e.target.closest("#template-place-terrain")) {
+      placeGalleryTemplate("terrain");
+      return;
+    }
+    if (e.target.closest("#template-place-blank")) {
+      placeGalleryTemplate("blank");
       return;
     }
     if (e.target.closest("#terrain-btn")) {
@@ -4016,6 +4200,15 @@ export function mount(root) {
         }
       }
       if (openMenu) return;
+    }
+    if (!$("#templates-gallery")?.hidden) {
+      if (e.type === "keydown" && e.key === "Escape") {
+        e.preventDefault();
+        closeGallery();
+      } else if (e.type === "keydown" && e.key === "Enter" && e.target instanceof HTMLElement && e.target.closest("#templates-gallery")) {
+        e.preventDefault();
+      }
+      return;
     }
     if (!$("#setup-wizard").hidden) {
       if (e.type === "keydown" && e.key === "Escape") {
