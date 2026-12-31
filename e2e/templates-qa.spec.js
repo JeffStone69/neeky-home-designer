@@ -165,7 +165,6 @@ test("Fabshack bedroom is not reached only through the kitchen", async ({ page }
 });
 
 test("Bush Cabin openings fit their walls", async ({ page }) => {
-  test.fixme(true, "Bush Cabin bath door is wider than its 0.25 m wall. #82");
   const plan = normalizePlan(buildGalleryPlan("cabin"));
   expect(openingFitsWall(plan)).toBe(true);
 });

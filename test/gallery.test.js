@@ -275,3 +275,16 @@ test("the file menu and wizard step 2 expose the templates gallery", () => {
   assert.match(design, /data-setup="templates"/);
   assert.match(design, /Open Templates/);
 });
+
+test("Bush Cabin bath door sits on a wall long enough to hold it", () => {
+  const plan = normalizePlan(buildGalleryPlan("cabin"));
+  for (const op of plan.openings || []) {
+    const wall = plan.walls.find((item) => item.id === op.wallId);
+    assert.ok(wall, op.id);
+    const len = Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]);
+    assert.ok(op.t >= 0 && op.t <= 1, `${op.type} t ${op.t}`);
+    assert.ok(op.width <= len + 1e-6, `${op.type} ${op.width} on ${len}`);
+  }
+  const bathDoors = doorLinks(plan).filter((rooms) => rooms.some((room) => room.name === "Bath"));
+  assert.ok(bathDoors.some((rooms) => rooms.some((room) => room.name === "Living")));
+});
