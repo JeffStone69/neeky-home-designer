@@ -325,14 +325,12 @@ function castelloPlan() {
 
 function fabshackPlan() {
   const depth = 50 / (BAY * 4);
+  const hall = 1.2;
+  const roomD = depth - hall;
   const names = ["Living", "Kitchen", "Bedroom", "Bath"];
   const plan = roomsToPlan(
-    names.map((name, i) => room(name, i * BAY, 0, BAY, depth)),
-    [
-      ["Living", "Kitchen"],
-      ["Kitchen", "Bedroom"],
-      ["Bedroom", "Bath"],
-    ],
+    [room("Hall", 0, 0, BAY * 4, hall), ...names.map((name, i) => room(name, i * BAY, hall, BAY, roomD))],
+    [["Living", "Kitchen"]],
   );
   plan.title = "Fabshack";
   plan.decks = [{ id: uid("deck"), kind: "deck", name: "Outlook deck", x: 0, z: depth - 1.2, w: BAY * 4, d: 2.4 }];

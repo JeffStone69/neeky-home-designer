@@ -163,7 +163,7 @@ test("starter templates match the four footprints", () => {
   const fabBox = bounds(fab.walls);
   assert.equal(fabBox.w, 9.6);
   assert.ok(Math.abs(fabBox.w * fabBox.h - 50) < 0.02);
-  assert.equal(normalizePlan(fab).rooms.length, 4);
+  assert.equal(normalizePlan(fab).rooms.length, 5);
 });
 
 test("foundation choice changes the posts, and a slab keeps a sloping ground", () => {
