@@ -137,6 +137,14 @@ test("the twelve house templates are reachable, non-overlapping, and close to th
   assert.ok(classic.area > 50);
 });
 
+test("McCarrs Creek bath opens from Living", () => {
+  const plan = normalizePlan(buildGalleryPlan("classic-mccarrs"));
+  assert.deepEqual(unreachableRooms(plan), []);
+  const bathDoors = doorLinks(plan).filter((rooms) => rooms.some((room) => room.name === "Bath"));
+  assert.equal(bathDoors.length, 1);
+  assert.ok(bathDoors[0].some((room) => room.name === "Living"));
+});
+
 test("gallery filters, search, and selection stay aligned", () => {
   const coastal = filterGallery({ search: "coastal" });
   assert.equal(coastal.length, 1);
