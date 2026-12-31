@@ -24,8 +24,8 @@ if (typeof globalThis.FileReader !== "function") {
   };
 }
 
-function belli() {
-  const file = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+function baseline() {
+  const file = JSON.parse(readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
   return normalizePlan(importPlanData(file));
 }
 
@@ -87,8 +87,8 @@ async function glbOf(plan) {
   }
 }
 
-test("Belli Park exports a glTF binary of the 3D house", async () => {
-  const plan = belli();
+test("Baseline exports a glTF binary of the 3D house", async () => {
+  const plan = baseline();
   const before = JSON.stringify(serializePlan(plan));
   const json = parseGlb(await glbOf(plan));
   assert.equal(JSON.stringify(serializePlan(plan)), before);
@@ -131,7 +131,7 @@ test("Belli Park exports a glTF binary of the 3D house", async () => {
 });
 
 test("the framing view exports studs, plates, and rafters", async () => {
-  const plan = belli();
+  const plan = baseline();
   const json = parseGlb(await glbOf({ ...plan, framing: true }));
   const names = (json.nodes || []).map((node) => node.name);
   assert.ok(names.includes("stud"));

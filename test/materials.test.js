@@ -177,7 +177,7 @@ test("the sheet lists the order and the planning note", () => {
 });
 
 test("schema 3 gains a wastage setting and round-trips", () => {
-  const file = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+  const file = JSON.parse(readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
   const imported = importPlanData(file);
   assert.equal(imported.materials.wastage, 0.1);
   const saved = serializePlan({ ...imported, rooms: [] });

@@ -113,7 +113,7 @@ test("floating layer toolbar cycles solid, ghost, and hidden in 3D", async ({ pa
 
 test("layer toolbar stays clear of existing controls on desktop and a narrow viewport", async ({ page }) => {
   const errors = watch(page);
-  await openPlan(page, "plans/belli-park-6x9-plan.json");
+  await openPlan(page, "plans/baseline-6x9-plan.json");
   await page.click('[data-view="split"]');
   const layerRail = page.locator("#layer-rail");
   const planRail = page.locator("#plan-rail");

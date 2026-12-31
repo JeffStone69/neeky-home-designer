@@ -336,14 +336,14 @@ test("schema 4 gains a default roof and schema 5 round-trips", () => {
   assert.equal(back.walls.length, 4);
   assert.equal(back.title, "Kept");
 
-  const file = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
-  const belli = importPlanData(file);
+  const file = JSON.parse(readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
+  const baseline = importPlanData(file);
   assert.equal(file.version, 2);
-  assert.equal(belli.roof.shape, "skillion");
-  assert.equal(belli.roof.pitch, 15);
-  const belliSaved = serializePlan({ ...belli, rooms: [] });
-  assert.equal(belliSaved.version, 7);
-  assert.equal(importPlanData(belliSaved).walls.length, belli.walls.length);
+  assert.equal(baseline.roof.shape, "skillion");
+  assert.equal(baseline.roof.pitch, 15);
+  const baselineSaved = serializePlan({ ...baseline, rooms: [] });
+  assert.equal(baselineSaved.version, 7);
+  assert.equal(importPlanData(baselineSaved).walls.length, baseline.walls.length);
 
   const clamped = importPlanData({
     ...saved,
@@ -440,10 +440,10 @@ test("the roof panel toggles fill walls and an omitted flag stays on schema 7", 
   assert.equal(serializePlan({ ...back, rooms: [] }).version, 7);
   assert.equal(serializePlan({ ...back, rooms: [] }).roof.fillWalls, false);
 
-  const file = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+  const file = JSON.parse(readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
   assert.equal(file.version, 2);
   assert.equal(file.roof, undefined);
-  const belli = importPlanData(file);
-  assert.equal(belli.roof.fillWalls, true);
-  assert.equal(serializePlan({ ...belli, rooms: [] }).version, 7);
+  const baseline = importPlanData(file);
+  assert.equal(baseline.roof.fillWalls, true);
+  assert.equal(serializePlan({ ...baseline, rooms: [] }).version, 7);
 });

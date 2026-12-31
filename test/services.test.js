@@ -147,7 +147,7 @@ test("schema 7 files without plumbing or cable type still load", () => {
     version: 7,
     title: "Older",
     walls: room().walls,
-    sun: { date: "2026-06-21", time: "15:00", lat: -26.4811, lon: 152.871, tz: 10 },
+    sun: { date: "2026-06-21", time: "15:00", lat: -27.4698, lon: 153.0251, tz: 10 },
     electrical: {
       fittings: [{ kind: "point", x: 1, z: 1 }],
       cables: [{ a: [0, 0], b: [2, 0] }],

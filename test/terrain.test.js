@@ -14,7 +14,7 @@ import {
 } from "../js/terrain.js";
 import { applyWizard } from "../js/templates.js";
 
-const belli = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+const baseline = JSON.parse(readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
 
 function slopedPlan(sections) {
   return {
@@ -84,13 +84,13 @@ test("steps follow a raised pad and a missing site still draws the saved flight"
   raised.steps = [step];
   const flight = stepFlight(step, raised);
   assert.ok(flight.count >= 3);
-  const file = importPlanData(belli);
+  const file = importPlanData(baseline);
   assert.equal(file.site, null);
   assert.equal(stepFlight(file.steps[0], file).count, file.steps[0].count);
 });
 
 test("terrain sections round-trip on schema 7 and old sites stay unchanged", () => {
-  const imported = importPlanData(belli);
+  const imported = importPlanData(baseline);
   const savedOld = serializePlan({ ...imported, rooms: [] });
   assert.equal(savedOld.version, 7);
   assert.equal(Object.hasOwn(savedOld, "site"), false);
@@ -191,7 +191,7 @@ test("water cells mark ground below the water table", () => {
 });
 
 test("sculpted terrain round-trips on schema 7 and drives groundHeight, stumps, and steps", () => {
-  const imported = importPlanData(belli);
+  const imported = importPlanData(baseline);
   const savedOld = serializePlan({ ...imported, rooms: [] });
   assert.equal(Object.hasOwn(savedOld.site || {}, "terrain"), false);
 
@@ -218,7 +218,7 @@ test("sculpted terrain round-trips on schema 7 and drives groundHeight, stumps, 
   assert.ok(stepFlight(step, plan).count >= 3);
 
   const saved = serializePlan({
-    ...importPlanData(belli),
+    ...importPlanData(baseline),
     rooms: [],
     site: plan.site,
   });
@@ -229,6 +229,6 @@ test("sculpted terrain round-trips on schema 7 and drives groundHeight, stumps, 
   assert.ok(Math.abs(groundHeight(3, 3, back) - after) < 0.05);
   assert.equal(back.site.water, -0.7);
 
-  const cleared = serializePlan({ ...importPlanData(belli), rooms: [] });
+  const cleared = serializePlan({ ...importPlanData(baseline), rooms: [] });
   assert.equal(cleared.site, undefined);
 });

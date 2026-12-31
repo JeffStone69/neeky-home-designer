@@ -189,7 +189,7 @@ test("the framing toggle is not stored on the plan", () => {
 });
 
 test("a saved schema 7 plan frames from its own takeoff", () => {
-  const file = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+  const file = JSON.parse(readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
   const imported = importPlanData(file);
   const saved = serializePlan(imported);
   assert.equal(saved.version, 7);
@@ -509,7 +509,7 @@ test("noggins skip door and window openings and still span the solid bays", () =
 });
 
 test("a saved schema 7 plan keeps noggins off the file and on the takeoff", () => {
-  const file = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+  const file = JSON.parse(readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
   const imported = importPlanData(file);
   const saved = serializePlan(imported);
   assert.equal(saved.version, 7);

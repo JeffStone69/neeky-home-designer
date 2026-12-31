@@ -155,7 +155,7 @@ test("HVAC pieces count in materials and the electrical schedule", () => {
 });
 
 test("schema 7 keeps an optional room covering and older rooms stay covered by name", () => {
-  const file = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+  const file = JSON.parse(readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
   const imported = importPlanData(file);
   const saved = serializePlan({ ...normalizePlan(imported), rooms: normalizePlan(imported).rooms });
   assert.equal(saved.version, 7);
@@ -177,7 +177,7 @@ test("schema 7 keeps an optional room covering and older rooms stay covered by n
 });
 
 test("the barrier layer is drawn in 3D only when it is shown", async () => {
-  const file = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+  const file = JSON.parse(readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
   const plan = normalizePlan(importPlanData(file));
   const hidden = parseGlb(await houseGlb(plan));
   const shown = parseGlb(await houseGlb({ ...plan, showBarriers: true }));

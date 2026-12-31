@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import { clickFromMenu } from "./ui.js";
 
-const planPath = "plans/belli-park-6x9-plan.json";
+const planPath = "plans/baseline-6x9-plan.json";
 const CSV_COLUMNS = [
   "section",
   "code",
@@ -82,7 +82,7 @@ function stud(bill) {
   return bill.items.find((item) => item.section === "framing" && item.code === "stud");
 }
 
-test("Belli Park exports the materials bill as JSON and CSV", async ({ page }) => {
+test("Baseline exports the materials bill as JSON and CSV", async ({ page }) => {
   const errors = watch(page);
   await openPlan(page);
   await page.click('[data-view="plan"]');

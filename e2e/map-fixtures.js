@@ -1,4 +1,4 @@
-export const MAP_ORIGIN = { lat: -26.4811, lon: 152.871 };
+export const MAP_ORIGIN = { lat: -27.4698, lon: 153.0251 };
 
 // 64×64 green-to-brown gradient. Embedded so CI does not need ffmpeg.
 const AERIAL_JPEG = Buffer.from(
@@ -87,7 +87,7 @@ export function roadsGeojson() {
     features: [
       {
         type: "Feature",
-        properties: { road_name_full: "Belli Road" },
+        properties: { road_name_full: "Sample Road" },
         geometry: {
           type: "LineString",
           coordinates: [
@@ -115,7 +115,7 @@ export async function mockMapRoutes(page) {
         contentType: "application/json",
         headers: cors,
         body: JSON.stringify({
-          candidates: [{ address: "Belli Park QLD", location: { x: MAP_ORIGIN.lon, y: MAP_ORIGIN.lat } }],
+          candidates: [{ address: "Brisbane CBD", location: { x: MAP_ORIGIN.lon, y: MAP_ORIGIN.lat } }],
         }),
       });
     }

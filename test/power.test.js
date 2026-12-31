@@ -4,11 +4,12 @@ import test from "node:test";
 import { layoutSheet, toDxf, toPdf, toSvg } from "../js/export-sheet.js";
 import { normalizePlan } from "../js/geom.js";
 import {
-  BELLI_QUOTE,
+  QUOTE_REF,
   LOW_MONTH_PSH,
   POWER_NOTE,
-  SUNSHINE_COAST_PSH,
-  belliParkQuotePower,
+  DEFAULT_SITE_PSH,
+  quotePower,
+  normalizePower,
   powerSheetLines,
   sizePower,
   tinyHomePower,
@@ -144,13 +145,13 @@ test("the sheet note wraps without dropping words", () => {
   assert.equal(wrapWords(POWER_NOTE, 40).join(" "), POWER_NOTE);
 });
 
-test("v2 Belli Park migrates to schema 3 and keeps the deck", () => {
-  const file = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+test("v2 Baseline migrates to schema 3 and keeps the deck", () => {
+  const file = JSON.parse(readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
   assert.equal(file.version, 2);
   const imported = importPlanData(file);
   assert.equal(imported.equipment.length, 0);
   assert.equal(imported.power.configured, false);
-  assert.equal(imported.power.peakSunHours, SUNSHINE_COAST_PSH);
+  assert.equal(imported.power.peakSunHours, DEFAULT_SITE_PSH);
   assert.equal(imported.power.sunBasis, "annual");
   assert.equal(imported.power.lowSunHours, LOW_MONTH_PSH);
   assert.equal(imported.power.hourlyKw.length, 24);
@@ -159,7 +160,7 @@ test("v2 Belli Park migrates to schema 3 and keeps the deck", () => {
   assert.equal(imported.stumps.length, 42);
   const saved = serializePlan({ ...imported, rooms: [] });
   assert.equal(saved.version, 7);
-  assert.equal(saved.power.peakSunHours, SUNSHINE_COAST_PSH);
+  assert.equal(saved.power.peakSunHours, DEFAULT_SITE_PSH);
   assert.equal(saved.decks.length, 1);
   assert.equal(saved.equipment.length, 0);
   const back = importPlanData(saved);
@@ -168,11 +169,11 @@ test("v2 Belli Park migrates to schema 3 and keeps the deck", () => {
 });
 
 test("v1 migrates through v2 to v3 and equipment round-trips", () => {
-  const v1 = JSON.parse(readFileSync(new URL("./fixtures/belli-v1.json", import.meta.url), "utf8"));
+  const v1 = JSON.parse(readFileSync(new URL("./fixtures/baseline-v1.json", import.meta.url), "utf8"));
   assert.equal(v1.version, undefined);
   const imported = importPlanData(v1);
   assert.equal(imported.equipment.length, 0);
-  assert.equal(imported.power.peakSunHours, SUNSHINE_COAST_PSH);
+  assert.equal(imported.power.peakSunHours, DEFAULT_SITE_PSH);
   imported.equipment = [
     {
       id: "e1",
@@ -336,25 +337,26 @@ test("an hourly schedule and appliance start hours set the inverter and generato
   assert.equal(unscheduled.inverterKw, 1.5);
 });
 
-test("the Belli Park quote is a planning reference without prices", () => {
-  const power = belliParkQuotePower({ ...base });
-  assert.equal(power.preset, "belli");
+test("the quote reference is a planning figure without prices", () => {
+  const power = quotePower({ ...base });
+  assert.equal(power.preset, "quote");
+  assert.equal(normalizePower({ preset: "belli" }).preset, "quote");
   assert.equal(power.source, "typed");
   assert.equal(power.dailyKwh, 20);
   assert.equal(power.sunBasis, "low");
   assert.equal(power.lowSunHours, LOW_MONTH_PSH);
-  assert.equal(power.peakSunHours, SUNSHINE_COAST_PSH);
+  assert.equal(power.peakSunHours, DEFAULT_SITE_PSH);
   assert.equal(power.panelW, 500);
   assert.equal(power.includeEv, false);
-  assert.equal(BELLI_QUOTE.panels, 13);
-  assert.equal(BELLI_QUOTE.arrayKw, 6.5);
-  assert.equal(BELLI_QUOTE.tilt, 20);
-  assert.equal(BELLI_QUOTE.azimuth, 333);
-  assert.equal(BELLI_QUOTE.inverterKw, 9.999);
-  assert.equal(BELLI_QUOTE.batteryUsable, 15.97);
-  assert.equal(BELLI_QUOTE.batteryNominal, 16.64);
-  assert.equal(BELLI_QUOTE.yearlyKwh, 7300);
-  const dumped = JSON.stringify(power) + JSON.stringify(BELLI_QUOTE);
+  assert.equal(QUOTE_REF.panels, 13);
+  assert.equal(QUOTE_REF.arrayKw, 6.5);
+  assert.equal(QUOTE_REF.tilt, 20);
+  assert.equal(QUOTE_REF.azimuth, 333);
+  assert.equal(QUOTE_REF.inverterKw, 9.999);
+  assert.equal(QUOTE_REF.batteryUsable, 15.97);
+  assert.equal(QUOTE_REF.batteryNominal, 16.64);
+  assert.equal(QUOTE_REF.yearlyKwh, 7300);
+  const dumped = JSON.stringify(power) + JSON.stringify(QUOTE_REF);
   assert.equal(/\$|price|aud/i.test(dumped), false);
 
   const sized = sizePower(power);
@@ -363,7 +365,7 @@ test("the Belli Park quote is a planning reference without prices", () => {
   assert.equal(sized.dailyKwh, 20);
   assert.ok(Math.abs(sized.usableKwh - 15.97) < 1e-9);
   assert.ok(Math.abs(sized.nominalKwh - 16.64) < 1e-9);
-  assert.ok(sized.requiredKw > BELLI_QUOTE.arrayKw);
+  assert.ok(sized.requiredKw > QUOTE_REF.arrayKw);
 
   const tiny = tinyHomePower(power);
   assert.equal(tiny.preset, "");
@@ -380,7 +382,7 @@ test("schema 7 keeps a lowest-sun schedule and still rejects a newer file", () =
     app: "neeky-home-designer",
     version: 7,
     walls: [],
-    sun: { date: "2026-06-21", time: "15:00", lat: -26.4811, lon: 152.871, tz: 10 },
+    sun: { date: "2026-06-21", time: "15:00", lat: -27.4698, lon: 153.0251, tz: 10 },
   };
   const imported = importPlanData(v7);
   assert.equal(imported.power.sunBasis, "annual");
@@ -394,7 +396,7 @@ test("schema 7 keeps a lowest-sun schedule and still rejects a newer file", () =
     configured: true,
     sunBasis: "low",
     lowSunHours: 2.5,
-    preset: "belli",
+    preset: "quote",
     hourlyKw: hoursWith(18, 2.5),
     appliances: [{ name: "Cooker", watts: 1200, hours: 1, start: 18 }],
   };
@@ -405,14 +407,14 @@ test("schema 7 keeps a lowest-sun schedule and still rejects a newer file", () =
   assert.equal(saved.power.hourlyKw[18], 2.5);
   assert.equal(saved.power.hourlyKw.length, 24);
   assert.equal(saved.power.appliances[0].start, 18);
-  assert.equal(saved.power.preset, "belli");
+  assert.equal(saved.power.preset, "quote");
   const back = importPlanData(saved);
   assert.equal(back.power.sunBasis, "low");
   assert.equal(back.power.lowSunHours, 2.5);
   assert.equal(back.power.hourlyKw[18], 2.5);
   assert.equal(back.power.appliances[0].start, 18);
-  assert.equal(back.power.preset, "belli");
-  assert.equal(back.sun.lat, -26.4811);
+  assert.equal(back.power.preset, "quote");
+  assert.equal(back.sun.lat, -27.4698);
 
   assert.throws(() => importPlanData({ ...saved, version: 8 }), /schema 8/);
   assert.throws(() => importPlanData({ ...saved, power: { ...saved.power, sunBasis: "june" } }), /basis/i);
@@ -441,7 +443,7 @@ test("the sheet names the lowest-sun month and the peak hour", () => {
   assert.match(annual, /Peak 1\.25 kW over 4 h/);
   assert.equal(annual.includes("18:00"), false);
 
-  const quote = powerSheetLines(belliParkQuotePower({ ...base, configured: true }), []).join(" ");
+  const quote = powerSheetLines(quotePower({ ...base, configured: true }), []).join(" ");
   assert.match(quote, /13 x 500 W/);
   assert.match(quote, /9\.999 kW/);
   assert.match(quote, /15\.97/);
@@ -452,7 +454,7 @@ test("the sheet names the lowest-sun month and the peak hour", () => {
 });
 
 test("the sheet table carries the estimate and the caution", () => {
-  const file = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+  const file = JSON.parse(readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
   const plan = normalizePlan(importPlanData(file));
   plan.power = { ...plan.power, configured: true, dailyKwh: 5, peakSunHours: 5, losses: 0, panelW: 500, panelArea: 2, availableArea: 20, autonomyDays: 2, dod: 0.5 };
   plan.equipment = [

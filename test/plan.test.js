@@ -22,7 +22,7 @@ import { statusBarHtml } from "../js/panels.js";
 import { importPlanData, serializePlan } from "../js/schema.js";
 import { createPersist, createState, keepUnreadableAutosave, readAutosave } from "../js/store.js";
 
-const original = JSON.parse(readFileSync(new URL("./fixtures/belli-v1.json", import.meta.url), "utf8"));
+const original = JSON.parse(readFileSync(new URL("./fixtures/baseline-v1.json", import.meta.url), "utf8"));
 
 function rectWalls(x0, z0, x1, z1) {
   return [
@@ -80,7 +80,7 @@ test("internal area and gross floor area use the wall faces", () => {
   assert.equal(inset.length, 4);
 });
 
-test("v1 Belli Park file migrates, normalises, and keeps four rooms", () => {
+test("v1 Baseline file migrates, normalises, and keeps four rooms", () => {
   const plan = normalizePlan(importPlanData(original));
   assert.equal(plan.walls.length > 0, true);
   assert.equal(plan.rooms.length, 4);
@@ -125,8 +125,8 @@ test("stump grid hits both ends of a 6 by 9 centreline", () => {
   assert.ok(posts.some((p) => p.x === 9 && p.z === 6));
 });
 
-test("v1.3 Belli Park plan keeps the deck, steps and stump grid", () => {
-  const file = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+test("v1.3 Baseline plan keeps the deck, steps and stump grid", () => {
+  const file = JSON.parse(readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
   const plan = normalizePlan(importPlanData(file));
   assert.equal(file.version, 2);
   assert.equal(plan.rooms.length, 4);
@@ -143,18 +143,18 @@ test("v1.3 Belli Park plan keeps the deck, steps and stump grid", () => {
 
 test("sheet export carries scale, north, title block, and DXF walls", () => {
   const plan = normalizePlan(importPlanData(original));
-  plan.title = "Belli Park";
+  plan.title = "Baseline";
   plan.dimMode = "outside";
   const model = layoutSheet(plan, { scale: 50, date: "2026-10-18" });
   assert.equal(model.scale, 50);
   const svg = toSvg(model);
   assert.match(svg, /1:50/);
   assert.match(svg, />N</);
-  assert.match(svg, /Belli Park/);
+  assert.match(svg, /Baseline/);
   assert.match(svg, /GFA/);
   const pdf = toPdf(model);
   assert.match(pdf, /^%PDF-1\.4/);
-  assert.match(pdf, /Belli Park/);
+  assert.match(pdf, /Baseline/);
   const dxf = toDxf(plan);
   assert.match(dxf, /WALLS/);
   assert.match(dxf, /\nLINE\n/);

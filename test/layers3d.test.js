@@ -62,12 +62,12 @@ test("layer modes cycle solid to ghost to hidden and services only hide", () => 
   assert.equal(presetLayers("xray").interior, "ghost");
 });
 
-test("Belli Park classifies exterior walls apart from interior partitions", () => {
-  const plan = load("belli-park-6x9-plan.json");
+test("Baseline classifies exterior walls apart from interior partitions", () => {
+  const plan = load("baseline-6x9-plan.json");
   const exterior = exteriorWallIds(plan);
   assert.ok(exterior.size >= 4);
   assert.ok(plan.walls.some((wall) => !exterior.has(wall.id)));
-  const { house } = prepared("belli-park-6x9-plan.json");
+  const { house } = prepared("baseline-6x9-plan.json");
   const walls = meshes(house).filter((m) => m.name === "wall");
   assert.ok(walls.some((m) => m.userData.layer === "exterior"));
   assert.ok(walls.some((m) => m.userData.layer === "interior"));

@@ -60,7 +60,7 @@
     "rainfall": 1600,
     "fillWalls": true
   },
-  "sun": { "date": "2026-06-21", "time": "15:00", "lat": -26.4811, "lon": 152.871, "tz": 10 },
+  "sun": { "date": "2026-06-21", "time": "15:00", "lat": -27.4698, "lon": 153.0251, "tz": 10 },
   "materials": { "wastage": 0.1 },
   "electrical": {
     "fittings": [

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 
-const planPath = "plans/belli-park-6x9-plan.json";
+const planPath = "plans/baseline-6x9-plan.json";
 
 function watch(page) {
   const errors = [];
@@ -201,7 +201,7 @@ test("terrain tools work in 3D, including ramp, wand, water, and reload", async 
 });
 
 function valleyPlan() {
-  const belli = JSON.parse(fs.readFileSync(planPath, "utf8"));
+  const baseline = JSON.parse(fs.readFileSync(planPath, "utf8"));
   const x = -16;
   const z = -16;
   const cell = 0.5;
@@ -215,7 +215,7 @@ function valleyPlan() {
     }
   }
   return {
-    ...belli,
+    ...baseline,
     version: 7,
     site: {
       grade: 0,

@@ -10,7 +10,7 @@ import { importPlanData, serializePlan } from "../js/schema.js";
 import { groundHeight, hasSlope, slopeGridY, stampStumpHeights, stepFlight } from "../js/site.js";
 import { applyWizard, hasAccessDoor } from "../js/templates.js";
 
-const belli = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+const baseline = JSON.parse(readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
 
 function heights(plan) {
   return (plan.stumps || []).map((s) => s.height);
@@ -71,8 +71,8 @@ test("the floor grid lies on the same plane as the stump bottoms", () => {
 });
 
 test("old saves without site stay on schema 7 and keep their stump heights", () => {
-  assert.equal(belli.site, undefined);
-  const imported = importPlanData(belli);
+  assert.equal(baseline.site, undefined);
+  const imported = importPlanData(baseline);
   assert.equal(imported.site, null);
   assert.ok(imported.stumps.length > 0);
   assert.ok(imported.stumps.every((s) => s.height === 0.45));
@@ -135,8 +135,8 @@ test("starter templates match the four footprints", () => {
   const box = bounds(base.walls);
   assert.equal(box.w, 9);
   assert.equal(box.h, 6);
-  assert.equal(base.title, "Belli Park");
-  assert.equal(base.stumps.length, importPlanData(belli).stumps.length);
+  assert.equal(base.title, "Baseline");
+  assert.equal(base.stumps.length, importPlanData(baseline).stumps.length);
   assert.ok(base.stumps.every((s) => s.height === 0.6));
 
   const mc = normalizePlan(applyWizard({ template: "mccarrs", grade: 0, foundation: "stumps" }));
@@ -225,7 +225,7 @@ function lowestStepBottom(plan) {
 }
 
 test("deck steps keep the saved flight on a flat site and on a legacy save", () => {
-  const file = normalizePlan(importPlanData(belli));
+  const file = normalizePlan(importPlanData(baseline));
   const stored = file.steps[0];
   const legacy = stepFlight(stored, file);
   assert.equal(file.site, null);
@@ -339,7 +339,7 @@ test("the setup wizard offers skip and the four starters", () => {
     deck: true,
   });
   assert.match(design, /Studio 45 m²/);
-  assert.match(design, /Belli Park, 9 m × 6 m/);
+  assert.match(design, /6 m × 9 m/);
   assert.match(design, /Hilltop/);
   assert.match(design, /McCarrs Creek/);
   assert.match(design, /Castello/);

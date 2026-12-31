@@ -236,7 +236,7 @@ test("schema 7 keeps an optional mountH and still opens a fitting with only kind
     openings: [],
     rooms: [{ name: "Living", labelAt: [1.5, 2] }],
     electrical: { fittings: [{ kind: "point", x: 1, z: 1 }], cables: [] },
-    sun: { date: "2026-06-21", time: "15:00", lat: -26.4811, lon: 152.871, tz: 10 },
+    sun: { date: "2026-06-21", time: "15:00", lat: -27.4698, lon: 153.0251, tz: 10 },
   };
   const imported = importPlanData(older);
   assert.equal(imported.fittings[0].mountH, undefined);
@@ -283,9 +283,9 @@ test("schema 7 keeps an optional mountH and still opens a fitting with only kind
     /mounting height/,
   );
 
-  const belli = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
-  const fromBelli = importPlanData(belli);
-  assert.equal(fromBelli.fittings.length, 0);
+  const baseline = JSON.parse(readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
+  const fromBaseline = importPlanData(baseline);
+  assert.equal(fromBaseline.fittings.length, 0);
 });
 
 test("the electrical panel lists derived checks and the design-aid disclaimer", () => {

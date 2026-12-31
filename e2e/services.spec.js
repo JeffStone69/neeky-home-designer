@@ -128,7 +128,7 @@ test("an older schema 7 save without plumbing still opens", async ({ page }) => 
       fittings: [{ kind: "point", x: 1, z: 1 }],
       cables: [{ a: [1, 1], b: [3, 1] }],
     },
-    sun: { date: "2026-06-21", time: "15:00", lat: -26.4811, lon: 152.871, tz: 10 },
+    sun: { date: "2026-06-21", time: "15:00", lat: -27.4698, lon: 153.0251, tz: 10 },
   };
   await page.setInputFiles("#file-in", {
     name: "older-schema-7.json",

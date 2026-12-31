@@ -80,7 +80,7 @@ export function mapImportHtml() {
       <h2 id="map-import-title">Import from map</h2>
       <p class="wizard-lede">Search once, then the site stays in the saved plan. Imagery, elevation, lot lines, and roads are stored locally.</p>
       <label class="wizard-clear">Address, coordinates, or Google Maps URL
-        <input id="map-location" name="location" autocomplete="off" placeholder="Belli Park QLD or -26.4811, 152.8710" />
+        <input id="map-location" name="location" autocomplete="off" placeholder="Brisbane CBD or -27.4698, 153.0251" />
       </label>
       <div class="wizard-import-row">
         <button type="button" data-map="search">Search</button>

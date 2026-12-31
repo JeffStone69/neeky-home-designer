@@ -161,29 +161,29 @@ const TINY_JPEG =
   "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=";
 
 test("Google Maps URLs and raw coordinates parse, and short links ask for the full URL", () => {
-  assert.deepEqual(parseLocationInput("-26.4811, 152.8710"), {
+  assert.deepEqual(parseLocationInput("-27.4698, 153.0251"), {
     kind: "coords",
-    lat: -26.4811,
-    lon: 152.871,
+    lat: -27.4698,
+    lon: 153.0251,
     source: "coords",
   });
-  assert.equal(parseGoogleMapsUrl("https://www.google.com/maps/@-26.4811,152.8710,17z").lat, -26.4811);
-  assert.equal(parseGoogleMapsUrl("https://maps.google.com/?q=-26.4811,152.8710").lon, 152.871);
+  assert.equal(parseGoogleMapsUrl("https://www.google.com/maps/@-27.4698,153.0251,17z").lat, -27.4698);
+  assert.equal(parseGoogleMapsUrl("https://maps.google.com/?q=-27.4698,153.0251").lon, 153.0251);
   const bang = parseGoogleMapsUrl(
-    "https://www.google.com/maps/place/Belli/@-26.48,152.87,17z/data=!3m1!4b1!4m5!3m4!1s0x0:0x0!8m2!3d-26.4811!4d152.8710",
+    "https://www.google.com/maps/place/Brisbane/@-27.47,153.03,17z/data=!3m1!4b1!4m5!3m4!1s0x0:0x0!8m2!3d-27.4698!4d153.0251",
   );
-  assert.equal(bang.lat, -26.4811);
-  assert.equal(bang.lon, 152.871);
-  assert.equal(parseGoogleMapsUrl("https://www.google.com/maps/search/-26.4811,152.8710").lat, -26.4811);
+  assert.equal(bang.lat, -27.4698);
+  assert.equal(bang.lon, 153.0251);
+  assert.equal(parseGoogleMapsUrl("https://www.google.com/maps/search/-27.4698,153.0251").lat, -27.4698);
   const shortLink = parseLocationInput("https://maps.app.goo.gl/abc123");
   assert.equal(shortLink.kind, "error");
   assert.equal(shortLink.message, MAP_SHORTLINK_MESSAGE);
-  assert.equal(parseLocationInput("Belli Park QLD").kind, "address");
+  assert.equal(parseLocationInput("Brisbane CBD").kind, "address");
 });
 
 test("Web Mercator round-trips and local metres keep north as +Z", () => {
-  const lat = -26.4811;
-  const lon = 152.871;
+  const lat = -27.4698;
+  const lon = 153.0251;
   const [x, y] = lonLatToMercator(lon, lat);
   const [lon2, lat2] = mercatorToLonLat(x, y);
   assert.ok(Math.abs(lat2 - lat) < 1e-8);
@@ -271,7 +271,7 @@ test("GeoJSON polygons and polylines clip to the terrain box", () => {
   assert.equal(lines.length, 1);
   assert.ok(Math.abs(lines[0][0][0] + 10) < 1e-6);
   assert.ok(Math.abs(lines[0][lines[0].length - 1][0] - 10) < 1e-6);
-  const origin = { lat: -26.4811, lon: 152.871 };
+  const origin = { lat: -27.4698, lon: 153.0251 };
   const site = siteBoxFromSize(40, 40);
   const lonlat = boxLonLat(site, origin);
   const features = featuresFromGeojson(
@@ -324,8 +324,8 @@ test("schema 7 round-trips map geo, features, and overlay, and older files stay 
       heights: Array.from({ length: 25 }, (_, i) => (i % 5) * 0.1),
     },
     geo: {
-      lat: -26.4811,
-      lon: 152.871,
+      lat: -27.4698,
+      lon: 153.0251,
       source: "qld-dem",
       attribution: "© State of Queensland",
       importedAt: "2026-12-20T00:00:00.000Z",
@@ -339,7 +339,7 @@ test("schema 7 round-trips map geo, features, and overlay, and older files stay 
   plan.site = site;
   const saved = serializePlan({ ...plan, rooms: plan.labels.map((l) => ({ name: l.name, centroid: l.at })) });
   assert.equal(saved.version, 7);
-  assert.equal(saved.site.geo.lat, -26.4811);
+  assert.equal(saved.site.geo.lat, -27.4698);
   assert.equal(saved.site.features.length, 2);
   assert.equal(saved.site.overlay.opacity, 0.7);
   const back = importPlanData(saved);
@@ -374,7 +374,7 @@ test("Move / Place House leaves lot boundaries, roads, and the aerial overlay an
       rows: 8,
       heights: Array.from({ length: 81 }, () => 0),
     },
-    geo: { lat: -26.4811, lon: 152.871, source: "qld-dem", attribution: "QLD", importedAt: "2026-12-20" },
+    geo: { lat: -27.4698, lon: 153.0251, source: "qld-dem", attribution: "QLD", importedAt: "2026-12-20" },
     features: [
       { kind: "boundary", pts: [[-6, -6], [6, -6], [6, 6], [-6, 6]], closed: true },
       { kind: "road", pts: [[-12, -2], [12, -2]], width: 4 },
@@ -395,7 +395,7 @@ test("Move / Place House leaves lot boundaries, roads, and the aerial overlay an
 });
 
 test("map import fetch uses injected responses and never needs the live network", async () => {
-  const origin = { lat: -26.4811, lon: 152.871 };
+  const origin = { lat: -27.4698, lon: 153.0251 };
   const box = { ...siteBoxFromSize(8, 8), lonlat: null };
   box.lonlat = boxLonLat(box, origin);
   const values = Array.from({ length: 81 }, (_, i) => 100 + (i % 9) * 0.2);
@@ -408,12 +408,12 @@ test("map import fetch uses injected responses and never needs the live network"
       return {
         ok: true,
         status: 200,
-        json: async () => ({ candidates: [{ address: "Belli Park", location: { x: origin.lon, y: origin.lat } }] }),
+        json: async () => ({ candidates: [{ address: "Baseline", location: { x: origin.lon, y: origin.lat } }] }),
       };
     }
     throw new Error(`unexpected ${url}`);
   };
-  const hit = await resolveLocation("Belli Park QLD", { fetchImpl, preferQld: true });
+  const hit = await resolveLocation("Brisbane CBD", { fetchImpl, preferQld: true });
   assert.equal(hit.lat, origin.lat);
   const elev = await fetchElevation(box, origin, { fetchImpl });
   assert.equal(elev.source, "qld-dem");

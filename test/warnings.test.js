@@ -146,7 +146,7 @@ test("warnings stay off the saved plan and on the materials sheet", () => {
   const state = createState();
   state.walls = [{ id: "long", a: [0, 0], b: [7.5, 0] }];
   state.openings = [];
-  state.sun = { date: "2026-06-21", time: "15:00", lat: -26.4811, lon: 152.871, tz: 10 };
+  state.sun = { date: "2026-06-21", time: "15:00", lat: -27.4698, lon: 153.0251, tz: 10 };
   state.fittings = [{ id: "fit1", kind: "point", x: 1, z: 0 }];
   const saved = serializePlan(state);
   assert.equal(saved.version, 7);

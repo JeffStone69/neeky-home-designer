@@ -122,15 +122,15 @@ test("schema 5 and older files gain an empty electrical layer and still round-tr
   assert.deepEqual(saved.electrical, { fittings: [], cables: [] });
   assert.equal(saved.roof.shape, "gable");
 
-  const file = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+  const file = JSON.parse(readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
   assert.equal(file.version, 2);
-  const belli = importPlanData(file);
-  assert.equal(belli.fittings.length, 0);
-  assert.equal(belli.cables.length, 0);
-  assert.equal(belli.decks.length, 1);
-  assert.equal(belli.decks[0].name, "North deck");
-  assert.equal(belli.roof.shape, "skillion");
-  const v1 = JSON.parse(readFileSync(new URL("./fixtures/belli-v1.json", import.meta.url), "utf8"));
+  const baseline = importPlanData(file);
+  assert.equal(baseline.fittings.length, 0);
+  assert.equal(baseline.cables.length, 0);
+  assert.equal(baseline.decks.length, 1);
+  assert.equal(baseline.decks[0].name, "North deck");
+  assert.equal(baseline.roof.shape, "skillion");
+  const v1 = JSON.parse(readFileSync(new URL("./fixtures/baseline-v1.json", import.meta.url), "utf8"));
   const fromV1 = importPlanData(v1);
   assert.equal(v1.version, undefined);
   assert.equal(fromV1.fittings.length, 0);

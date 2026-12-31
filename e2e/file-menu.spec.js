@@ -57,7 +57,7 @@ test("the File menu loads, saves, and opens the setup wizard", async ({ page }) 
   await menu.locator('[data-f="open"]').click();
   await expect(menu).toBeHidden();
   const chooser = await chooserPromise;
-  await chooser.setFiles("plans/belli-park-6x9-plan.json");
+  await chooser.setFiles("plans/baseline-6x9-plan.json");
   await expect(page.locator("#status")).toContainText("4 rooms");
 
   await page.setViewportSize({ width: 390, height: 844 });

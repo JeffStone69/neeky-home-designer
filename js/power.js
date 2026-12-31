@@ -24,21 +24,21 @@
 // (25% headroom, 0.8 power factor).
 //
 // Array sizing uses either the year-round peak sun hours or the lowest-sun
-// month. June at Belli Park is the short month.
+// month. June at the default site (Brisbane CBD) is the short month.
 
-// Sunshine Coast, Queensland, about 26.5°S (Belli Park).
+// Default site (Brisbane CBD), about 27.5°S.
 // Bureau of Meteorology mean daily solar exposure along this coast is about
 // 18 MJ/m², which is 5.0 kWh/m² on the horizontal (1 kWh/m² = 3.6 MJ/m²).
 // A fixed array tilted near the latitude and facing north collects a similar
 // amount over the year. 4.8 peak sun hours is that year-round planning figure.
 // June is about 3.0 peak sun hours.
-export const SUNSHINE_COAST_PSH = 4.8;
+export const DEFAULT_SITE_PSH = 4.8;
 export const LOW_MONTH_PSH = 3;
 
-// Expired Belli Park quote, kept as planning figures only. No prices.
+// Expired quote reference, kept as planning figures only. No prices.
 // 7,300 kWh/year is 20.0 kWh/day. 13 × 500 W is 6.5 kW. Battery depth of
 // discharge is the usable share of the nominal pack (15.97 / 16.64).
-export const BELLI_QUOTE = {
+export const QUOTE_REF = {
   dailyKwh: 20,
   yearlyKwh: 7300,
   panels: 13,
@@ -51,7 +51,7 @@ export const BELLI_QUOTE = {
   batteryUsable: 15.97,
 };
 
-// Fixed tilt near |latitude| for Belli Park (about 26.5°S).
+// Fixed tilt near |latitude| for the default site (Brisbane CBD, about 27.5°S).
 export const ARRAY_TILT = 27;
 
 export const POWER_NOTE =
@@ -110,7 +110,7 @@ export function defaultPower() {
     dailyKwh: 5,
     appliances: [],
     sunBasis: "annual",
-    peakSunHours: SUNSHINE_COAST_PSH,
+    peakSunHours: DEFAULT_SITE_PSH,
     lowSunHours: LOW_MONTH_PSH,
     hourlyKw: emptyHours(),
     preset: "",
@@ -148,7 +148,7 @@ export function normalizePower(raw) {
     peakSunHours: Math.max(0, finite(raw.peakSunHours, d.peakSunHours)),
     lowSunHours: Math.max(0, finite(raw.lowSunHours, d.lowSunHours)),
     hourlyKw: copyHours(raw.hourlyKw),
-    preset: raw.preset === "belli" ? "belli" : "",
+    preset: raw.preset === "quote" || raw.preset === "belli" ? "quote" : "",
     autonomyDays: Math.max(0, finite(raw.autonomyDays, d.autonomyDays)),
     losses: Math.min(1, Math.max(0, finite(raw.losses, d.losses))),
     panelW: Math.max(0, finite(raw.panelW, d.panelW)),
@@ -170,19 +170,19 @@ export function clonePower(power) {
   };
 }
 
-export function belliParkQuotePower(prev) {
+export function quotePower(prev) {
   return normalizePower({
     ...normalizePower(prev),
     configured: true,
     source: "typed",
-    dailyKwh: BELLI_QUOTE.dailyKwh,
+    dailyKwh: QUOTE_REF.dailyKwh,
     sunBasis: "low",
     lowSunHours: LOW_MONTH_PSH,
-    peakSunHours: SUNSHINE_COAST_PSH,
-    panelW: BELLI_QUOTE.panelW,
-    autonomyDays: BELLI_QUOTE.batteryUsable / BELLI_QUOTE.dailyKwh,
-    dod: BELLI_QUOTE.batteryUsable / BELLI_QUOTE.batteryNominal,
-    preset: "belli",
+    peakSunHours: DEFAULT_SITE_PSH,
+    panelW: QUOTE_REF.panelW,
+    autonomyDays: QUOTE_REF.batteryUsable / QUOTE_REF.dailyKwh,
+    dod: QUOTE_REF.batteryUsable / QUOTE_REF.batteryNominal,
+    preset: "quote",
     hourlyKw: emptyHours(),
     includeEv: false,
   });
@@ -402,11 +402,11 @@ export function powerSheetLines(power, equipment, opts) {
   if (r.roofFit != null) lines.push(`Roof fits ${r.roofFit} panels`);
   if (r.roofCapped) lines.push(`Roof caps the array at ${r.panelCount} of ${r.neededCount == null ? "-" : r.neededCount}`);
   else if (r.shortfall) lines.push(`Fits ${r.panelCount} of ${r.neededCount == null ? "-" : r.neededCount} panels`);
-  if (r.preset === "belli") {
-    lines.push(`Quote ${BELLI_QUOTE.panels} x ${formatNum(BELLI_QUOTE.panelW, 0)} W`);
-    lines.push(`Tilt ${BELLI_QUOTE.tilt} deg, azimuth ${BELLI_QUOTE.azimuth}`);
-    lines.push(`Quote inverter ${formatNum(BELLI_QUOTE.inverterKw, 3)} kW`);
-    lines.push(`Quote battery ${formatNum(BELLI_QUOTE.batteryUsable)} / ${formatNum(BELLI_QUOTE.batteryNominal)} kWh`);
+  if (r.preset === "quote") {
+    lines.push(`Quote ${QUOTE_REF.panels} x ${formatNum(QUOTE_REF.panelW, 0)} W`);
+    lines.push(`Tilt ${QUOTE_REF.tilt} deg, azimuth ${QUOTE_REF.azimuth}`);
+    lines.push(`Quote inverter ${formatNum(QUOTE_REF.inverterKw, 3)} kW`);
+    lines.push(`Quote battery ${formatNum(QUOTE_REF.batteryUsable)} / ${formatNum(QUOTE_REF.batteryNominal)} kWh`);
     lines.push("Not an approved purchase.");
   }
   lines.push(...wrapWords(POWER_NOTE, 40));
