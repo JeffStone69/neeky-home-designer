@@ -1,7 +1,7 @@
 // Starter plans for the setup wizard. Metres, centreline footprints.
-// The baseline is the Belli Park file. The other three are built here.
+// The baseline is the 6 m × 9 m file. The other three are built here.
 
-import belliPark from "../plans/belli-park-6x9-plan.json" with { type: "json" };
+import baselinePlanFile from "../plans/baseline-6x9-plan.json" with { type: "json" };
 import hilltopOffGrid from "../plans/hilltop-off-grid.json" with { type: "json" };
 import servicesDemo from "../plans/services-demo.json" with { type: "json" };
 import { DOOR_H, DOOR_W } from "./constants.js";
@@ -273,7 +273,7 @@ function placeUphillEntry(plan, site) {
 }
 
 function baselinePlan() {
-  return importPlanData(structuredClone(belliPark));
+  return importPlanData(structuredClone(baselinePlanFile));
 }
 
 function mccarrsPlan() {
@@ -346,7 +346,7 @@ export function hilltopOffGridPlan() {
 }
 
 export const TEMPLATES = {
-  baseline: { id: "baseline", name: "Baseline", detail: "Belli Park, 9 m × 6 m", build: baselinePlan },
+  baseline: { id: "baseline", name: "Baseline", detail: "6 m × 9 m", build: baselinePlan },
   services: { id: "services", name: "Services", detail: "Cabling and plumbing, fully routed", build: servicesDemoPlan },
   hilltop: { id: "hilltop", name: "Hilltop", detail: "Off-grid pavilion on a ridge", build: hilltopOffGridPlan },
   mccarrs: { id: "mccarrs", name: "McCarrs Creek", detail: "60 m² skillion, cantilevered deck", build: mccarrsPlan },

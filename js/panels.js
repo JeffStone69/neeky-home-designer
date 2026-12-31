@@ -13,11 +13,11 @@ import { PAINT_NOTE } from "./paint.js";
 import { TRIM_NOTE } from "./trim.js";
 import { MATERIALS_LIMIT, MATERIALS_NOTE, cutLabel, footingName } from "./materials.js";
 import {
-  BELLI_QUOTE,
+  QUOTE_REF,
   EQUIP,
   LOW_MONTH_PSH,
   POWER_NOTE,
-  SUNSHINE_COAST_PSH,
+  DEFAULT_SITE_PSH,
   formatHour,
   formatNum,
   peakSummary,
@@ -473,8 +473,8 @@ export function solarResultHtml(result) {
       : "";
   const ev = result.evKwh > 0 ? ` including ${formatNum(result.evKwh)} kWh for the EV` : "";
   const quote =
-    result.preset === "belli"
-      ? `<p>Quote reference, not a purchase: ${BELLI_QUOTE.yearlyKwh} kWh/year, ${BELLI_QUOTE.panels} × ${BELLI_QUOTE.panelW} W (${formatNum(BELLI_QUOTE.arrayKw, 1)} kW), tilt ${BELLI_QUOTE.tilt}°, azimuth ${BELLI_QUOTE.azimuth}°. Inverter ${formatNum(BELLI_QUOTE.inverterKw, 3)} kW. Battery ${formatNum(BELLI_QUOTE.batteryUsable)} usable / ${formatNum(BELLI_QUOTE.batteryNominal)} kWh.</p>`
+    result.preset === "quote"
+      ? `<p>Quote reference, not a purchase: ${QUOTE_REF.yearlyKwh} kWh/year, ${QUOTE_REF.panels} × ${QUOTE_REF.panelW} W (${formatNum(QUOTE_REF.arrayKw, 1)} kW), tilt ${QUOTE_REF.tilt}°, azimuth ${QUOTE_REF.azimuth}°. Inverter ${formatNum(QUOTE_REF.inverterKw, 3)} kW. Battery ${formatNum(QUOTE_REF.batteryUsable)} usable / ${formatNum(QUOTE_REF.batteryNominal)} kWh.</p>`
       : "";
   return `<strong>${basis} · ${formatNum(result.peakSunHours, 1)} peak sun hours</strong>
     <p>Required ${formatNum(result.requiredKw)} kW · ${result.panelCount} panels · ${formatNum(result.arrayKw)} kW</p>
@@ -495,7 +495,7 @@ export function solarFormHtml(power, resultHtml) {
   const typed = p.source !== "appliances";
   const low = p.sunBasis === "low";
   const rows = (p.appliances || []).map((a) => applianceRowHtml(a)).join("");
-  return `<form class="pop-form" id="solar-form" autocomplete="off" data-preset="${p.preset === "belli" ? "belli" : ""}">
+  return `<form class="pop-form" id="solar-form" autocomplete="off" data-preset="${p.preset === "quote" ? "quote" : ""}">
     <p class="pop-title">Solar and backup</p>
     <div class="chips">
       <button type="button" class="chip${typed ? " active" : ""}" data-source="typed">Typed kWh</button>
@@ -507,9 +507,9 @@ export function solarFormHtml(power, resultHtml) {
     </div>
     <div class="chips">
       <button type="button" class="chip" data-act="preset-tiny">Tiny home</button>
-      <button type="button" class="chip" data-act="preset-belli">Belli Park quote (planning ref)</button>
+      <button type="button" class="chip" data-act="preset-quote">Quote reference (planning ref)</button>
     </div>
-    <p class="solar-note">Tiny home is the appliance list. The Belli Park quote is an expired planning reference for 20 kWh/day. Not an approved purchase.</p>
+    <p class="solar-note">Tiny home is the appliance list. The quote reference is an expired planning figure for 20 kWh/day. Not an approved purchase.</p>
     <div id="solar-typed" class="solar-grid"${typed ? "" : " hidden"}>
       ${solarInput("dailyKwh", "Daily use kWh", formatNum(p.dailyKwh, p.dailyKwh % 1 ? 2 : 0), true)}
     </div>
@@ -520,7 +520,7 @@ export function solarFormHtml(power, resultHtml) {
     </div>
     <div class="solar-grid">
       ${solarInput("lowSunHours", "Lowest month h", formatNum(p.lowSunHours ?? LOW_MONTH_PSH, 1))}
-      ${solarInput("peakSunHours", "Annual hours", formatNum(p.peakSunHours ?? SUNSHINE_COAST_PSH, 1))}
+      ${solarInput("peakSunHours", "Annual hours", formatNum(p.peakSunHours ?? DEFAULT_SITE_PSH, 1))}
       ${solarInput("autonomyDays", "Autonomy days", formatNum(p.autonomyDays, places(p.autonomyDays, 4)))}
       ${solarInput("lossesPct", "Losses %", formatNum((p.losses ?? 0.2) * 100, 0))}
       ${solarInput("panelW", "Panel W", formatNum(p.panelW, 0))}
@@ -528,7 +528,7 @@ export function solarFormHtml(power, resultHtml) {
       ${solarInput("availableArea", "Available m²", formatNum(p.availableArea, 2))}
       ${solarInput("dodPct", "Discharge %", formatNum((p.dod ?? 0.8) * 100, places((p.dod ?? 0.8) * 100, 2)), true)}
     </div>
-    <p class="solar-note">Lowest month defaults to ${formatNum(LOW_MONTH_PSH, 1)} h for June at Belli Park. Annual hours default to ${formatNum(SUNSHINE_COAST_PSH, 1)}. The highlighted basis sizes the array. Discharge % is the battery depth of discharge.</p>
+    <p class="solar-note">Lowest month defaults to ${formatNum(LOW_MONTH_PSH, 1)} h for June at the default site (Brisbane CBD). Annual hours default to ${formatNum(DEFAULT_SITE_PSH, 1)}. The highlighted basis sizes the array. Discharge % is the battery depth of discharge.</p>
     <p class="pop-title">Hourly load</p>
     ${hourlyInputs(p.hourlyKw)}
     <p class="solar-note">Kilowatts for hours 00–23. Bars add these to any appliance that has a start hour. The inverter also covers the largest appliance and, when it is included, the EV charger.</p>
@@ -908,7 +908,7 @@ export function sunFormHtml(sun, resultHtml) {
       ${solarInput("lon", "Longitude", formatNum(s.lon, 4))}
       ${solarInput("tz", "UTC offset", offset, true)}
     </div>
-    <p class="solar-note">Default is Belli Park QLD. Latitude and longitude are degrees. The time is the clock at the UTC offset. Brisbane is +10.</p>
+    <p class="solar-note">Default is the default site (Brisbane CBD). Latitude and longitude are degrees. The time is the clock at the UTC offset. Brisbane is +10.</p>
     <div id="sun-result" class="solar-result">${resultHtml || ""}</div>
   </form>`;
 }

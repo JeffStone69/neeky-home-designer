@@ -16,9 +16,9 @@ import { WALL_HEIGHT } from "./constants.js";
 import { POWER_NOTE, formatNum, wrapWords } from "./power.js";
 import { roofModel } from "./roof.js";
 
-export const BELLI_LAT = -26.4811;
-export const BELLI_LON = 152.871;
-export const BELLI_TZ = 10;
+export const DEFAULT_SITE_LAT = -27.4698;
+export const DEFAULT_SITE_LON = 153.0251;
+export const DEFAULT_SITE_TZ = 10;
 export const DEFAULT_SUN_DATE = "2026-06-21";
 export const DEFAULT_SUN_TIME = "15:00";
 export const SHADOW_LIMIT = 80;
@@ -68,9 +68,9 @@ export function defaultSun() {
   return {
     date: DEFAULT_SUN_DATE,
     time: DEFAULT_SUN_TIME,
-    lat: BELLI_LAT,
-    lon: BELLI_LON,
-    tz: BELLI_TZ,
+    lat: DEFAULT_SITE_LAT,
+    lon: DEFAULT_SITE_LON,
+    tz: DEFAULT_SITE_TZ,
   };
 }
 

@@ -23,7 +23,7 @@ import { toDxf, toSvg, layoutSheet } from "../js/export-sheet.js";
 import { materialsSheetLines, takeoff } from "../js/materials.js";
 import { importPlanData, serializePlan } from "../js/schema.js";
 
-const belli = JSON.parse(fs.readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+const baseline = JSON.parse(fs.readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
 
 function wallsOf(w, d) {
   return [
@@ -259,7 +259,7 @@ test("schema 7 round-trips a basement and old saves stay without one", () => {
   assert.equal(saved.version, 7);
   assert.deepEqual(saved.basement, raw.basement);
 
-  const legacy = importPlanData(belli);
+  const legacy = importPlanData(baseline);
   assert.equal(legacy.basement, null);
   const legacySaved = serializePlan(legacy);
   assert.equal(Object.hasOwn(legacySaved, "basement"), false);

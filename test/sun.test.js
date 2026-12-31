@@ -6,7 +6,7 @@ import { sunResultHtml } from "../js/panels.js";
 import { POWER_NOTE } from "../js/power.js";
 import { defaultRoof } from "../js/roof.js";
 import { importPlanData, serializePlan } from "../js/schema.js";
-import { BELLI_LAT, BELLI_LON, BELLI_TZ, defaultSun, shadowPolygon, sunPosition } from "../js/sun.js";
+import { DEFAULT_SITE_LAT, DEFAULT_SITE_LON, DEFAULT_SITE_TZ, defaultSun, shadowPolygon, sunPosition } from "../js/sun.js";
 
 function near(actual, expected, tol = 1e-6) {
   assert.ok(Math.abs(actual - expected) < tol, `${actual} is not within ${tol} of ${expected}`);
@@ -34,28 +34,30 @@ function extent(poly) {
   };
 }
 
-test("noon sun at Belli Park is low and north in June, and high in December", () => {
-  assert.equal(BELLI_LAT, -26.4811);
-  assert.equal(BELLI_LON, 152.871);
-  assert.equal(BELLI_TZ, 10);
+test("noon sun at the default site is low and north in June, and high in December", () => {
+  assert.equal(DEFAULT_SITE_LAT, -27.4698);
+  assert.equal(DEFAULT_SITE_LON, 153.0251);
+  assert.equal(DEFAULT_SITE_TZ, 10);
   const noon = sunPosition({ ...defaultSun(), date: "2026-06-21", time: "12:00" });
-  assert.ok(noon.altitude > 38 && noon.altitude < 42, `june altitude ${noon.altitude}`);
-  const fromNorth = noon.azimuth > 180 ? noon.azimuth - 360 : noon.azimuth;
-  assert.ok(Math.abs(fromNorth) < 12, `june azimuth ${noon.azimuth}`);
+  near(noon.altitude, 39.0309, 0.001);
+  near(noon.azimuth, 356.9385, 0.001);
 
   const morning = sunPosition({ ...defaultSun(), date: "2026-06-21", time: "09:00" });
-  assert.ok(morning.azimuth > 20 && morning.azimuth < 90, `morning azimuth ${morning.azimuth}`);
-  assert.ok(morning.altitude > 8 && morning.altitude < noon.altitude, `morning altitude ${morning.altitude}`);
+  near(morning.azimuth, 42.9153, 0.001);
+  near(morning.altitude, 24.6863, 0.001);
+  assert.ok(morning.altitude < noon.altitude, `morning altitude ${morning.altitude}`);
 
   const afternoon = sunPosition({ ...defaultSun(), date: "2026-06-21", time: "15:00" });
-  assert.ok(afternoon.azimuth > 270 && afternoon.azimuth < 350, `afternoon azimuth ${afternoon.azimuth}`);
-  assert.ok(afternoon.altitude > 8 && afternoon.altitude < noon.altitude, `afternoon altitude ${afternoon.altitude}`);
+  near(afternoon.azimuth, 313.3026, 0.001);
+  near(afternoon.altitude, 21.4442, 0.001);
+  assert.ok(afternoon.altitude < noon.altitude, `afternoon altitude ${afternoon.altitude}`);
 
   const night = sunPosition({ ...defaultSun(), date: "2026-06-21", time: "00:00" });
-  assert.ok(night.altitude < 0, `night altitude ${night.altitude}`);
+  near(night.altitude, -85.3247, 0.001);
 
   const summer = sunPosition({ ...defaultSun(), date: "2026-12-21", time: "12:00" });
-  assert.ok(summer.altitude > 84 && summer.altitude < 90, `december altitude ${summer.altitude}`);
+  near(summer.altitude, 84.8438, 0.001);
+  near(summer.azimuth, 320.6934, 0.001);
 });
 
 test("a northern site sees the June noon sun in the south", () => {
@@ -107,7 +109,7 @@ test("morning and afternoon shadows fall on opposite sides of the house", () => 
   assert.ok(afternoon.minZ < -0.4, `afternoon south ${afternoon.minZ}`);
 });
 
-test("schema 6 keeps electrical data and gains the Belli Park sun", () => {
+test("schema 6 keeps electrical data and gains the default site sun", () => {
   const v6 = {
     app: "neeky-home-designer",
     version: 6,
@@ -124,9 +126,9 @@ test("schema 6 keeps electrical data and gains the Belli Park sun", () => {
   assert.equal(imported.fittings[0].x, 1.25);
   assert.equal(imported.cables.length, 1);
   assert.equal(imported.cables[0].b[0], 3);
-  assert.equal(imported.sun.lat, BELLI_LAT);
-  assert.equal(imported.sun.lon, BELLI_LON);
-  assert.equal(imported.sun.tz, BELLI_TZ);
+  assert.equal(imported.sun.lat, DEFAULT_SITE_LAT);
+  assert.equal(imported.sun.lon, DEFAULT_SITE_LON);
+  assert.equal(imported.sun.tz, DEFAULT_SITE_TZ);
   assert.equal(imported.sun.date, "2026-06-21");
   assert.equal(imported.sun.time, "15:00");
   assert.equal(imported.title, "Kept");
@@ -135,7 +137,7 @@ test("schema 6 keeps electrical data and gains the Belli Park sun", () => {
   assert.equal(saved.version, 7);
   assert.equal(saved.electrical.fittings[0].kind, "point");
   assert.equal(saved.electrical.cables[0].b[1], 2);
-  assert.equal(saved.sun.lat, BELLI_LAT);
+  assert.equal(saved.sun.lat, DEFAULT_SITE_LAT);
   saved.sun = { date: "2026-12-21", time: "09:30", lat: -33.8688, lon: 151.2093, tz: 11 };
   const back = importPlanData(saved);
   assert.equal(back.sun.date, "2026-12-21");

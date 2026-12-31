@@ -109,7 +109,7 @@ import {
   EQUIP,
   MOUNTS,
   TINY_HOME_APPLIANCES,
-  belliParkQuotePower,
+  quotePower,
   clonePower,
   formatNum,
   powerInspectorText,
@@ -2342,7 +2342,7 @@ export function mount(root) {
       peakSunHours: Math.max(0, readNum(form, "peakSunHours", prev.peakSunHours)),
       lowSunHours: Math.max(0, readNum(form, "lowSunHours", prev.lowSunHours)),
       hourlyKw: Array.from({ length: 24 }, (_, hour) => readHour(form, hour)),
-      preset: form.dataset.preset === "belli" ? "belli" : "",
+      preset: form.dataset.preset === "quote" ? "quote" : "",
       autonomyDays: Math.max(0, readNum(form, "autonomyDays", prev.autonomyDays)),
       losses: clamp(readNum(form, "lossesPct", prev.losses * 100), 0, 100) / 100,
       panelW: Math.max(0, readNum(form, "panelW", prev.panelW)),
@@ -2403,10 +2403,10 @@ export function mount(root) {
       });
     });
     form.addEventListener("click", (e) => {
-      const preset = e.target.closest("[data-act=preset-belli], [data-act=preset-tiny]");
+      const preset = e.target.closest("[data-act=preset-quote], [data-act=preset-tiny]");
       if (preset) {
         e.preventDefault();
-        state.power = preset.dataset.act === "preset-belli" ? belliParkQuotePower(state.power) : tinyHomePower(state.power);
+        state.power = preset.dataset.act === "preset-quote" ? quotePower(state.power) : tinyHomePower(state.power);
         persist.persist();
         updateStatus();
         solarPopover(anchor);

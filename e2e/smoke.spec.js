@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import { clickFromMenu, waitForView3d } from "./ui.js";
 
-const planPath = "plans/belli-park-6x9-plan.json";
+const planPath = "plans/baseline-6x9-plan.json";
 
 function watch(page) {
   const errors = [];
@@ -22,7 +22,7 @@ async function openPlan(page, path) {
   await expect(page.locator("#toast")).toBeHidden();
 }
 
-test("Belli Park loads in the source app without console errors", async ({ page }) => {
+test("Baseline loads in the source app without console errors", async ({ page }) => {
   const errors = watch(page);
   await openPlan(page, "/");
   await page.click('[data-view="split"]');
@@ -54,7 +54,7 @@ function gltfJson(buf) {
   return JSON.parse(new TextDecoder().decode(buf.subarray(20, 20 + jsonLen)));
 }
 
-test("Belli Park loads from the single-file build", async ({ page }) => {
+test("Baseline loads from the single-file build", async ({ page }) => {
   const errors = watch(page);
   await openPlan(page, "/Neeky.html");
   await page.click('[data-view="plan"]');
@@ -74,7 +74,7 @@ test("Belli Park loads from the single-file build", async ({ page }) => {
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("Belli Park downloads a glTF model of the house", async ({ page }) => {
+test("Baseline downloads a glTF model of the house", async ({ page }) => {
   const errors = watch(page);
   await openPlan(page, "/");
   await page.click("#export-btn");
@@ -101,7 +101,7 @@ test("Belli Park downloads a glTF model of the house", async ({ page }) => {
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("Belli Park can take a solar array and a battery", async ({ page }) => {
+test("Baseline can take a solar array and a battery", async ({ page }) => {
   const errors = watch(page);
   await openPlan(page, "/");
   await page.click('[data-view="plan"]');
@@ -149,7 +149,7 @@ test("solar panel sizes the lowest-sun month and an hourly peak", async ({ page 
   await expect(page.locator("#solar-apps")).toBeVisible();
   await expect(page.locator('#solar-app-list [data-k="start"]').last()).toHaveValue("18");
   await expect(solar).toContainText("18:00");
-  await page.locator('[data-act="preset-belli"]').click();
+  await page.locator('[data-act="preset-quote"]').click();
   await expect(page.locator("#solar-typed")).toBeVisible();
   await expect(page.locator('#solar-form input[name="dailyKwh"]')).toHaveValue("20");
   await expect(page.locator('#solar-form input[name="lowSunHours"]')).toHaveValue("3.0");
@@ -178,7 +178,7 @@ test("solar panel sizes the lowest-sun month and an hourly peak", async ({ page 
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("Belli Park shows a materials list", async ({ page }) => {
+test("Baseline shows a materials list", async ({ page }) => {
   const errors = watch(page);
   await openPlan(page, "/");
   await page.click('[data-view="plan"]');
@@ -209,7 +209,7 @@ test("Belli Park shows a materials list", async ({ page }) => {
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("Belli Park roof shape and pitch update the panel, the plan and the solar cap", async ({ page }) => {
+test("Baseline roof shape and pitch update the panel, the plan and the solar cap", async ({ page }) => {
   const errors = watch(page);
   await openPlan(page, "/");
   await page.click('[data-view="plan"]');
@@ -254,7 +254,7 @@ test("Belli Park roof shape and pitch update the panel, the plan and the solar c
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("Belli Park can place electrical fittings and a cable run", async ({ page }) => {
+test("Baseline can place electrical fittings and a cable run", async ({ page }) => {
   const errors = watch(page);
   await openPlan(page, "/");
   await page.click('[data-view="plan"]');
@@ -306,7 +306,7 @@ test("Belli Park can place electrical fittings and a cable run", async ({ page }
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("Belli Park shows the sun and the shadow it casts", async ({ page }) => {
+test("Baseline shows the sun and the shadow it casts", async ({ page }) => {
   const errors = watch(page);
   await openPlan(page, "/");
   await page.click('[data-view="plan"]');
@@ -318,8 +318,8 @@ test("Belli Park shows the sun and the shadow it casts", async ({ page }) => {
   await expect(result).toContainText("azimuth");
   await expect(result).toContainText("Planning estimate only");
   await expect(result).toContainText("CEC-accredited designer");
-  await expect(page.locator('#sun-form input[name="lat"]')).toHaveValue("-26.4811");
-  await expect(page.locator('#sun-form input[name="lon"]')).toHaveValue(/152\.871/);
+  await expect(page.locator('#sun-form input[name="lat"]')).toHaveValue("-27.4698");
+  await expect(page.locator('#sun-form input[name="lon"]')).toHaveValue("153.0251");
   const before = await result.innerText();
   await page.locator('#sun-form input[name="time"]').fill("09:00");
   await expect.poll(async () => result.innerText()).not.toBe(before);
@@ -329,8 +329,8 @@ test("Belli Park shows the sun and the shadow it casts", async ({ page }) => {
   await page.locator('#sun-form input[name="date"]').fill("2026-06-21");
   await page.locator('#sun-form input[name="time"]').fill("12:00");
   await expect(result).toContainText("south");
-  await page.locator('#sun-form input[name="lat"]').fill("-26.4811");
-  await page.locator('#sun-form input[name="lon"]').fill("152.8710");
+  await page.locator('#sun-form input[name="lat"]').fill("-27.4698");
+  await page.locator('#sun-form input[name="lon"]').fill("153.0251");
   await page.locator('#sun-form input[name="tz"]').fill("10");
   await page.locator('#sun-form input[name="date"]').fill("2026-06-21");
   await page.locator('#sun-form input[name="time"]').fill("15:00");
@@ -437,7 +437,7 @@ test("the framing view toggles on the plan and in 3D without saving", async ({ p
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("Belli Park fill walls are counted and can be turned off", async ({ page }) => {
+test("Baseline fill walls are counted and can be turned off", async ({ page }) => {
   const errors = watch(page);
   await openPlan(page, "/");
   await page.click('[data-view="plan"]');

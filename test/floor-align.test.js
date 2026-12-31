@@ -105,7 +105,7 @@ function assertAligned(mesh, room, label) {
 }
 
 test("3D room floors sit on the room footprint and face up", () => {
-  const plan = load("belli-park-6x9-plan.json");
+  const plan = load("baseline-6x9-plan.json");
   const house = buildHouse(plan);
   const floors = meshes(house, "floor");
   assert.equal(floors.length, plan.rooms.length);
@@ -139,7 +139,7 @@ test("a basement stair shaft cuts the floor at the stair footprint", () => {
 });
 
 test("wet-room barrier overlays match the wet room and face up", () => {
-  const plan = { ...load("belli-park-6x9-plan.json"), showBarriers: true };
+  const plan = { ...load("baseline-6x9-plan.json"), showBarriers: true };
   const wet = wetRooms(plan);
   assert.ok(wet.length >= 1);
   const house = buildHouse(plan);

@@ -30,7 +30,7 @@ function meshes(group) {
 }
 
 test("the flat ground disc is only wanted when the site has no terrain or relief", () => {
-  const flat = load("belli-park-6x9-plan.json");
+  const flat = load("baseline-6x9-plan.json");
   assert.equal(flatGroundWanted(flat), true);
   assert.equal(basementCuts(flat).length, 0);
 
@@ -95,8 +95,8 @@ test("architectural surfaces use cached PBR materials and small procedural maps"
   assert.equal(paintMat("#c45c26", false), painted);
 });
 
-test("Belli Park 3D solids keep schema 7 and reuse roof and wall materials", () => {
-  const plan = load("belli-park-6x9-plan.json");
+test("Baseline 3D solids keep schema 7 and reuse roof and wall materials", () => {
+  const plan = load("baseline-6x9-plan.json");
   const before = JSON.stringify(serializePlan(plan));
   const house = buildHouse(plan);
   const again = buildHouse(plan);

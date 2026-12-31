@@ -3337,7 +3337,7 @@ function defaultPower() {
     dailyKwh: 5,
     appliances: [],
     sunBasis: "annual",
-    peakSunHours: SUNSHINE_COAST_PSH,
+    peakSunHours: DEFAULT_SITE_PSH,
     lowSunHours: LOW_MONTH_PSH,
     hourlyKw: emptyHours(),
     preset: "",
@@ -3370,7 +3370,7 @@ function normalizePower(raw) {
     peakSunHours: Math.max(0, finite(raw.peakSunHours, d.peakSunHours)),
     lowSunHours: Math.max(0, finite(raw.lowSunHours, d.lowSunHours)),
     hourlyKw: copyHours(raw.hourlyKw),
-    preset: raw.preset === "belli" ? "belli" : "",
+    preset: raw.preset === "quote" || raw.preset === "belli" ? "quote" : "",
     autonomyDays: Math.max(0, finite(raw.autonomyDays, d.autonomyDays)),
     losses: Math.min(1, Math.max(0, finite(raw.losses, d.losses))),
     panelW: Math.max(0, finite(raw.panelW, d.panelW)),
@@ -3390,19 +3390,19 @@ function clonePower(power) {
     hourlyKw: p.hourlyKw.slice()
   };
 }
-function belliParkQuotePower(prev) {
+function quotePower(prev) {
   return normalizePower({
     ...normalizePower(prev),
     configured: true,
     source: "typed",
-    dailyKwh: BELLI_QUOTE.dailyKwh,
+    dailyKwh: QUOTE_REF.dailyKwh,
     sunBasis: "low",
     lowSunHours: LOW_MONTH_PSH,
-    peakSunHours: SUNSHINE_COAST_PSH,
-    panelW: BELLI_QUOTE.panelW,
-    autonomyDays: BELLI_QUOTE.batteryUsable / BELLI_QUOTE.dailyKwh,
-    dod: BELLI_QUOTE.batteryUsable / BELLI_QUOTE.batteryNominal,
-    preset: "belli",
+    peakSunHours: DEFAULT_SITE_PSH,
+    panelW: QUOTE_REF.panelW,
+    autonomyDays: QUOTE_REF.batteryUsable / QUOTE_REF.dailyKwh,
+    dod: QUOTE_REF.batteryUsable / QUOTE_REF.batteryNominal,
+    preset: "quote",
     hourlyKw: emptyHours(),
     includeEv: false
   });
@@ -3604,11 +3604,11 @@ function powerSheetLines(power, equipment, opts) {
   if (r.roofFit != null) lines.push(`Roof fits ${r.roofFit} panels`);
   if (r.roofCapped) lines.push(`Roof caps the array at ${r.panelCount} of ${r.neededCount == null ? "-" : r.neededCount}`);
   else if (r.shortfall) lines.push(`Fits ${r.panelCount} of ${r.neededCount == null ? "-" : r.neededCount} panels`);
-  if (r.preset === "belli") {
-    lines.push(`Quote ${BELLI_QUOTE.panels} x ${formatNum(BELLI_QUOTE.panelW, 0)} W`);
-    lines.push(`Tilt ${BELLI_QUOTE.tilt} deg, azimuth ${BELLI_QUOTE.azimuth}`);
-    lines.push(`Quote inverter ${formatNum(BELLI_QUOTE.inverterKw, 3)} kW`);
-    lines.push(`Quote battery ${formatNum(BELLI_QUOTE.batteryUsable)} / ${formatNum(BELLI_QUOTE.batteryNominal)} kWh`);
+  if (r.preset === "quote") {
+    lines.push(`Quote ${QUOTE_REF.panels} x ${formatNum(QUOTE_REF.panelW, 0)} W`);
+    lines.push(`Tilt ${QUOTE_REF.tilt} deg, azimuth ${QUOTE_REF.azimuth}`);
+    lines.push(`Quote inverter ${formatNum(QUOTE_REF.inverterKw, 3)} kW`);
+    lines.push(`Quote battery ${formatNum(QUOTE_REF.batteryUsable)} / ${formatNum(QUOTE_REF.batteryNominal)} kWh`);
     lines.push("Not an approved purchase.");
   }
   lines.push(...wrapWords(POWER_NOTE, 40));
@@ -3679,12 +3679,12 @@ function cleanEquipment(raw) {
     rot: finite(raw.rot, 0)
   };
 }
-var SUNSHINE_COAST_PSH, LOW_MONTH_PSH, BELLI_QUOTE, ARRAY_TILT, POWER_NOTE, EQUIP_KINDS, MOUNTS, EQUIP, TINY_HOME_APPLIANCES, HOUSE_PEAK_HOURS, GEN_HEADROOM, GEN_PF;
+var DEFAULT_SITE_PSH, LOW_MONTH_PSH, QUOTE_REF, ARRAY_TILT, POWER_NOTE, EQUIP_KINDS, MOUNTS, EQUIP, TINY_HOME_APPLIANCES, HOUSE_PEAK_HOURS, GEN_HEADROOM, GEN_PF;
 var init_power = __esm({
   "js/power.js"() {
-    SUNSHINE_COAST_PSH = 4.8;
+    DEFAULT_SITE_PSH = 4.8;
     LOW_MONTH_PSH = 3;
-    BELLI_QUOTE = {
+    QUOTE_REF = {
       dailyKwh: 20,
       yearlyKwh: 7300,
       panels: 13,
@@ -42782,9 +42782,9 @@ function defaultSun() {
   return {
     date: DEFAULT_SUN_DATE,
     time: DEFAULT_SUN_TIME,
-    lat: BELLI_LAT,
-    lon: BELLI_LON,
-    tz: BELLI_TZ
+    lat: DEFAULT_SITE_LAT,
+    lon: DEFAULT_SITE_LON,
+    tz: DEFAULT_SITE_TZ
   };
 }
 function normalizeSun(raw) {
@@ -42950,15 +42950,15 @@ function sunSheetLines(sun, walls) {
   lines.push(...wrapWords(POWER_NOTE, 40));
   return lines;
 }
-var BELLI_LAT, BELLI_LON, BELLI_TZ, DEFAULT_SUN_DATE, DEFAULT_SUN_TIME, SHADOW_LIMIT, SUN_LIMIT, RAD, DEG, MONTHS, COMPASS;
+var DEFAULT_SITE_LAT, DEFAULT_SITE_LON, DEFAULT_SITE_TZ, DEFAULT_SUN_DATE, DEFAULT_SUN_TIME, SHADOW_LIMIT, SUN_LIMIT, RAD, DEG, MONTHS, COMPASS;
 var init_sun = __esm({
   "js/sun.js"() {
     init_constants();
     init_power();
     init_roof();
-    BELLI_LAT = -26.4811;
-    BELLI_LON = 152.871;
-    BELLI_TZ = 10;
+    DEFAULT_SITE_LAT = -27.4698;
+    DEFAULT_SITE_LON = 153.0251;
+    DEFAULT_SITE_TZ = 10;
     DEFAULT_SUN_DATE = "2026-06-21";
     DEFAULT_SUN_TIME = "15:00";
     SHADOW_LIMIT = 80;
@@ -53979,11 +53979,11 @@ init_geom();
 init_roof();
 init_site();
 
-// plans/belli-park-6x9-plan.json
-var belli_park_6x9_plan_default = {
+// plans/baseline-6x9-plan.json
+var baseline_6x9_plan_default = {
   app: "neeky-home-designer",
   version: 2,
-  title: "Belli Park",
+  title: "Baseline",
   unit: "m",
   dimMode: "outside",
   wallHeight: 2.7,
@@ -55878,8 +55878,8 @@ var hilltop_off_grid_default = {
   sun: {
     date: "2026-12-21",
     time: "18:00",
-    lat: -26.4811,
-    lon: 152.871,
+    lat: -27.4698,
+    lon: 153.0251,
     tz: 10
   },
   site: {
@@ -57330,7 +57330,7 @@ var services_demo_default = {
     rainfall: 1600,
     fillWalls: true
   },
-  sun: { date: "2026-06-21", time: "15:00", lat: -26.4811, lon: 152.871, tz: 10 },
+  sun: { date: "2026-06-21", time: "15:00", lat: -27.4698, lon: 153.0251, tz: 10 },
   materials: { wastage: 0.1 },
   electrical: {
     fittings: [
@@ -57692,7 +57692,7 @@ function placeUphillEntry(plan, site) {
   plan.steps = [step];
 }
 function baselinePlan() {
-  return importPlanData(structuredClone(belli_park_6x9_plan_default));
+  return importPlanData(structuredClone(baseline_6x9_plan_default));
 }
 function mccarrsPlan() {
   const plan = roomsToPlan(
@@ -57759,7 +57759,7 @@ function hilltopOffGridPlan() {
   return importPlanData(structuredClone(hilltop_off_grid_default));
 }
 var TEMPLATES = {
-  baseline: { id: "baseline", name: "Baseline", detail: "Belli Park, 9 m × 6 m", build: baselinePlan },
+  baseline: { id: "baseline", name: "Baseline", detail: "6 m × 9 m", build: baselinePlan },
   services: { id: "services", name: "Services", detail: "Cabling and plumbing, fully routed", build: servicesDemoPlan },
   hilltop: { id: "hilltop", name: "Hilltop", detail: "Off-grid pavilion on a ridge", build: hilltopOffGridPlan },
   mccarrs: { id: "mccarrs", name: "McCarrs Creek", detail: "60 m² skillion, cantilevered deck", build: mccarrsPlan },
@@ -60195,7 +60195,7 @@ function solarResultHtml(result) {
   const roof = result.roofFit == null ? "" : `<p>Roof fits ${result.roofFit} panels after a ${Math.round(SOLAR_SETBACK * 1e3)} mm edge setback.</p>`;
   const short = result.roofCapped ? `<p>The roof caps the array at ${result.panelCount} of ${result.neededCount == null ? "-" : result.neededCount} panels.</p>` : result.shortfall ? `<p>Available area fits ${result.panelCount} of ${result.neededCount == null ? "-" : result.neededCount} panels.</p>` : "";
   const ev = result.evKwh > 0 ? ` including ${formatNum(result.evKwh)} kWh for the EV` : "";
-  const quote = result.preset === "belli" ? `<p>Quote reference, not a purchase: ${BELLI_QUOTE.yearlyKwh} kWh/year, ${BELLI_QUOTE.panels} × ${BELLI_QUOTE.panelW} W (${formatNum(BELLI_QUOTE.arrayKw, 1)} kW), tilt ${BELLI_QUOTE.tilt}°, azimuth ${BELLI_QUOTE.azimuth}°. Inverter ${formatNum(BELLI_QUOTE.inverterKw, 3)} kW. Battery ${formatNum(BELLI_QUOTE.batteryUsable)} usable / ${formatNum(BELLI_QUOTE.batteryNominal)} kWh.</p>` : "";
+  const quote = result.preset === "quote" ? `<p>Quote reference, not a purchase: ${QUOTE_REF.yearlyKwh} kWh/year, ${QUOTE_REF.panels} × ${QUOTE_REF.panelW} W (${formatNum(QUOTE_REF.arrayKw, 1)} kW), tilt ${QUOTE_REF.tilt}°, azimuth ${QUOTE_REF.azimuth}°. Inverter ${formatNum(QUOTE_REF.inverterKw, 3)} kW. Battery ${formatNum(QUOTE_REF.batteryUsable)} usable / ${formatNum(QUOTE_REF.batteryNominal)} kWh.</p>` : "";
   return `<strong>${basis} · ${formatNum(result.peakSunHours, 1)} peak sun hours</strong>
     <p>Required ${formatNum(result.requiredKw)} kW · ${result.panelCount} panels · ${formatNum(result.arrayKw)} kW</p>
     <p>${formatNum(result.expectedDailyKwh)} kWh/day · ${formatNum(result.expectedYearlyKwh, 0)} kWh/year</p>
@@ -60214,7 +60214,7 @@ function solarFormHtml(power, resultHtml) {
   const typed = p.source !== "appliances";
   const low = p.sunBasis === "low";
   const rows = (p.appliances || []).map((a) => applianceRowHtml(a)).join("");
-  return `<form class="pop-form" id="solar-form" autocomplete="off" data-preset="${p.preset === "belli" ? "belli" : ""}">
+  return `<form class="pop-form" id="solar-form" autocomplete="off" data-preset="${p.preset === "quote" ? "quote" : ""}">
     <p class="pop-title">Solar and backup</p>
     <div class="chips">
       <button type="button" class="chip${typed ? " active" : ""}" data-source="typed">Typed kWh</button>
@@ -60226,9 +60226,9 @@ function solarFormHtml(power, resultHtml) {
     </div>
     <div class="chips">
       <button type="button" class="chip" data-act="preset-tiny">Tiny home</button>
-      <button type="button" class="chip" data-act="preset-belli">Belli Park quote (planning ref)</button>
+      <button type="button" class="chip" data-act="preset-quote">Quote reference (planning ref)</button>
     </div>
-    <p class="solar-note">Tiny home is the appliance list. The Belli Park quote is an expired planning reference for 20 kWh/day. Not an approved purchase.</p>
+    <p class="solar-note">Tiny home is the appliance list. The quote reference is an expired planning figure for 20 kWh/day. Not an approved purchase.</p>
     <div id="solar-typed" class="solar-grid"${typed ? "" : " hidden"}>
       ${solarInput("dailyKwh", "Daily use kWh", formatNum(p.dailyKwh, p.dailyKwh % 1 ? 2 : 0), true)}
     </div>
@@ -60239,7 +60239,7 @@ function solarFormHtml(power, resultHtml) {
     </div>
     <div class="solar-grid">
       ${solarInput("lowSunHours", "Lowest month h", formatNum(p.lowSunHours ?? LOW_MONTH_PSH, 1))}
-      ${solarInput("peakSunHours", "Annual hours", formatNum(p.peakSunHours ?? SUNSHINE_COAST_PSH, 1))}
+      ${solarInput("peakSunHours", "Annual hours", formatNum(p.peakSunHours ?? DEFAULT_SITE_PSH, 1))}
       ${solarInput("autonomyDays", "Autonomy days", formatNum(p.autonomyDays, places2(p.autonomyDays, 4)))}
       ${solarInput("lossesPct", "Losses %", formatNum((p.losses ?? 0.2) * 100, 0))}
       ${solarInput("panelW", "Panel W", formatNum(p.panelW, 0))}
@@ -60247,7 +60247,7 @@ function solarFormHtml(power, resultHtml) {
       ${solarInput("availableArea", "Available m²", formatNum(p.availableArea, 2))}
       ${solarInput("dodPct", "Discharge %", formatNum((p.dod ?? 0.8) * 100, places2((p.dod ?? 0.8) * 100, 2)), true)}
     </div>
-    <p class="solar-note">Lowest month defaults to ${formatNum(LOW_MONTH_PSH, 1)} h for June at Belli Park. Annual hours default to ${formatNum(SUNSHINE_COAST_PSH, 1)}. The highlighted basis sizes the array. Discharge % is the battery depth of discharge.</p>
+    <p class="solar-note">Lowest month defaults to ${formatNum(LOW_MONTH_PSH, 1)} h for June at the default site (Brisbane CBD). Annual hours default to ${formatNum(DEFAULT_SITE_PSH, 1)}. The highlighted basis sizes the array. Discharge % is the battery depth of discharge.</p>
     <p class="pop-title">Hourly load</p>
     ${hourlyInputs(p.hourlyKw)}
     <p class="solar-note">Kilowatts for hours 00–23. Bars add these to any appliance that has a start hour. The inverter also covers the largest appliance and, when it is included, the EV charger.</p>
@@ -60565,7 +60565,7 @@ function sunFormHtml(sun, resultHtml) {
       ${solarInput("lon", "Longitude", formatNum(s.lon, 4))}
       ${solarInput("tz", "UTC offset", offset, true)}
     </div>
-    <p class="solar-note">Default is Belli Park QLD. Latitude and longitude are degrees. The time is the clock at the UTC offset. Brisbane is +10.</p>
+    <p class="solar-note">Default is the default site (Brisbane CBD). Latitude and longitude are degrees. The time is the clock at the UTC offset. Brisbane is +10.</p>
     <div id="sun-result" class="solar-result">${resultHtml || ""}</div>
   </form>`;
 }
@@ -62197,7 +62197,7 @@ function mapImportHtml() {
       <h2 id="map-import-title">Import from map</h2>
       <p class="wizard-lede">Search once, then the site stays in the saved plan. Imagery, elevation, lot lines, and roads are stored locally.</p>
       <label class="wizard-clear">Address, coordinates, or Google Maps URL
-        <input id="map-location" name="location" autocomplete="off" placeholder="Belli Park QLD or -26.4811, 152.8710" />
+        <input id="map-location" name="location" autocomplete="off" placeholder="Brisbane CBD or -27.4698, 153.0251" />
       </label>
       <div class="wizard-import-row">
         <button type="button" data-map="search">Search</button>
@@ -65256,7 +65256,7 @@ function mount(root) {
       peakSunHours: Math.max(0, readNum(form, "peakSunHours", prev.peakSunHours)),
       lowSunHours: Math.max(0, readNum(form, "lowSunHours", prev.lowSunHours)),
       hourlyKw: Array.from({ length: 24 }, (_, hour) => readHour(form, hour)),
-      preset: form.dataset.preset === "belli" ? "belli" : "",
+      preset: form.dataset.preset === "quote" ? "quote" : "",
       autonomyDays: Math.max(0, readNum(form, "autonomyDays", prev.autonomyDays)),
       losses: clamp(readNum(form, "lossesPct", prev.losses * 100), 0, 100) / 100,
       panelW: Math.max(0, readNum(form, "panelW", prev.panelW)),
@@ -65315,10 +65315,10 @@ function mount(root) {
       });
     });
     form.addEventListener("click", (e) => {
-      const preset = e.target.closest("[data-act=preset-belli], [data-act=preset-tiny]");
+      const preset = e.target.closest("[data-act=preset-quote], [data-act=preset-tiny]");
       if (preset) {
         e.preventDefault();
-        state.power = preset.dataset.act === "preset-belli" ? belliParkQuotePower(state.power) : tinyHomePower(state.power);
+        state.power = preset.dataset.act === "preset-quote" ? quotePower(state.power) : tinyHomePower(state.power);
         persist.persist();
         updateStatus();
         solarPopover(anchor);

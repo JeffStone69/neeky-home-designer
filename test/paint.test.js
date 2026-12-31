@@ -165,7 +165,7 @@ test("painted area is the wall face less openings, grouped by colour", () => {
 });
 
 test("schema 7 loads walls with no paint and round-trips painted faces", () => {
-  const file = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+  const file = JSON.parse(readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
   assert.equal(file.walls[0].inside, undefined);
   const imported = importPlanData(file);
   assert.equal(imported.walls.every((wall) => !wall.inside && !wall.outside), true);

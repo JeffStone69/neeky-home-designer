@@ -130,7 +130,7 @@ test("insulation type and R-value are editable and flow into materials", () => {
 });
 
 test("schema 7 loads a missing insulation object and round-trips an edited one", () => {
-  const file = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+  const file = JSON.parse(readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
   assert.equal(file.insulation, undefined);
   const imported = importPlanData(file);
   assert.equal(imported.insulation.type, "Glass wool");
@@ -172,7 +172,7 @@ test("schema 7 loads a missing insulation object and round-trips an edited one",
 });
 
 test("the insulation layer is drawn in 3D only when it is shown", async () => {
-  const file = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+  const file = JSON.parse(readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
   const plan = normalizePlan(importPlanData(file));
   const hidden = parseGlb(await houseGlb(plan));
   const shown = parseGlb(await houseGlb({ ...plan, showInsulation: true }));

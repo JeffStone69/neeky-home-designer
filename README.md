@@ -56,7 +56,7 @@ On launch the studio plays a short intro. Click, Escape, Enter, or Space skips i
 
 ## Solar
 
-**Solar** sizes an off-grid or hybrid system from daily energy (typed in, or watts × hours), peak sun hours, battery days, losses, panel wattage, and the area you can fill. Size the array on the lowest-sun month (3.0 peak sun hours for June at Belli Park) or on the 4.8 hour year-round average. Both figures can be edited. An hourly load from 00:00 to 23:00, or a start hour on an appliance, draws the day's kilowatts and the peak the inverter and backup generator have to cover. **Tiny home** loads the sample appliance list. **Belli Park quote (planning ref)** loads an expired quote's figures for comparison: 20 kWh/day (7,300 kWh/year), 13 × 500 W, tilt 20°, azimuth 333°, a 9.999 kW hybrid inverter, and a 16.64 kWh battery with 15.97 kWh usable. It is not an approved purchase, and there is no price. The panel still reports panel count, array output, battery kilowatt-hours, inverter kilowatts, and a backup generator. Tick an EV charger (for example 7 kW) to include that load. Place the array, battery, inverter, charger, and generator on the plan. They are saved in the file and drawn as simple boxes in 3D. The roof caps the panel count at what fits on the planes after a 200 mm edge setback. An array still sits on the ground, on a deck, or on a flat area.
+**Solar** sizes an off-grid or hybrid system from daily energy (typed in, or watts × hours), peak sun hours, battery days, losses, panel wattage, and the area you can fill. Size the array on the lowest-sun month (3.0 peak sun hours for June at the default site (Brisbane CBD)) or on the 4.8 hour year-round average. Both figures can be edited. An hourly load from 00:00 to 23:00, or a start hour on an appliance, draws the day's kilowatts and the peak the inverter and backup generator have to cover. **Tiny home** loads the sample appliance list. **Quote reference (planning ref)** loads an expired quote's figures for comparison: 20 kWh/day (7,300 kWh/year), 13 × 500 W, tilt 20°, azimuth 333°, a 9.999 kW hybrid inverter, and a 16.64 kWh battery with 15.97 kWh usable. It is not an approved purchase, and there is no price. The panel still reports panel count, array output, battery kilowatt-hours, inverter kilowatts, and a backup generator. Tick an EV charger (for example 7 kW) to include that load. Place the array, battery, inverter, charger, and generator on the plan. They are saved in the file and drawn as simple boxes in 3D. The roof caps the panel count at what fits on the planes after a 200 mm edge setback. An array still sits on the ground, on a deck, or on a flat area.
 
 The plan SVG and PDF include the estimate. It is a planning figure only. A licensed electrician or CEC-accredited designer has to confirm it before anything is bought or installed.
 
@@ -70,7 +70,7 @@ The plan SVG and PDF include the estimate. It is a planning figure only. A licen
 
 ## Sun
 
-**Sun** sets a date, a clock time, and a latitude and longitude. The default is 15:00 on 21 June 2026 at Belli Park QLD (latitude -26.4811, longitude 152.8710, UTC+10). The plan draws the shadow of the walls and roof on flat ground, and a sun mark by the north arrow. The 3D view lights the house from that sun, so the same moment casts a shadow there too. The plan SVG and PDF include the shadow and the same planning note as Solar, Materials, and Roof.
+**Sun** sets a date, a clock time, and a latitude and longitude. The default is 15:00 on 21 June 2026 at the default site (Brisbane CBD) (latitude -27.4698, longitude 153.0251, UTC+10). The plan draws the shadow of the walls and roof on flat ground, and a sun mark by the north arrow. The 3D view lights the house from that sun, so the same moment casts a shadow there too. The plan SVG and PDF include the shadow and the same planning note as Solar, Materials, and Roof.
 
 ## Basement
 
@@ -90,7 +90,7 @@ The plan view has a collapsible plane rail on the left. **All** draws the whole 
 
 Every room starts with a plant. Hide one from the status strip, or move it. **Furnish** opens a catalog grouped by room: living, kitchen, bedroom, bathroom, laundry, office, entry, outdoor, garage, and smart-home devices. Search or pick a category, then drag a piece onto the plan. The original sofa, bed, table, bench, robe, WC, plant, and **Blue-tongue** tank keep the same type names, so an older plan still opens.
 
-**Deck** drags an outdoor platform (the object menu can turn it into a veranda). **Steps** and **Stumps** are site layers, not walls. **File → Stump grid under house** drops posts on a 1.5 m grid along the wall centrelines. A sample is `plans/belli-park-6x9-plan.json` (6 m × 9 m at Belli Park, with a 2 m north deck). `plans/services-demo.json` is the cabling and plumbing demonstration. `plans/hilltop-off-grid.json` is the hilltop retreat.
+**Deck** drags an outdoor platform (the object menu can turn it into a veranda). **Steps** and **Stumps** are site layers, not walls. **File → Stump grid under house** drops posts on a 1.5 m grid along the wall centrelines. A sample is `plans/baseline-6x9-plan.json` (6 m × 9 m, with a 2 m north deck). `plans/services-demo.json` is the cabling and plumbing demonstration. `plans/hilltop-off-grid.json` is the hilltop retreat.
 
 The tank is 1.80 × 0.60 m. It snaps to a wall, shows a lizard on the plan, and will not sit in a doorway. Delete furniture the same way as a wall: Delete tool or Backspace.
 
@@ -104,7 +104,7 @@ Select an object to edit its size in the floating inspector. Right-click (or lon
 | `index.html`, `js/`, `styles.css` | Same studio as separate files, for editing. Serve with `start.sh` / `start.bat`. |
 | `js/vendor/three.module.js` | Three.js r170 (MIT), bundled so the 3D view works offline. |
 | `fonts/` | IBM Plex (OFL). See `fonts/OFL.txt`. |
-| `plans/` | Example plans, including the Belli Park tiny home. |
+| `plans/` | Example plans, including the Baseline tiny home. |
 | `assets/` | Splash intro video and dusk poster. Keep this folder beside `Neeky.html` to play the video from the single-file build. If the video is missing, the dusk still is shown. |
 | `LICENSE`, `NOTICE` | MIT for the app. Fonts stay under their own OFL. |
 
@@ -118,4 +118,4 @@ npm test
 npm run build
 ```
 
-`npm run build:check` fails if `Neeky.html` has drifted. `npm run e2e` serves the folder and opens the Belli Park plan in a browser.
+`npm run build:check` fails if `Neeky.html` has drifted. `npm run e2e` serves the folder and opens the Baseline plan in a browser.

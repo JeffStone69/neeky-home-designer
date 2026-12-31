@@ -13,7 +13,7 @@ function watch(page) {
 async function openPlan(page) {
   await page.goto("/", { waitUntil: "networkidle" });
   await page.locator("#plan-canvas").waitFor();
-  await page.setInputFiles("#file-in", "plans/belli-park-6x9-plan.json");
+  await page.setInputFiles("#file-in", "plans/baseline-6x9-plan.json");
   await expect(page.locator("#status")).toContainText("4 rooms");
   await expect(page.locator("#toast")).toBeHidden();
 }

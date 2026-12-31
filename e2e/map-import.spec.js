@@ -20,10 +20,10 @@ async function savedPlan(page) {
 
 async function searchAndImport(page) {
   await expect(page.locator("#map-import")).toBeVisible();
-  await page.locator("#map-location").fill("-26.4811, 152.8710");
+  await page.locator("#map-location").fill("-27.4698, 153.0251");
   await page.locator('[data-map="search"]').click();
   await expect(page.locator("#map-canvas")).toHaveAttribute("data-ready", "1");
-  await expect(page.locator("#map-place")).toContainText("-26.4811");
+  await expect(page.locator("#map-place")).toContainText("-27.4698");
   await page.locator('[data-map="import"]').click();
   await expect(page.locator("#map-import")).toBeHidden();
 }
@@ -56,7 +56,7 @@ test("From map in the setup wizard imports terrain, overlay, lots, and roads", a
   await searchAndImport(page);
   fs.mkdirSync(ARTIFACTS, { recursive: true });
   await page.locator("#setup-wizard").screenshot({ path: `${ARTIFACTS}/map-wizard-imported.png` });
-  await expect(page.locator("#wizard-map-status")).toContainText("-26.48110");
+  await expect(page.locator("#wizard-map-status")).toContainText("-27.46980");
   await page.locator('[data-setup="next"]').click();
   await page.locator('[data-setup="next"]').click();
   await expect(page.locator("#setup-wizard")).toContainText("3 Preview");
@@ -66,7 +66,7 @@ test("From map in the setup wizard imports terrain, overlay, lots, and roads", a
   expect(saved.version).toBe(7);
   expect(saved.site.terrain.heights.length).toBeGreaterThan(4);
   expect(Math.max(...saved.site.terrain.heights) - Math.min(...saved.site.terrain.heights)).toBeGreaterThan(0.2);
-  expect(saved.site.geo.lat).toBeCloseTo(-26.4811, 4);
+  expect(saved.site.geo.lat).toBeCloseTo(-27.4698, 4);
   expect(saved.site.overlay.image.startsWith("data:image/jpeg")).toBeTruthy();
   expect(saved.site.features.some((f) => f.kind === "boundary")).toBeTruthy();
   expect(saved.site.features.some((f) => f.kind === "road")).toBeTruthy();
@@ -96,7 +96,7 @@ test("Design Terrain import from map undoes, redos, and stays anchored when the 
   await clickFromMenu(page, "#design-btn", "#terrain-btn");
   await expect(page.locator("#terrain-panel")).toBeVisible();
   await page.locator("#terrain-map").click();
-  await page.locator("#map-location").fill("https://www.google.com/maps/@-26.4811,152.8710,17z");
+  await page.locator("#map-location").fill("https://www.google.com/maps/@-27.4698,153.0251,17z");
   await page.locator('[data-map="search"]').click();
   await expect(page.locator("#map-canvas")).toHaveAttribute("data-ready", "1");
   await page.locator("#map-import").screenshot({ path: `${ARTIFACTS}/map-import-picker.png` });
@@ -113,7 +113,7 @@ test("Design Terrain import from map undoes, redos, and stays anchored when the 
   expect(saved.site?.geo).toBeFalsy();
   await page.click("#redo-btn");
   saved = await savedPlan(page);
-  expect(saved.site.geo.lat).toBeCloseTo(-26.4811, 4);
+  expect(saved.site.geo.lat).toBeCloseTo(-27.4698, 4);
   await clickFromMenu(page, "#design-btn", "#place-btn");
   await expect(page.locator("#place-panel")).toBeVisible();
   const beforeX = Number(await page.locator("#plan-canvas").getAttribute("data-house-x"));

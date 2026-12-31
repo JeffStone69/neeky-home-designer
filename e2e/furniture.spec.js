@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 
-const planPath = "plans/belli-park-6x9-plan.json";
+const planPath = "plans/baseline-6x9-plan.json";
 
 function watch(page) {
   const errors = [];

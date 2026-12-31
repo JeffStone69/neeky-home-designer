@@ -51,7 +51,7 @@ test("default bunker seeds a retaining perimeter and normalizes clamps", () => {
 });
 
 test("schema 7 round-trips an optional bunker and leaves older plans without one", () => {
-  const file = JSON.parse(readFileSync(new URL("../plans/belli-park-6x9-plan.json", import.meta.url), "utf8"));
+  const file = JSON.parse(readFileSync(new URL("../plans/baseline-6x9-plan.json", import.meta.url), "utf8"));
   const plain = importPlanData(file);
   assert.equal(plain.bunker ?? null, null);
   const savedPlain = serializePlan({ ...normalizePlan(plain), rooms: normalizePlan(plain).rooms });

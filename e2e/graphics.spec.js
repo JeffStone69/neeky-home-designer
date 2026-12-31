@@ -19,7 +19,7 @@ async function openPlan(page, path) {
 
 test("3D daylight view keeps ACES tone mapping and a smooth PBR frame", async ({ page }) => {
   const errors = watch(page);
-  await openPlan(page, "plans/belli-park-6x9-plan.json");
+  await openPlan(page, "plans/baseline-6x9-plan.json");
   await page.click('[data-view="model"]');
   const view = page.locator("#view-canvas");
   await expect(view).toHaveAttribute("data-tone-mapping", "ACESFilmic");
