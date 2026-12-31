@@ -437,8 +437,8 @@ function cabin() {
   return layout(
     "Bush Cabin",
     [
-      room("Bedroom 1", 0, 0, 4.25, 3),
-      room("Bath", 4.25, 0, 2.75, 3),
+      room("Bedroom 1", 0, 0, 3.5, 3),
+      room("Bath", 3.5, 0, 3.5, 3),
       room("Living", 0, 3, 4.5, 3),
       room("Kitchen", 4.5, 3, 2.5, 3),
     ],
