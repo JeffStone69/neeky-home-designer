@@ -159,7 +159,6 @@ test("McCarrs Creek bath is reachable", async ({ page }) => {
 });
 
 test("Fabshack bedroom is not reached only through the kitchen", async ({ page }) => {
-  test.fixme(true, "Fabshack bedroom and bath are reached only through the kitchen and bedroom. #81");
   const plan = normalizePlan(buildGalleryPlan("classic-fabshack"));
   expect(bedroomOnlyThroughService(plan)).toEqual([]);
 });
@@ -172,7 +171,7 @@ test("Bush Cabin openings fit their walls", async ({ page }) => {
 
 test("placed templates keep reachable rooms and valid openings", async ({ page }) => {
   for (const item of TEMPLATES) {
-    if (item.id === "classic-fabshack" || item.id === "cabin") continue;
+    if (item.id === "cabin") continue;
     const plan = normalizePlan(buildGalleryPlan(item.id));
     expect(unreachableRooms(plan), item.name).toEqual([]);
     expect(openingFitsWall(plan), item.name).toBe(true);

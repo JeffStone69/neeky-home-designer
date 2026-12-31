@@ -145,6 +145,14 @@ test("McCarrs Creek bath opens from Living", () => {
   assert.ok(bathDoors[0].some((room) => room.name === "Living"));
 });
 
+test("Fabshack bedroom and bath open from the hall", () => {
+  const plan = normalizePlan(buildGalleryPlan("classic-fabshack"));
+  assert.deepEqual(unreachableRooms(plan), []);
+  assert.deepEqual(bedroomsBehindServices(plan), []);
+  const bathDoors = doorLinks(plan).filter((rooms) => rooms.some((room) => room.name === "Bath"));
+  assert.ok(bathDoors.some((rooms) => rooms.some((room) => room.name === "Hall" || room.name === "Living")));
+});
+
 test("gallery filters, search, and selection stay aligned", () => {
   const coastal = filterGallery({ search: "coastal" });
   assert.equal(coastal.length, 1);
