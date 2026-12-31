@@ -154,7 +154,6 @@ for (const item of TEMPLATES) {
 }
 
 test("McCarrs Creek bath is reachable", async ({ page }) => {
-  test.fixme(true, "McCarrs Creek bath has no door. #80");
   const plan = normalizePlan(buildGalleryPlan("classic-mccarrs"));
   expect(unreachableRooms(plan)).toEqual([]);
 });
@@ -173,7 +172,7 @@ test("Bush Cabin openings fit their walls", async ({ page }) => {
 
 test("placed templates keep reachable rooms and valid openings", async ({ page }) => {
   for (const item of TEMPLATES) {
-    if (item.id === "classic-mccarrs" || item.id === "classic-fabshack" || item.id === "cabin") continue;
+    if (item.id === "classic-fabshack" || item.id === "cabin") continue;
     const plan = normalizePlan(buildGalleryPlan(item.id));
     expect(unreachableRooms(plan), item.name).toEqual([]);
     expect(openingFitsWall(plan), item.name).toBe(true);

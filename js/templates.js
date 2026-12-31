@@ -285,6 +285,22 @@ function mccarrsPlan() {
     ],
     [["Living", "Bedroom"]],
   );
+  const bathWall = (plan.walls || []).find((wall) => {
+    const vertical = Math.abs(wall.a[0] - wall.b[0]) < 0.02;
+    if (!vertical || Math.abs(wall.a[0] - 6) > 0.02) return false;
+    const lo = Math.min(wall.a[1], wall.b[1]);
+    const hi = Math.max(wall.a[1], wall.b[1]);
+    return lo <= 0.02 && hi >= 2.48;
+  });
+  plan.openings.push({
+    id: uid("d"),
+    type: "door",
+    wallId: bathWall.id,
+    t: 0.5,
+    width: DOOR_W,
+    height: DOOR_H,
+    sill: 0,
+  });
   plan.title = "McCarrs Creek";
   plan.decks = [
     { id: uid("deck"), kind: "deck", name: "Cantilever deck", x: 0, z: 4.8, w: 10, d: 2.4 },
