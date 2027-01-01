@@ -687,7 +687,10 @@ export function mount(root) {
     disposeWizardPreview();
     wizardCam = null;
     const el = $("#setup-wizard");
-    if (el) el.hidden = true;
+    if (el) {
+      el.hidden = true;
+      el.innerHTML = "";
+    }
   }
 
   function importOptsFromDraft(draft) {
@@ -800,7 +803,7 @@ export function mount(root) {
     el.innerHTML = wizardHtml(wizardDraft, plan);
     el.hidden = false;
     bindWizard(el);
-    if (wizardDraft.step === 1) drawTerrainPreview(el.querySelector("#wizard-terrain-preview"), wizardDraft.site?.terrain);
+    if (wizardDraft.step === 2) drawTerrainPreview(el.querySelector("#wizard-terrain-preview"), wizardDraft.site?.terrain);
     if (wizardDraft.step === 3 && wizardDraft.previewMode === "2d") drawPlanPreview(el.querySelector("#wizard-plan-preview"), plan);
     if (wizardDraft.step === 3 && wizardDraft.previewMode !== "2d") mountWizardPreview(plan);
   }
@@ -832,7 +835,7 @@ export function mount(root) {
     });
     el.querySelector("[data-setup=next]")?.addEventListener("click", () => {
       readWizardFields(form);
-        if (wizardDraft.step === 1) {
+        if (wizardDraft.step === 2) {
         if (wizardDraft.source === "import" && !wizardDraft.parsed) {
           wizardDraft.importError = "Import a terrain file, or switch to Generate.";
           renderWizard();
@@ -908,7 +911,7 @@ export function mount(root) {
         wizardDraft.fall = btn.dataset.fall;
         wizardDraft.views = btn.dataset.fall;
         wizardDraft.access = uphillSide(btn.dataset.fall);
-        if (wizardDraft.step === 1) syncGenerateTerrain();
+        if (wizardDraft.step === 2) syncGenerateTerrain();
         renderWizard();
       });
     });
@@ -3982,6 +3985,10 @@ export function mount(root) {
       return;
     }
     if (e.target.closest("#mep-btn")) mepPopover(e.target.closest("#mep-btn"));
+    if (e.target.closest("#setup-btn")) {
+      openWizard();
+      return;
+    }
     if (e.target.closest("#furnish-btn, #furnish-menu-btn")) {
       closeMenus();
       setTool(state.tool === "furnish" ? "select" : "furnish");

@@ -317,11 +317,15 @@ test("the setup wizard offers skip and the four starters", () => {
   assert.match(html, /Setup Wizard/);
   assert.match(html, /Skip/);
   assert.match(html, /data-setup="next"/);
-  assert.match(html, /Flat lot/);
-  assert.match(html, /Rolling hills/);
-  assert.match(html, /Import/);
+  assert.match(html, /1 Build/);
+  assert.match(html, /Studio 45 m²/);
+  const siteStep = wizardHtml({ step: 2, source: "generate", preset: "flat", grade: 0, fall: "south" });
+  assert.match(siteStep, /Flat lot/);
+  assert.match(siteStep, /Rolling hills/);
+  assert.match(siteStep, /Import/);
+  assert.match(siteStep, /A slope/);
   const design = wizardHtml({
-    step: 2,
+    step: 1,
     source: "generate",
     preset: "slope",
     grade: 14,
@@ -347,5 +351,6 @@ test("the setup wizard offers skip and the four starters", () => {
   assert.match(design, /value="0.80"/);
   assert.match(design, /data-fall="west"[^>]*active|active[^>]*data-fall="west"/);
   assert.match(design, /data-foundation="slab"[^>]*active|active[^>]*data-foundation="slab"/);
-  assert.match(design, /data-setup="back"/);
+  assert.match(design, /data-setup="next"/);
+  assert.match(siteStep, /data-setup="back"/);
 });

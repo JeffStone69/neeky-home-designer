@@ -187,6 +187,7 @@ export function shellHtml() {
         ${menuBtn("export-btn", "export-menu", "Export")}
         ${menuBtn("design-btn", "design-menu", "Design")}
         ${menuBtn("view-btn", "view-menu", "View")}
+        <button type="button" class="menu-btn" id="setup-btn" title="Customize the build">Setup</button>
       </nav>
       <div class="cluster tools-cluster">
         <div class="group" role="toolbar" aria-label="Drawing tools">
@@ -925,8 +926,8 @@ function wizardSide(group, value) {
 
 function wizardSteps(step) {
   return `<ol class="wizard-steps" aria-label="Setup steps">
-    <li class="${step === 1 ? "active" : ""}">1 Terrain</li>
-    <li class="${step === 2 ? "active" : ""}">2 Design</li>
+    <li class="${step === 1 ? "active" : ""}">1 Build</li>
+    <li class="${step === 2 ? "active" : ""}">2 Site</li>
     <li class="${step === 3 ? "active" : ""}">3 Preview</li>
   </ol>`;
 }
@@ -953,7 +954,7 @@ function wizardTerrainStep(draft) {
   const importOn = draft.source === "import";
   const mapOn = draft.source === "map";
   return `
-    <p class="wizard-lede">Choose or import the ground first. The plan is not replaced until you commit.</p>
+    <p class="wizard-lede">Flat ground is the default. A slope, hills, or an imported site is one option. The plan is not replaced until you commit.</p>
     <div class="chips">
       ${wizardChip("source", "generate", "Generate", !importOn && !mapOn)}
       ${wizardChip("source", "import", "Import", importOn)}
@@ -1026,7 +1027,7 @@ function wizardDesignStep(draft) {
     return `<button type="button" class="wizard-card${on ? " active" : ""}" data-template="${template.id}"><strong>${escapeHtml(template.name)}</strong><span>${escapeHtml(template.detail)}</span></button>`;
   }).join("");
   return `
-    <p class="wizard-lede">Pick a size, then adjust the rooms. Preset chips only fill the choices. Nothing is generated until Preview.</p>
+    <p class="wizard-lede">Choose the rooms, foundation, and entry. The site comes next, and a slope is optional. Nothing is generated until Preview.</p>
     <p class="wizard-label">Size and rooms</p>
     <div class="wizard-cards">${sizeCards}</div>
     <p class="wizard-label">Bedrooms</p>
@@ -1085,7 +1086,7 @@ function wizardPreviewStep(draft, plan) {
         ? `${posts.length} posts, ${Math.min(...heights).toFixed(2)}–${Math.max(...heights).toFixed(2)} m`
         : "no posts";
   return `
-    <p class="wizard-lede">Check the home on the chosen terrain. Nudge or rotate, then commit to start designing.</p>
+    <p class="wizard-lede">Check the home on the site. Nudge or rotate, then commit to start designing.</p>
     <p class="wizard-label">Preview</p>
     <div class="chips">
       ${wizardChip("preview-mode", "3d", "3D", preview3d)}
@@ -1114,7 +1115,7 @@ function wizardPreviewStep(draft, plan) {
 export function wizardHtml(draft, plan = null) {
   const state = draft && draft.step ? draft : { step: 1, source: "generate", preset: "flat", grade: 0, fall: "south", site: normalizeSite(draft) };
   const step = state.step || 1;
-  const body = step === 2 ? wizardDesignStep(state) : step === 3 ? wizardPreviewStep(state, plan) : wizardTerrainStep(state);
+  const body = step === 2 ? wizardTerrainStep(state) : step === 3 ? wizardPreviewStep(state, plan) : wizardDesignStep(state);
   const nextLabel = step === 3 ? "Commit / Start Designing" : step === 2 ? "Preview" : "Next";
   const nextAttr = step === 3 ? "commit" : "next";
   return `<form class="setup-card wizard-wide" id="setup-form" autocomplete="off">

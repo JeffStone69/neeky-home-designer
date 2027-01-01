@@ -16,11 +16,12 @@ export const WIZARD_PRESETS = {
 export function defaultWizardDraft(site) {
   const current = site ? normalizeSite(site) : defaultSite();
   const keep = hasTerrain(current);
+  const sloped = !keep && Number(current.grade) > 0;
   return {
     step: 1,
     hadTerrain: keep,
     source: keep ? "keep" : "generate",
-    preset: keep ? "keep" : "flat",
+    preset: keep ? "keep" : sloped ? "slope" : "flat",
     grade: current.grade || 0,
     fall: current.fall || "south",
     upAxis: "y",
@@ -33,7 +34,14 @@ export function defaultWizardDraft(site) {
     importError: "",
     mapAttribution: "",
     parsed: null,
-    site: keep ? cloneSite(current) : siteFromGenerate({ preset: "flat", grade: 0, fall: "south", current }),
+    site: keep
+      ? cloneSite(current)
+      : siteFromGenerate({
+          preset: sloped ? "slope" : "flat",
+          grade: current.grade || 0,
+          fall: current.fall || "south",
+          current,
+        }),
     sizePreset: "family",
     bedrooms: 3,
     bathrooms: 2,

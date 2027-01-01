@@ -88,11 +88,12 @@ test("the setup wizard lists the hilltop retreat", async ({ page }) => {
   await page.goto("/", { waitUntil: "networkidle" });
   const wizard = page.locator("#setup-wizard");
   await expect(wizard).toBeVisible();
-  await page.locator('[data-setup="next"]').click();
-  await expect(wizard).toContainText("2 Design");
+  await expect(wizard).toContainText("1 Build");
   await page.locator('[data-layout="template"]').click();
   await expect(wizard).toContainText("Hilltop");
   await page.locator('[data-template="hilltop"]').click();
+  await page.locator('[data-setup="next"]').click();
+  await expect(wizard).toContainText("2 Site");
   await page.locator('[data-setup="next"]').click();
   await expect(wizard).toContainText("3 Preview");
   await page.locator('[data-setup="commit"]').click();

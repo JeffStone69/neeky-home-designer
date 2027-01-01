@@ -190,8 +190,8 @@ test("three generated plans render in 2D and 3D top view and survive save and re
 test("Generate plan keeps the active terrain and water table", async ({ page }) => {
   const errors = watch(page);
   await page.goto("/", { waitUntil: "networkidle" });
-  await page.locator('[data-terrain-preset="coastal"]').click();
   await page.locator('[data-setup="next"]').click();
+  await page.locator('[data-terrain-preset="coastal"]').click();
   await page.locator('[data-setup="next"]').click();
   await page.locator('[data-setup="commit"]').click();
   await expect(page.locator("#setup-wizard")).toBeHidden();
