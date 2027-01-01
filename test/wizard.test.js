@@ -171,6 +171,16 @@ test("applyWizard seats template posts on supplied terrain", () => {
   assert.ok(Math.abs(before.max - after.max) < 0.03);
 });
 
+test("reopening the wizard keeps a slope already on the plan", () => {
+  const draft = defaultWizardDraft({ grade: 12, fall: "east", clearance: 0.6, access: "west", foundation: "piers" });
+  assert.equal(draft.step, 1);
+  assert.equal(draft.preset, "slope");
+  assert.equal(draft.grade, 12);
+  assert.equal(draft.fall, "east");
+  assert.equal(draft.site.grade, 12);
+  assert.equal(draft.foundation, "piers");
+});
+
 test("wizard preview lists the chosen foundation and clearance", () => {
   const draft = draftFor({ preset: "hills", foundation: "stumps", clearance: 0.45 });
   draft.step = 3;

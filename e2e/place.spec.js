@@ -33,9 +33,9 @@ async function savedPlan(page) {
 test("moving and rotating a house on hills keeps services with it and reseats stumps", async ({ page }) => {
   const errors = watch(page);
   await page.goto("/", { waitUntil: "networkidle" });
-  await page.locator('[data-terrain-preset="hills"]').click();
-  await page.locator('[data-setup="next"]').click();
   await page.locator('[data-extra="services"]').click();
+  await page.locator('[data-setup="next"]').click();
+  await page.locator('[data-terrain-preset="hills"]').click();
   await page.locator('[data-setup="next"]').click();
   await page.locator('[data-setup="commit"]').click();
   await expect(page.locator("#setup-wizard")).toBeHidden();

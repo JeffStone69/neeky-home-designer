@@ -50,6 +50,8 @@ test("From map in the setup wizard imports terrain, overlay, lots, and roads", a
   await mockMapRoutes(page);
   await page.goto("/", { waitUntil: "networkidle" });
   await expect(page.locator("#setup-wizard")).toBeVisible();
+  await page.locator('[data-setup="next"]').click();
+  await expect(page.locator("#setup-wizard")).toContainText("2 Site");
   await page.locator('[data-source="map"]').click();
   await expect(page.locator('[data-setup="open-map"]')).toBeVisible();
   await page.locator('[data-setup="open-map"]').click();
@@ -57,7 +59,6 @@ test("From map in the setup wizard imports terrain, overlay, lots, and roads", a
   fs.mkdirSync(ARTIFACTS, { recursive: true });
   await page.locator("#setup-wizard").screenshot({ path: `${ARTIFACTS}/map-wizard-imported.png` });
   await expect(page.locator("#wizard-map-status")).toContainText("-27.46980");
-  await page.locator('[data-setup="next"]').click();
   await page.locator('[data-setup="next"]').click();
   await expect(page.locator("#setup-wizard")).toContainText("3 Preview");
   await page.locator('[data-setup="commit"]').click();

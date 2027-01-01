@@ -48,8 +48,9 @@ test("setup wizard step 3 shows an interactive 3D preview on terrain", async ({ 
   await page.goto("/", { waitUntil: "networkidle" });
   const wizard = page.locator("#setup-wizard");
   await expect(wizard).toBeVisible();
-  await page.locator('[data-terrain-preset="hills"]').click();
+  await expect(wizard).toContainText("1 Build");
   await page.locator('[data-setup="next"]').click();
+  await page.locator('[data-terrain-preset="hills"]').click();
   await page.locator('[data-setup="next"]').click();
   await expect(wizard).toContainText("3 Preview");
   const view = page.locator("#wizard-plan-3d");
@@ -97,7 +98,7 @@ test("setup wizard step 3 shows an interactive 3D preview on terrain", async ({ 
   await expect.poll(async () => (await canvasProbe(page.locator("#wizard-plan-3d"))).draws).toBeGreaterThan(4);
 
   await page.locator('[data-setup="back"]').click();
-  await expect(wizard).toContainText("2 Design");
+  await expect(wizard).toContainText("2 Site");
   await page.locator('[data-setup="next"]').click();
   await expect(page.locator("#wizard-plan-3d")).toBeVisible();
   await page.locator('[data-setup="skip"]').click();

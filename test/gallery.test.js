@@ -272,7 +272,7 @@ test("placing on current terrain keeps the site, centres the house, and keeps cl
 test("the file menu and wizard step 2 expose the templates gallery", () => {
   assert.match(shellHtml(), /data-f="templates"/);
   const design = wizardHtml({
-    step: 2,
+    step: 1,
     bedrooms: 3,
     bathrooms: 2,
     targetArea: 160,
