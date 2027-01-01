@@ -139,3 +139,138 @@ export function cloneFittings(list) {
 export function cloneCables(list) {
   return (list || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b], type: cableType(c) }));
 }
+
+// Furniture and IoT pieces the cable layer feeds. Catalog ids only; the
+// saved plan still stores the furniture list and the cable segments.
+export const LOADS = {
+  fridge: { cable: "power", group: "appliance", mark: "FR" },
+  oven: { cable: "power", group: "appliance", mark: "OV" },
+  cooktop: { cable: "power", group: "appliance", mark: "CT" },
+  rangehood: { cable: "power", group: "appliance", mark: "RH" },
+  dishwasher: { cable: "power", group: "appliance", mark: "DW" },
+  microwave: { cable: "power", group: "appliance", mark: "MW" },
+  washer: { cable: "power", group: "appliance", mark: "WM" },
+  dryer: { cable: "power", group: "appliance", mark: "DR" },
+  hwu: { cable: "power", group: "appliance", mark: "HW" },
+  fireplace: { cable: "power", group: "appliance", mark: "FP" },
+  bbq: { cable: "power", group: "appliance", mark: "BQ" },
+  condenser: { cable: "power", group: "appliance", mark: "CU" },
+  ducted: { cable: "power", group: "appliance", mark: "DU" },
+  split: { cable: "power", group: "appliance", mark: "AC" },
+  exhaust: { cable: "power", group: "appliance", mark: "EF" },
+  monitor: { cable: "power", group: "appliance", mark: "MN" },
+  printer: { cable: "power", group: "appliance", mark: "PR" },
+  lamp: { cable: "lighting", group: "appliance", mark: "LP" },
+  dimmer: { cable: "lighting", group: "iot", mark: "DM" },
+  hub: { cable: "data", group: "iot", mark: "HB" },
+  router: { cable: "data", group: "iot", mark: "RT" },
+  speaker: { cable: "power", group: "iot", mark: "SP" },
+  thermostat: { cable: "power", group: "iot", mark: "TH" },
+  smarttv: { cable: "power", group: "iot", mark: "TV" },
+  doorbell: { cable: "power", group: "iot", mark: "DB" },
+  camin: { cable: "data", group: "iot", mark: "CI" },
+  camout: { cable: "data", group: "iot", mark: "CO" },
+  lock: { cable: "power", group: "iot", mark: "LK" },
+  blinds: { cable: "power", group: "iot", mark: "BL" },
+  vacuum: { cable: "power", group: "iot", mark: "RV" },
+  detector: { cable: "lighting", group: "iot", mark: "SD" },
+  plug: { cable: "power", group: "iot", mark: "PG" },
+  evcharge: { cable: "submain", group: "iot", mark: "EV" },
+  solarinv: { cable: "submain", group: "iot", mark: "SI" },
+  homebatt: { cable: "submain", group: "iot", mark: "BT" },
+};
+
+export function loadSpec(type) {
+  return LOADS[type] || null;
+}
+
+export function loadPoint(piece) {
+  return [Number(piece.x), Number(piece.z)];
+}
+
+export function wiredPieces(furniture) {
+  return (furniture || []).filter((piece) => piece && !piece.hidden && LOADS[piece.type]);
+}
+
+function loadReach(piece, tol) {
+  const w = Number(piece?.w);
+  const d = Number(piece?.d);
+  const half = Math.hypot(Number.isFinite(w) ? w : 0.4, Number.isFinite(d) ? d : 0.4) / 2;
+  return Math.max(tol, half + 0.12);
+}
+
+function dataHead(plan) {
+  const pieces = plan?.furniture || [];
+  return pieces.find((piece) => !piece.hidden && piece.type === "hub") || pieces.find((piece) => !piece.hidden && piece.type === "router") || null;
+}
+
+export function loadConnected(piece, cables, tol = 0.45) {
+  const spec = loadSpec(piece?.type);
+  if (!spec || piece.hidden) return false;
+  const reach = loadReach(piece, tol);
+  const p = loadPoint(piece);
+  for (const cable of cables || []) {
+    if (cableType(cable) !== spec.cable) continue;
+    if (!cable?.a || !cable?.b) continue;
+    if (dist(cable.a, p) <= reach || dist(cable.b, p) <= reach) return true;
+  }
+  return false;
+}
+
+export function loadCounts(plan) {
+  const pieces = wiredPieces(plan?.furniture);
+  let appliances = 0;
+  let iot = 0;
+  let connected = 0;
+  for (const piece of pieces) {
+    if (LOADS[piece.type].group === "iot") iot += 1;
+    else appliances += 1;
+    if (loadConnected(piece, plan?.cables)) connected += 1;
+  }
+  return { appliances, iot, connected, open: pieces.length - connected };
+}
+
+export function cableSnapPoint(point, plan, tol = 0.4) {
+  let best = null;
+  for (const fitting of plan?.fittings || []) {
+    const d = dist(point, [Number(fitting.x), Number(fitting.z)]);
+    if (d <= tol && (!best || d < best.dist)) best = { point: [Number(fitting.x), Number(fitting.z)], dist: d };
+  }
+  for (const piece of wiredPieces(plan?.furniture)) {
+    const p = loadPoint(piece);
+    const d = dist(point, p);
+    if (d <= Math.max(tol, 0.28) && (!best || d < best.dist)) best = { point: p, dist: d };
+  }
+  return best ? best.point : null;
+}
+
+function orthoPath(a, b) {
+  const segs = [];
+  if (Math.abs(a[0] - b[0]) > 1e-6) segs.push({ a: [a[0], a[1]], b: [b[0], a[1]] });
+  if (Math.abs(a[1] - b[1]) > 1e-6) segs.push({ a: [b[0], a[1]], b: [b[0], b[1]] });
+  return segs;
+}
+
+export function applianceRoutes(plan) {
+  const board = (plan?.fittings || []).find((fitting) => fitting.kind === "board");
+  const powerFrom = board ? [Number(board.x), Number(board.z)] : null;
+  const head = dataHead(plan);
+  const dataFrom = head ? loadPoint(head) : powerFrom;
+  const cables = [];
+  const seen = [...(plan?.cables || [])];
+  for (const piece of wiredPieces(plan?.furniture)) {
+    if (loadConnected(piece, seen)) continue;
+    const spec = LOADS[piece.type];
+    const isHead = head && piece.type === head.type && piece.x === head.x && piece.z === head.z;
+    const from = spec.cable === "data" && !isHead ? dataFrom : powerFrom;
+    if (!from) continue;
+    const to = loadPoint(piece);
+    if (dist(from, to) < 1e-6) continue;
+    for (const seg of orthoPath(from, to)) {
+      const cable = { type: spec.cable, a: seg.a, b: seg.b };
+      cables.push(cable);
+      seen.push(cable);
+    }
+  }
+  return cables;
+}

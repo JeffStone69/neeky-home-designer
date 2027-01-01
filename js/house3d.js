@@ -6,7 +6,7 @@ import { deckCorners, normalizeDeck, normalizeFloor } from "./elements.js";
 import { addFurniture3d } from "./furniture.js";
 import { bearerRuns, framingMembers } from "./framing.js";
 import { fittingMountH } from "./au-standards.js";
-import { CABLE, FITTING_KINDS, cableType } from "./electrical.js";
+import { CABLE, FITTING_KINDS, cableType, loadConnected, loadSpec, wiredPieces } from "./electrical.js";
 import { DUCT, NODE, cableOverlayColor, cloneMep, normalizeLens, pipeOverlayColor } from "./mep.js";
 import { pointInPoly } from "./geom.js";
 import { wrapRuns, wetRooms } from "./barriers.js";
@@ -773,6 +773,22 @@ export function buildHouse(plan, selectedRoomId = null) {
         } else {
           addMarker(Number(fitting.x), Number(fitting.z), { ...FITTING_3D[fitting.kind], y: fittingMountH(fitting) }, "fitting");
         }
+      }
+      for (const piece of wiredPieces(modelPlan.furniture)) {
+        const load = loadSpec(piece.type);
+        if (lens === "electrical" && load.cable === "data") continue;
+        if (lens === "network" && load.cable !== "data") continue;
+        if (!loadConnected(piece, modelPlan.cables)) continue;
+        const spec = CABLE[load.cable];
+        const top = spec.y;
+        const bot = Math.max(0.06, Number(piece.h) || 0.4);
+        const rise = Math.abs(top - bot);
+        if (rise < 0.04) continue;
+        const drop = ignorePick(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, rise, 8), serviceMat(spec.color)));
+        drop.name = "cable-drop";
+        drop.position.set(Number(piece.x), (top + bot) / 2, Number(piece.z));
+        drop.castShadow = false;
+        house.add(drop);
       }
     }
     if (showWater) {

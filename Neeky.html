@@ -5667,7 +5667,92 @@ function cloneFittings(list) {
 function cloneCables(list) {
   return (list || []).map((c) => ({ ...c, a: [...c.a], b: [...c.b], type: cableType(c) }));
 }
-var FITTING_KINDS, FITTING, CABLE_TYPES, CABLE, ELECTRICAL_NOTE, FITTING_LINE;
+function loadSpec(type) {
+  return LOADS[type] || null;
+}
+function loadPoint(piece2) {
+  return [Number(piece2.x), Number(piece2.z)];
+}
+function wiredPieces(furniture) {
+  return (furniture || []).filter((piece2) => piece2 && !piece2.hidden && LOADS[piece2.type]);
+}
+function loadReach(piece2, tol) {
+  const w = Number(piece2?.w);
+  const d = Number(piece2?.d);
+  const half = Math.hypot(Number.isFinite(w) ? w : 0.4, Number.isFinite(d) ? d : 0.4) / 2;
+  return Math.max(tol, half + 0.12);
+}
+function dataHead(plan) {
+  const pieces = plan?.furniture || [];
+  return pieces.find((piece2) => !piece2.hidden && piece2.type === "hub") || pieces.find((piece2) => !piece2.hidden && piece2.type === "router") || null;
+}
+function loadConnected(piece2, cables, tol = 0.45) {
+  const spec = loadSpec(piece2?.type);
+  if (!spec || piece2.hidden) return false;
+  const reach = loadReach(piece2, tol);
+  const p = loadPoint(piece2);
+  for (const cable of cables || []) {
+    if (cableType(cable) !== spec.cable) continue;
+    if (!cable?.a || !cable?.b) continue;
+    if (dist(cable.a, p) <= reach || dist(cable.b, p) <= reach) return true;
+  }
+  return false;
+}
+function loadCounts(plan) {
+  const pieces = wiredPieces(plan?.furniture);
+  let appliances = 0;
+  let iot = 0;
+  let connected = 0;
+  for (const piece2 of pieces) {
+    if (LOADS[piece2.type].group === "iot") iot += 1;
+    else appliances += 1;
+    if (loadConnected(piece2, plan?.cables)) connected += 1;
+  }
+  return { appliances, iot, connected, open: pieces.length - connected };
+}
+function cableSnapPoint(point, plan, tol = 0.4) {
+  let best = null;
+  for (const fitting of plan?.fittings || []) {
+    const d = dist(point, [Number(fitting.x), Number(fitting.z)]);
+    if (d <= tol && (!best || d < best.dist)) best = { point: [Number(fitting.x), Number(fitting.z)], dist: d };
+  }
+  for (const piece2 of wiredPieces(plan?.furniture)) {
+    const p = loadPoint(piece2);
+    const d = dist(point, p);
+    if (d <= Math.max(tol, 0.28) && (!best || d < best.dist)) best = { point: p, dist: d };
+  }
+  return best ? best.point : null;
+}
+function orthoPath(a, b) {
+  const segs = [];
+  if (Math.abs(a[0] - b[0]) > 1e-6) segs.push({ a: [a[0], a[1]], b: [b[0], a[1]] });
+  if (Math.abs(a[1] - b[1]) > 1e-6) segs.push({ a: [b[0], a[1]], b: [b[0], b[1]] });
+  return segs;
+}
+function applianceRoutes(plan) {
+  const board = (plan?.fittings || []).find((fitting) => fitting.kind === "board");
+  const powerFrom = board ? [Number(board.x), Number(board.z)] : null;
+  const head = dataHead(plan);
+  const dataFrom = head ? loadPoint(head) : powerFrom;
+  const cables = [];
+  const seen = [...plan?.cables || []];
+  for (const piece2 of wiredPieces(plan?.furniture)) {
+    if (loadConnected(piece2, seen)) continue;
+    const spec = LOADS[piece2.type];
+    const isHead = head && piece2.type === head.type && piece2.x === head.x && piece2.z === head.z;
+    const from = spec.cable === "data" && !isHead ? dataFrom : powerFrom;
+    if (!from) continue;
+    const to = loadPoint(piece2);
+    if (dist(from, to) < 1e-6) continue;
+    for (const seg of orthoPath(from, to)) {
+      const cable = { type: spec.cable, a: seg.a, b: seg.b };
+      cables.push(cable);
+      seen.push(cable);
+    }
+  }
+  return cables;
+}
+var FITTING_KINDS, FITTING, CABLE_TYPES, CABLE, ELECTRICAL_NOTE, FITTING_LINE, LOADS;
 var init_electrical = __esm({
   "js/electrical.js"() {
     init_geom();
@@ -5699,6 +5784,43 @@ var init_electrical = __esm({
       data: "Data points",
       smoke: "Smoke alarms",
       ev: "EV points"
+    };
+    LOADS = {
+      fridge: { cable: "power", group: "appliance", mark: "FR" },
+      oven: { cable: "power", group: "appliance", mark: "OV" },
+      cooktop: { cable: "power", group: "appliance", mark: "CT" },
+      rangehood: { cable: "power", group: "appliance", mark: "RH" },
+      dishwasher: { cable: "power", group: "appliance", mark: "DW" },
+      microwave: { cable: "power", group: "appliance", mark: "MW" },
+      washer: { cable: "power", group: "appliance", mark: "WM" },
+      dryer: { cable: "power", group: "appliance", mark: "DR" },
+      hwu: { cable: "power", group: "appliance", mark: "HW" },
+      fireplace: { cable: "power", group: "appliance", mark: "FP" },
+      bbq: { cable: "power", group: "appliance", mark: "BQ" },
+      condenser: { cable: "power", group: "appliance", mark: "CU" },
+      ducted: { cable: "power", group: "appliance", mark: "DU" },
+      split: { cable: "power", group: "appliance", mark: "AC" },
+      exhaust: { cable: "power", group: "appliance", mark: "EF" },
+      monitor: { cable: "power", group: "appliance", mark: "MN" },
+      printer: { cable: "power", group: "appliance", mark: "PR" },
+      lamp: { cable: "lighting", group: "appliance", mark: "LP" },
+      dimmer: { cable: "lighting", group: "iot", mark: "DM" },
+      hub: { cable: "data", group: "iot", mark: "HB" },
+      router: { cable: "data", group: "iot", mark: "RT" },
+      speaker: { cable: "power", group: "iot", mark: "SP" },
+      thermostat: { cable: "power", group: "iot", mark: "TH" },
+      smarttv: { cable: "power", group: "iot", mark: "TV" },
+      doorbell: { cable: "power", group: "iot", mark: "DB" },
+      camin: { cable: "data", group: "iot", mark: "CI" },
+      camout: { cable: "data", group: "iot", mark: "CO" },
+      lock: { cable: "power", group: "iot", mark: "LK" },
+      blinds: { cable: "power", group: "iot", mark: "BL" },
+      vacuum: { cable: "power", group: "iot", mark: "RV" },
+      detector: { cable: "lighting", group: "iot", mark: "SD" },
+      plug: { cable: "power", group: "iot", mark: "PG" },
+      evcharge: { cable: "submain", group: "iot", mark: "EV" },
+      solarinv: { cable: "submain", group: "iot", mark: "SI" },
+      homebatt: { cable: "submain", group: "iot", mark: "BT" }
     };
   }
 });
@@ -6851,6 +6973,10 @@ function endpoints(plan) {
   for (const piece2 of plan.furniture || []) {
     if (piece2.hidden) continue;
     if (piece2.type === "exhaust") hvac.push({ kind: "exhaust", p: [piece2.x, piece2.z] });
+    const load = loadSpec(piece2.type);
+    if (!load) continue;
+    if (load.cable === "data") network.push([piece2.x, piece2.z]);
+    else electrical.push({ kind: load.cable === "lighting" ? "light" : load.cable === "submain" ? "ev" : "point", type: load.cable, p: [piece2.x, piece2.z] });
   }
   return { electrical, network, plumbing, hvac };
 }
@@ -6863,7 +6989,7 @@ function routePlan(plan) {
   const spine = hallwaySpine(plan);
   cables.push(...pathSegments(routeAlongWalls(plan, [ends.msb[0] - 1.2, ends.msb[1]], ends.msb), { type: "submain", circuit: "msb" }));
   for (const item2 of pts.electrical) {
-    const type = item2.kind === "light" || item2.kind === "switch" || item2.kind === "smoke" ? "lighting" : "power";
+    const type = item2.type || (item2.kind === "light" || item2.kind === "switch" || item2.kind === "smoke" ? "lighting" : "power");
     const circuit = item2.kind === "ev" ? "ev" : item2.kind === "light" || item2.kind === "smoke" ? "lighting" : "gpo";
     cables.push(...pathSegments(routeAlongWalls(plan, ends.msb, item2.p), { type, circuit }));
   }
@@ -9363,6 +9489,8 @@ var init_furniture = __esm({
       stool: piece(0.4, 0.4, 0.75, "Bar stool", "kitchen", "stool", { round: true, min: 0.25 }),
       fridge: piece(0.7, 0.7, 1.8, "Fridge", "kitchen", "appliance"),
       oven: piece(0.6, 0.6, 0.9, "Oven", "kitchen", "appliance"),
+      cooktop: piece(0.6, 0.52, 0.05, "Cooktop", "kitchen", "appliance", { min: 0.3, minH: 0.02 }),
+      rangehood: piece(0.6, 0.5, 0.4, "Rangehood", "kitchen", "appliance", { elev: 1.5, min: 0.3, minH: 0.15 }),
       dishwasher: piece(0.6, 0.6, 0.85, "Dishwasher", "kitchen", "appliance"),
       sink: piece(0.8, 0.5, 0.9, "Kitchen sink", "kitchen", "sanitary"),
       microwave: piece(0.5, 0.4, 0.3, "Microwave", "kitchen", "appliance", { min: 0.2 }),
@@ -42363,6 +42491,22 @@ function buildHouse(plan, selectedRoomId = null) {
           addMarker(Number(fitting.x), Number(fitting.z), { ...FITTING_3D[fitting.kind], y: fittingMountH(fitting) }, "fitting");
         }
       }
+      for (const piece2 of wiredPieces(modelPlan.furniture)) {
+        const load = loadSpec(piece2.type);
+        if (lens === "electrical" && load.cable === "data") continue;
+        if (lens === "network" && load.cable !== "data") continue;
+        if (!loadConnected(piece2, modelPlan.cables)) continue;
+        const spec = CABLE[load.cable];
+        const top = spec.y;
+        const bot = Math.max(0.06, Number(piece2.h) || 0.4);
+        const rise = Math.abs(top - bot);
+        if (rise < 0.04) continue;
+        const drop2 = ignorePick(new Mesh(new CylinderGeometry(0.012, 0.012, rise, 8), serviceMat(spec.color)));
+        drop2.name = "cable-drop";
+        drop2.position.set(Number(piece2.x), (top + bot) / 2, Number(piece2.z));
+        drop2.castShadow = false;
+        house.add(drop2);
+      }
     }
     if (showWater) {
       for (const pipe of modelPlan.pipes || []) {
@@ -46196,6 +46340,22 @@ function createCommands(state, api) {
     state.selection = { kind: "fitting", id: state.fittings.at(-1).id };
     return true;
   }
+  function wireLoads() {
+    const loads = wiredPieces(state.furniture);
+    if (!loads.length) return false;
+    if (!(state.fittings || []).some((fitting) => fitting.kind === "board")) {
+      const first2 = loads[0];
+      state.fittings = state.fittings || [];
+      state.fittings.push({ id: uid("fit"), kind: "board", x: first2.x, z: first2.z + 0.55 });
+    }
+    const routes = applianceRoutes(state);
+    if (!routes.length) return false;
+    state.cables = state.cables || [];
+    for (const cable of routes) {
+      state.cables.push({ id: uid("cable"), type: cable.type, a: [...cable.a], b: [...cable.b] });
+    }
+    return true;
+  }
   function addCable(a, b, type) {
     const kind = CABLE_TYPES.includes(type) ? type : "power";
     state.cables.push({ id: uid("cable"), type: kind, a: [a[0], a[1]], b: [b[0], b[1]] });
@@ -46601,6 +46761,7 @@ function createCommands(state, api) {
     placeStump,
     placeFitting,
     addCable,
+    wireLoads,
     placeFixture,
     addPipe,
     placeArray,
@@ -50479,6 +50640,10 @@ function planEntities(state) {
     poly("ELECTRICAL", fittingOutline(fitting));
     text("ELECTRICAL", [fitting.x, fitting.z], fittingMark(fitting.kind), 0.2);
   }
+  for (const piece2 of wiredPieces(state.furniture)) {
+    const spec = loadSpec(piece2.type);
+    text("ELECTRICAL", [piece2.x, piece2.z], spec.mark, 0.16);
+  }
   for (const pipe of state.pipes || []) {
     if (!pipe?.a || !pipe?.b) continue;
     const type = pipeType(pipe);
@@ -52921,6 +53086,20 @@ function createPlan2D(canvas, getState, actions) {
     }
     ctx.restore();
   }
+  function drawLoad(piece2, cam, connected) {
+    const spec = loadSpec(piece2.type);
+    if (!spec) return;
+    const c = toScreen([piece2.x, piece2.z], cam);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = connected ? CABLE[spec.cable].color : COLORS.paper;
+    ctx.strokeStyle = CABLE[spec.cable].color;
+    ctx.lineWidth = 1.4;
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
   function drawFitting(f, cam, selected) {
     const c = toScreen([f.x, f.z], cam);
     const r = Math.max(8, 0.18 * cam.zoom);
@@ -53650,6 +53829,12 @@ function createPlan2D(canvas, getState, actions) {
       for (const fitting of s.fittings || []) {
         if (!lensShowsFitting(lens, fitting)) continue;
         drawFitting(fitting, cam, s.selection?.kind === "fitting" && s.selection.id === fitting.id);
+      }
+      for (const piece2 of wiredPieces(s.furniture)) {
+        const spec = loadSpec(piece2.type);
+        if (lens === "electrical" && spec.cable === "data") continue;
+        if (lens === "network" && spec.cable !== "data") continue;
+        drawLoad(piece2, cam, loadConnected(piece2, s.cables));
       }
     }
     if (sees("fitting") || sees("pipe")) drawMepOverlay(s, cam);
@@ -60395,7 +60580,12 @@ function electricalResultHtml(plan) {
     <p>Data cable 0.00 m</p>
     <p>Submain 0.00 m</p>
     <p class="solar-note">${escapeHtml(ELECTRICAL_NOTE)}</p>`;
-  return `${qty}${auChecksHtml(plan)}`;
+  const loads = loadCounts(plan);
+  const wired = `<p>Appliances ${loads.appliances}</p>
+    <p>IoT devices ${loads.iot}</p>
+    <p>Wired loads ${loads.connected}</p>
+    <p>Unwired loads ${loads.open}</p>`;
+  return `${qty}${wired}${auChecksHtml(plan)}`;
 }
 function placeChip(id, label, on) {
   return `<button type="button" class="chip${on ? " active" : ""}" data-place="${id}">${label}</button>`;
@@ -60425,7 +60615,8 @@ function electricalFormHtml(plan, tool, cableType2 = "power", shown = true) {
     <div class="chips">
       ${CABLE_TYPES.map((id) => swatchChip("data-cable", id, CABLE_CHIP[id], tool === "cable" && type === id)).join("")}
     </div>
-    <p class="solar-note">Click the plan for a fitting. A ${escapeHtml(CABLE[type].label.toLowerCase())} chains from click to click, like a wall.</p>
+    <p class="solar-note">Click the plan for a fitting. A ${escapeHtml(CABLE[type].label.toLowerCase())} chains from click to click, like a wall, and snaps to fittings, appliances, and IoT devices.</p>
+    <button type="button" data-wire="loads">Wire appliances and IoT</button>
     <div id="electrical-result" class="solar-result">${electricalResultHtml(plan)}</div>
   </form>`;
 }
@@ -64129,13 +64320,14 @@ function mount(root) {
       if (state.tool === "cable" || state.tool === "pipe") {
         if (state.tool === "cable") state.showElectrical = true;
         else state.showPlumbing = true;
-        const p = snapPt(world, g);
+        const snapped = state.tool === "cable" ? cableSnapPoint(world, state, Math.max(0.35, g)) : null;
+        const p = snapped || snapPt(world, g);
         if (!state.chain) {
           state.chain = [p];
           state.preview = p;
         } else {
           const last = state.chain[state.chain.length - 1];
-          const end = snapPt(axisAlign(last, p), g);
+          const end = snapped || snapPt(axisAlign(last, p), g);
           if (dist(last, end) >= g) {
             checkpoint(state);
             if (state.tool === "pipe") commands.addPipe(last, end, state.pipeType);
@@ -64379,7 +64571,8 @@ function mount(root) {
       }
       if (state.chain) {
         const last = state.chain[state.chain.length - 1];
-        const aligned = snapPt(axisAlign(last, world), g);
+        const snapped = state.tool === "cable" ? cableSnapPoint(world, state, Math.max(0.35, g)) : null;
+        const aligned = snapped || snapPt(axisAlign(last, world), g);
         state.preview = state.tool === "cable" || state.tool === "pipe" ? aligned : joinPoint(aligned, state.walls, g);
         plan2d.draw();
         updateStatus();
@@ -65659,6 +65852,18 @@ function mount(root) {
         state.cableType = cable.dataset.cable;
         state.showElectrical = true;
         setTool("cable");
+        return;
+      }
+      if (e.target.closest("[data-wire]")) {
+        checkpoint(state);
+        if (!commands.wireLoads()) {
+          state.past.pop();
+          flash("Place an appliance or IoT device to wire");
+          return;
+        }
+        state.showElectrical = true;
+        commit();
+        flash("Appliances wired");
         return;
       }
       const place = e.target.closest("[data-place]");

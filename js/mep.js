@@ -2,7 +2,7 @@
 // routing, wet-wall snap, capacity gauges, and advisor checks.
 // Derived from the current plan. Optional `mep` on schema 7. No document.
 
-import { cableType } from "./electrical.js";
+import { cableType, loadSpec } from "./electrical.js";
 import { assignLabels, bounds, computeRooms, dist, nearestWall, pointInPoly, projectOnSeg, uid } from "./geom.js";
 import { pipeType } from "./plumbing.js";
 
@@ -667,6 +667,10 @@ function endpoints(plan) {
   for (const piece of plan.furniture || []) {
     if (piece.hidden) continue;
     if (piece.type === "exhaust") hvac.push({ kind: "exhaust", p: [piece.x, piece.z] });
+    const load = loadSpec(piece.type);
+    if (!load) continue;
+    if (load.cable === "data") network.push([piece.x, piece.z]);
+    else electrical.push({ kind: load.cable === "lighting" ? "light" : load.cable === "submain" ? "ev" : "point", type: load.cable, p: [piece.x, piece.z] });
   }
   return { electrical, network, plumbing, hvac };
 }
@@ -682,7 +686,7 @@ export function routePlan(plan) {
   cables.push(...pathSegments(routeAlongWalls(plan, [ends.msb[0] - 1.2, ends.msb[1]], ends.msb), { type: "submain", circuit: "msb" }));
 
   for (const item of pts.electrical) {
-    const type = item.kind === "light" || item.kind === "switch" || item.kind === "smoke" ? "lighting" : "power";
+    const type = item.type || (item.kind === "light" || item.kind === "switch" || item.kind === "smoke" ? "lighting" : "power");
     const circuit =
       item.kind === "ev" ? "ev" : item.kind === "light" || item.kind === "smoke" ? "lighting" : "gpo";
     cables.push(...pathSegments(routeAlongWalls(plan, ends.msb, item.p), { type, circuit }));

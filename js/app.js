@@ -9,7 +9,7 @@ import {
 } from "./bunker.js";
 import { SNAP, SNAP_FINE, STORAGE_BACKUP_KEY, STORAGE_KEY } from "./constants.js";
 import { fittingMountH } from "./au-standards.js";
-import { FITTING, cableType } from "./electrical.js";
+import { FITTING, cableSnapPoint, cableType } from "./electrical.js";
 import { FIXTURE, pipeType } from "./plumbing.js";
 import {
   LENS_INFO,
@@ -1186,13 +1186,14 @@ export function mount(root) {
       if (state.tool === "cable" || state.tool === "pipe") {
         if (state.tool === "cable") state.showElectrical = true;
         else state.showPlumbing = true;
-        const p = snapPt(world, g);
+        const snapped = state.tool === "cable" ? cableSnapPoint(world, state, Math.max(0.35, g)) : null;
+        const p = snapped || snapPt(world, g);
         if (!state.chain) {
           state.chain = [p];
           state.preview = p;
         } else {
           const last = state.chain[state.chain.length - 1];
-          const end = snapPt(axisAlign(last, p), g);
+          const end = snapped || snapPt(axisAlign(last, p), g);
           if (dist(last, end) >= g) {
             checkpoint(state);
             if (state.tool === "pipe") commands.addPipe(last, end, state.pipeType);
@@ -1436,7 +1437,8 @@ export function mount(root) {
       }
       if (state.chain) {
         const last = state.chain[state.chain.length - 1];
-        const aligned = snapPt(axisAlign(last, world), g);
+        const snapped = state.tool === "cable" ? cableSnapPoint(world, state, Math.max(0.35, g)) : null;
+        const aligned = snapped || snapPt(axisAlign(last, world), g);
         state.preview = state.tool === "cable" || state.tool === "pipe" ? aligned : joinPoint(aligned, state.walls, g);
         plan2d.draw();
         updateStatus();
@@ -2762,6 +2764,18 @@ export function mount(root) {
         state.cableType = cable.dataset.cable;
         state.showElectrical = true;
         setTool("cable");
+        return;
+      }
+      if (e.target.closest("[data-wire]")) {
+        checkpoint(state);
+        if (!commands.wireLoads()) {
+          state.past.pop();
+          flash("Place an appliance or IoT device to wire");
+          return;
+        }
+        state.showElectrical = true;
+        commit();
+        flash("Appliances wired");
         return;
       }
       const place = e.target.closest("[data-place]");

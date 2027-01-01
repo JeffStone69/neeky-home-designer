@@ -39,6 +39,8 @@ export const FURN = {
   stool: piece(0.4, 0.4, 0.75, "Bar stool", "kitchen", "stool", { round: true, min: 0.25 }),
   fridge: piece(0.7, 0.7, 1.8, "Fridge", "kitchen", "appliance"),
   oven: piece(0.6, 0.6, 0.9, "Oven", "kitchen", "appliance"),
+  cooktop: piece(0.6, 0.52, 0.05, "Cooktop", "kitchen", "appliance", { min: 0.3, minH: 0.02 }),
+  rangehood: piece(0.6, 0.5, 0.4, "Rangehood", "kitchen", "appliance", { elev: 1.5, min: 0.3, minH: 0.15 }),
   dishwasher: piece(0.6, 0.6, 0.85, "Dishwasher", "kitchen", "appliance"),
   sink: piece(0.8, 0.5, 0.9, "Kitchen sink", "kitchen", "sanitary"),
   microwave: piece(0.5, 0.4, 0.3, "Microwave", "kitchen", "appliance", { min: 0.2 }),

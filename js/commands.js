@@ -8,7 +8,7 @@ import {
   WIN_SILL,
   WIN_W,
 } from "./constants.js";
-import { CABLE_TYPES, FITTING_KINDS } from "./electrical.js";
+import { CABLE_TYPES, FITTING_KINDS, applianceRoutes, wiredPieces } from "./electrical.js";
 import { snapToWetWall } from "./mep.js";
 import { FIXTURE_KINDS, PIPE_TYPES } from "./plumbing.js";
 import { normalizeDeck, normalizeFloor, stumpGrid } from "./elements.js";
@@ -404,6 +404,23 @@ export function createCommands(state, api) {
     if ((state.fittings || []).some((f) => f.kind === kind && Math.hypot(f.x - p[0], f.z - p[1]) < 0.2)) return false;
     state.fittings.push({ id: uid("fit"), kind, x: p[0], z: p[1] });
     state.selection = { kind: "fitting", id: state.fittings.at(-1).id };
+    return true;
+  }
+
+  function wireLoads() {
+    const loads = wiredPieces(state.furniture);
+    if (!loads.length) return false;
+    if (!(state.fittings || []).some((fitting) => fitting.kind === "board")) {
+      const first = loads[0];
+      state.fittings = state.fittings || [];
+      state.fittings.push({ id: uid("fit"), kind: "board", x: first.x, z: first.z + 0.55 });
+    }
+    const routes = applianceRoutes(state);
+    if (!routes.length) return false;
+    state.cables = state.cables || [];
+    for (const cable of routes) {
+      state.cables.push({ id: uid("cable"), type: cable.type, a: [...cable.a], b: [...cable.b] });
+    }
     return true;
   }
 
@@ -831,6 +848,7 @@ export function createCommands(state, api) {
     placeStump,
     placeFitting,
     addCable,
+    wireLoads,
     placeFixture,
     addPipe,
     placeArray,

@@ -4,9 +4,14 @@ import test from "node:test";
 import {
   ELECTRICAL_NOTE,
   FITTING_KINDS,
+  LOADS,
+  applianceRoutes,
   cableLength,
+  cableSnapPoint,
   electricalOrderLines,
   fittingCounts,
+  loadConnected,
+  loadCounts,
   nearestCable,
 } from "../js/electrical.js";
 import { layoutSheet, planEntities, toDxf, toPdf, toSvg } from "../js/export-sheet.js";
@@ -162,6 +167,81 @@ test("schema 5 and older files gain an empty electrical layer and still round-tr
   assert.equal(back.cables[0].b[0], 2);
   assert.equal(back.walls.length, 4);
   assert.equal(back.title, "Kept");
+});
+
+test("appliances and IoT devices are wiring loads that cables can reach", () => {
+  assert.equal(LOADS.fridge.cable, "power");
+  assert.equal(LOADS.fridge.group, "appliance");
+  assert.equal(LOADS.hub.cable, "data");
+  assert.equal(LOADS.hub.group, "iot");
+  assert.equal(LOADS.cooktop.cable, "power");
+  assert.equal(LOADS.rangehood.cable, "power");
+  assert.equal(LOADS.evcharge.cable, "submain");
+  assert.equal(LOADS.lamp.cable, "lighting");
+  assert.equal(LOADS.sofa, undefined);
+
+  const fridge = { type: "fridge", x: 3, z: 0.4, w: 0.7, d: 0.7, h: 1.8 };
+  const hub = { type: "hub", x: 1.2, z: 2.4, w: 0.12, d: 0.12, h: 0.04 };
+  const plan = {
+    ...room(),
+    fittings: [{ kind: "board", x: 0.4, z: 2.6 }],
+    furniture: [fridge, hub, { type: "sofa", x: 2, z: 1.5, w: 2.2, d: 0.9 }],
+    cables: [],
+  };
+  assert.equal(loadConnected(fridge, plan.cables), false);
+  assert.deepEqual(loadCounts(plan), { appliances: 1, iot: 1, connected: 0, open: 2 });
+
+  const routes = applianceRoutes(plan);
+  assert.ok(routes.some((cable) => cable.type === "power"));
+  assert.ok(routes.some((cable) => cable.type === "data"));
+  assert.equal(
+    routes.some((cable) => distEnd(cable, [3, 0.4]) || distEnd(cable, [1.2, 2.4])),
+    true,
+  );
+  const wired = { ...plan, cables: routes };
+  assert.equal(loadConnected(fridge, wired.cables), true);
+  assert.equal(loadConnected(hub, wired.cables), true);
+  assert.equal(loadCounts(wired).open, 0);
+  assert.equal(applianceRoutes(wired).length, 0);
+
+  const snap = cableSnapPoint([3.05, 0.42], wired, 0.4);
+  assert.ok(snap);
+  assert.equal(snap[0], 3);
+  assert.equal(snap[1], 0.4);
+  assert.equal(cableSnapPoint([2, 1.5], wired, 0.2), null);
+});
+
+function distEnd(cable, point) {
+  return (
+    Math.hypot(cable.a[0] - point[0], cable.a[1] - point[1]) < 1e-6 ||
+    Math.hypot(cable.b[0] - point[0], cable.b[1] - point[1]) < 1e-6
+  );
+}
+
+test("wired appliances and IoT devices round-trip on schema 7", () => {
+  const imported = importPlanData({
+    app: "neeky-home-designer",
+    version: 5,
+    walls: room().walls,
+    openings: [],
+    furniture: [
+      { type: "fridge", x: 3, z: 0.45, rot: 0, w: 0.7, d: 0.7, h: 1.8 },
+      { type: "hub", x: 1.1, z: 2.2, rot: 0, w: 0.12, d: 0.12, h: 0.04 },
+      { type: "cooktop", x: 2.2, z: 0.4, rot: 0, w: 0.6, d: 0.52, h: 0.05 },
+    ],
+  });
+  assert.equal(imported.fittings.length, 0);
+  imported.fittings = [{ kind: "board", x: 0.4, z: 2.6 }];
+  imported.cables = applianceRoutes(imported);
+  const saved = serializePlan({ ...imported, rooms: [] });
+  assert.equal(saved.version, 7);
+  assert.ok(saved.electrical.cables.length > 0);
+  assert.equal(saved.furniture.some((piece) => piece.type === "fridge"), true);
+  assert.equal(saved.furniture.some((piece) => piece.type === "hub"), true);
+  assert.equal(saved.furniture.some((piece) => piece.type === "cooktop"), true);
+  const back = importPlanData(saved);
+  assert.equal(loadCounts(back).open, 0);
+  assert.equal(back.furniture.filter((piece) => piece.type === "fridge" || piece.type === "hub").length, 2);
 });
 
 test("a newer schema and a bad electrical layer are rejected", () => {
