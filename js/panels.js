@@ -2,7 +2,7 @@ import { basementModel, basementQuantities } from "./basement.js";
 import { FOUNDATION_LABELS, GALLERY_STYLES, filterGallery } from "./gallery.js";
 import { APP_VERSION_LABEL } from "./constants.js";
 import { AU_DISCLAIMER, SMART_LAYERS, auChecks } from "./au-standards.js";
-import { CABLE, CABLE_TYPES, ELECTRICAL_NOTE, FITTING, FITTING_KINDS, electricalOrderLines } from "./electrical.js";
+import { CABLE, CABLE_TYPES, ELECTRICAL_NOTE, FITTING, FITTING_KINDS, electricalOrderLines, loadCounts } from "./electrical.js";
 import { FIXTURE, FIXTURE_KINDS, PIPE, PIPE_TYPES, PLUMBING_NOTE, plumbingOrderLines } from "./plumbing.js";
 import { FURN, FURN_CATS, furnDimText, furnLabel } from "./furniture.js";
 import { fmtArea, internalArea } from "./geom.js";
@@ -706,7 +706,12 @@ export function electricalResultHtml(plan) {
     <p>Data cable 0.00 m</p>
     <p>Submain 0.00 m</p>
     <p class="solar-note">${escapeHtml(ELECTRICAL_NOTE)}</p>`;
-  return `${qty}${auChecksHtml(plan)}`;
+  const loads = loadCounts(plan);
+  const wired = `<p>Appliances ${loads.appliances}</p>
+    <p>IoT devices ${loads.iot}</p>
+    <p>Wired loads ${loads.connected}</p>
+    <p>Unwired loads ${loads.open}</p>`;
+  return `${qty}${wired}${auChecksHtml(plan)}`;
 }
 
 function placeChip(id, label, on) {
@@ -741,7 +746,8 @@ export function electricalFormHtml(plan, tool, cableType = "power", shown = true
     <div class="chips">
       ${CABLE_TYPES.map((id) => swatchChip("data-cable", id, CABLE_CHIP[id], tool === "cable" && type === id)).join("")}
     </div>
-    <p class="solar-note">Click the plan for a fitting. A ${escapeHtml(CABLE[type].label.toLowerCase())} chains from click to click, like a wall.</p>
+    <p class="solar-note">Click the plan for a fitting. A ${escapeHtml(CABLE[type].label.toLowerCase())} chains from click to click, like a wall, and snaps to fittings, appliances, and IoT devices.</p>
+    <button type="button" data-wire="loads">Wire appliances and IoT</button>
     <div id="electrical-result" class="solar-result">${electricalResultHtml(plan)}</div>
   </form>`;
 }

@@ -2,7 +2,7 @@ import { basementModel, basementPoints, rectCorners, stairCorners } from "./base
 import { normalizeBunker } from "./bunker.js";
 import { COLORS, MAJOR, MINOR } from "./constants.js";
 import { auOverlays } from "./au-standards.js";
-import { CABLE, cableType } from "./electrical.js";
+import { CABLE, cableType, loadConnected, loadSpec, wiredPieces } from "./electrical.js";
 import { NODE, detectWetWalls, flowPaths, lensShowsCable, lensShowsFitting, normalizeLens } from "./mep.js";
 import { FIXTURE, PIPE, pipeType } from "./plumbing.js";
 import { deckCorners, elementPoints, floorCorners, normalizeDeck, normalizeFloor, stepCorners } from "./elements.js";
@@ -617,6 +617,21 @@ export function createPlan2D(canvas, getState, actions) {
         ctx.setLineDash([]);
       }
     }
+    ctx.restore();
+  }
+
+  function drawLoad(piece, cam, connected) {
+    const spec = loadSpec(piece.type);
+    if (!spec) return;
+    const c = toScreen([piece.x, piece.z], cam);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = connected ? CABLE[spec.cable].color : COLORS.paper;
+    ctx.strokeStyle = CABLE[spec.cable].color;
+    ctx.lineWidth = 1.4;
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -1377,6 +1392,12 @@ export function createPlan2D(canvas, getState, actions) {
       for (const fitting of s.fittings || []) {
         if (!lensShowsFitting(lens, fitting)) continue;
         drawFitting(fitting, cam, s.selection?.kind === "fitting" && s.selection.id === fitting.id);
+      }
+      for (const piece of wiredPieces(s.furniture)) {
+        const spec = loadSpec(piece.type);
+        if (lens === "electrical" && spec.cable === "data") continue;
+        if (lens === "network" && spec.cable !== "data") continue;
+        drawLoad(piece, cam, loadConnected(piece, s.cables));
       }
     }
     if (sees("fitting") || sees("pipe")) drawMepOverlay(s, cam);

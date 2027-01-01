@@ -11,7 +11,7 @@ import {
   sceneBounds,
   wallLen,
 } from "./geom.js";
-import { CABLE, cableType, fittingMark, fittingOutline } from "./electrical.js";
+import { CABLE, cableType, fittingMark, fittingOutline, loadSpec, wiredPieces } from "./electrical.js";
 import { PIPE, fixtureMark, fixtureOutline, pipeType } from "./plumbing.js";
 import { insulationRuns } from "./insulation.js";
 import { materialsSheetLines } from "./materials.js";
@@ -148,6 +148,10 @@ export function planEntities(state) {
     if (!Number.isFinite(Number(fitting.x)) || !Number.isFinite(Number(fitting.z))) continue;
     poly("ELECTRICAL", fittingOutline(fitting));
     text("ELECTRICAL", [fitting.x, fitting.z], fittingMark(fitting.kind), 0.2);
+  }
+  for (const piece of wiredPieces(state.furniture)) {
+    const spec = loadSpec(piece.type);
+    text("ELECTRICAL", [piece.x, piece.z], spec.mark, 0.16);
   }
   for (const pipe of state.pipes || []) {
     if (!pipe?.a || !pipe?.b) continue;

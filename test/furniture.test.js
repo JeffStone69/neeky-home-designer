@@ -146,7 +146,7 @@ const LEGACY = {
 
 const REQUIRED = {
   living: ["sofa", "sectional", "armchair", "recliner", "coffee", "side", "tvstand", "bookshelf", "lamp", "rug", "fireplace"],
-  kitchen: ["table", "chair", "island", "stool", "fridge", "oven", "dishwasher", "sink", "microwave", "pantry", "bench"],
+  kitchen: ["table", "chair", "island", "stool", "fridge", "oven", "dishwasher", "sink", "microwave", "pantry", "bench", "cooktop", "rangehood"],
   bedroom: ["king", "queen", "single", "bunk", "bed", "nightstand", "robe", "dresser", "vanitydesk"],
   bathroom: ["shower", "tub", "wc", "basin", "towel", "linen"],
   laundry: ["washer", "dryer", "laundry", "shelf", "hwu"],
